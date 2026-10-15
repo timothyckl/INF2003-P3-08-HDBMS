@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hdbms"
+version = "0.1.0"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["hdbms*"]
+
+[tool.pytest.ini_options]
+testpaths = ["src/tests"]
+pythonpath = ["src"]
+markers = ["integration: requires the local PostgreSQL and MongoDB services"]
+
+[tool.black]
+line-length = 79
+
+[tool.mypy]
+files = ["src/hdbms"]
+ignore_missing_imports = true
+check_untyped_defs = true

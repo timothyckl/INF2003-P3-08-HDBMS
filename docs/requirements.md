@@ -8,42 +8,88 @@ The application will help prospective HDB buyers compare flats and locations. It
 
 The application will support two user roles:
 
-- Viewer: Searches, compares, and analyzes flats and locations.
-- Administrator: Manages imported source records.
+- Viewer: Searches, compares, and analyses flats and locations.
+- Administrator: Manages imported source records through one standard local account.
 
-## Functional Requirements
+Viewers need no account. The standard administrator username and password are both `admin`, configured through `.env`. This local demonstration uses a plain password comparison and session login state; password hashing, account registration, account-management screens, and token infrastructure are outside the base scope.
+
+## Scope
+
+All functional requirements (FR), MongoDB integration requirements (MI), and non-functional requirements (NFR) below are required for the base application. Optional advanced features (OF) are extensions and are not needed to complete the base application.
+
+An advanced database technique is not necessarily an optional user feature. Aggregation supports required price trends, and geospatial queries support required amenity searches. FR-13 requires suitable database techniques, but does not require every example listed.
+
+## Required Functional Requirements
 
 ### Search and comparison
 
 - FR-01: A viewer can search HDB resale transactions.
 - FR-02: A viewer can filter results by available transaction and property attributes.
 - FR-03: A viewer can compare selected flats or locations.
-- FR-04: The application will show relevant property details for each result.
+- FR-04: The application will show relevant property details for each result. Transactions without matching property information will remain visible, with missing details identified.
 - FR-05: The application will show resale price trends through charts or summaries.
 
 ### Location and amenities
 
 - FR-06: The application will provide an interactive map.
 - FR-07: The map will show available HDB locations, schools, MRT exits, and hawker centres.
-- FR-08: A viewer can inspect amenities near a selected flat or location.
-- FR-09: The application will combine amenity proximity with resale price and property analysis.
+- FR-08: A viewer can inspect schools, MRT exits, and hawker centres within a chosen radius of a selected flat or location, including their geographical distances.
+- FR-09: The application will combine amenity proximity with resale price and property analysis, at minimum by showing proximity measures alongside prices and property details in comparisons.
 
 ### Database operations
 
-- FR-10: The application will use a relational database for structured transaction, property, and school data.
-- FR-11: The application will use a non-relational database for GeoJSON amenity data.
+- FR-10: The application will use PostgreSQL for structured transaction, property, and school data, following the agreed final relational schema in [normalisation_erd.md](erds/normalisation_erd.md).
+- FR-11: The application will use MongoDB for the supplied MRT-exit and hawker-centre GeoJSON datasets, following the integration requirements below.
 - FR-12: The application will use database queries that combine price trends, property details, and locations.
-- FR-13: The implementation will demonstrate suitable advanced database features, such as aggregate queries, nested queries, views, integrity constraints, or spatial queries.
+- FR-13: The implementation will demonstrate joins, aggregate queries, integrity constraints, and indexed geospatial queries to support the required functions. Nested queries and reusable views may also be used where they serve a clear purpose.
 
 ### Administration
+
+These operations cover imported records in both PostgreSQL and MongoDB.
 
 - FR-14: An administrator can create imported source records.
 - FR-15: An administrator can read imported source records.
 - FR-16: An administrator can update imported source records.
 - FR-17: An administrator can delete imported source records.
-- FR-18: The application will restrict record changes to administrators.
+- FR-18: The application will require the standard administrator login before any source-record change. The service layer will check the current session before executing administrator operations, including calls outside the page interface.
 - FR-19: The application will validate imported records and administrator changes.
 - FR-20: The application will reject invalid changes.
+- FR-21: The application will provide a validated import process for all five supplied datasets. A simple setup command will create missing tables and indexes from the agreed models. Schema migrations and migration-version tracking are not required.
+
+## Required MongoDB Amenity Integration
+
+### Collections and documents
+
+- MI-01: MongoDB will contain separate `hawker_centres` and `mrt_exits` collections. Each source GeoJSON feature will become one document, rather than storing an entire FeatureCollection as one document.
+- MI-02: Each document will retain its source identifier, GeoJSON Point geometry, and relevant source properties. Hawker-centre properties include name, address, and stall count where available. MRT-exit properties include station name and exit code. Coordinates will retain GeoJSON longitude-then-latitude order.
+- MI-03: Each collection will have a `2dsphere` index on its geometry field. MongoDB will perform proximity queries to retrieve amenities within the selected radius, ordered by distance.
+- MI-04: Imports and administrator changes will validate document identifiers, required fields, and valid Point coordinates before saving.
+
+### Coordinates and database integration
+
+- MI-05: Data preparation will obtain coordinates for HDB blocks and school locations from their addresses. A supplementary location mapping will link coordinates to PostgreSQL `block_id` and school `location_id` values. It will record the coordinate source and match status without changing the agreed source-derived relational schema.
+- MI-06: Missing or failed coordinate matches will remain explicitly unresolved. These records will remain available for non-spatial searches, while maps and proximity results will indicate that their locations are unavailable.
+- MI-07: The service layer will call the database layer to retrieve PostgreSQL transaction details and coordinates, and to query MongoDB for nearby amenities. Services will combine these results for maps, details, and comparisons. SQL and PyMongo operations will stay in the database layer; there will be no cross-database foreign key or SQL join.
+- MI-08: School records will remain in PostgreSQL. Their mapped coordinates will support school-proximity calculations alongside MongoDB amenity results.
+
+### Meaning of proximity results
+
+- MI-09: Distances will be labelled as geographical distances in metres or kilometres. They will not be presented as walking distances or travel times.
+- MI-10: MRT exits will remain distinct records. Any station count will group exits by station name, and distance to a station will mean distance to its nearest recorded exit. Exit counts and station counts will be labelled separately.
+
+The base workflow is: select a transaction, retrieve its block and property details, find nearby schools and amenities, and display their proximity alongside resale information. MongoDB therefore supports a required user workflow rather than serving only as file storage.
+
+## Optional Advanced Features
+
+These features are optional project extensions beyond the base application. They may be implemented after the base requirements are complete and do not replace any required functionality.
+
+- OF-01: Predict resale prices using statistical or machine-learning models.
+- OF-02: Recommend flats or locations based on a viewer's preferences.
+- OF-03: Calculate weighted neighbourhood scores from price, property, and amenity measures.
+- OF-04: Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
+- OF-05: Provide deeper statistical analysis of the association between amenity proximity and resale prices beyond the required comparisons and summaries.
+
+Additional database work may include query-plan analysis, measured index comparisons, or materialised views with a defined refresh policy. These are optional improvements beyond the database techniques needed for the base functions.
 
 ## Non-Functional Requirements
 
@@ -55,7 +101,7 @@ The application will support two user roles:
 
 ### Security
 
-- NFR-04: The application will separate viewer and administrator permissions.
+- NFR-04: The application will separate viewer and administrator access through session login state and service checks. Separate database accounts for each application role are not required.
 - NFR-05: A viewer will not have permission to change imported source records.
 
 ### Data integrity
@@ -66,14 +112,15 @@ The application will support two user roles:
 ### Deployment and documentation
 
 - NFR-08: The application will run on a local computer.
-- NFR-09: The user manual will describe environment setup, database configuration, and application startup.
-- NFR-10: A reader will be able to run the application by following the user manual.
+- NFR-09: The README will contain concise instructions for environment setup, database startup, imports, coordinate preparation, application startup, and the standard administrator login. A separate user manual is not required.
+- NFR-10: A reader will be able to run the application by following the README. `.env.example` will contain only the settings needed for the local database connection, standard administrator account, and OneMap API key.
 
 ### Maintainability
 
 - NFR-11: The source code will follow PEP 8 where it applies.
 - NFR-12: The implementation will use clear names and avoid unnecessary duplication.
-- NFR-13: The submitted source package will include the required data, source code, and user manual.
+- NFR-13: The source package will include the required data, source code, and README.
+- NFR-14: Models will define data structures and constraints. The database layer will own connections, queries, and persistence. Services will own validation, authorisation, preparation, and analysis. Pages will own presentation and user input. Entry points will connect these layers. Pages will not access databases or dataset files directly, and database code will not depend on services or pages.
 
 ## Performance
 

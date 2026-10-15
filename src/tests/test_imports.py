@@ -1,0 +1,48 @@
+"""Exercise first import and rerun through preparation and persistence."""
+
+import csv
+from types import SimpleNamespace
+
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import sessionmaker
+
+from hdbms.database.imports import ImportRepository
+from hdbms.models.records import FILES
+from hdbms.models.schema import Base, ResaleTransaction, School
+from hdbms.services.imports import Importer
+from hdbms.services.source_data import example_record
+
+
+def test_small_snapshot_import_and_rerun(tmp_path, transaction, school):
+    property_row = example_record("properties")
+    property_row.update(
+        blk_no="406", street="ANG MO KIO AVE 10", bldg_contract_town="AMK"
+    )
+    for kind, rows in {
+        "properties": [property_row],
+        "transactions": [transaction, transaction],
+        "schools": [school],
+    }.items():
+        with (tmp_path / FILES[kind]).open("w", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+    engine = create_engine("sqlite:///:memory:")
+    try:
+        Base.metadata.create_all(engine)
+        db = SimpleNamespace(session=sessionmaker(engine))
+        importer = Importer(ImportRepository(db), tmp_path)
+        assert importer.relational() == "Relational import complete."
+        assert "skipped" in importer.relational()
+        with db.session() as session:
+            assert (
+                session.scalar(
+                    select(func.count()).select_from(ResaleTransaction)
+                )
+                == 2
+            )
+            assert (
+                session.scalar(select(func.count()).select_from(School)) == 1
+            )
+    finally:
+        engine.dispose()

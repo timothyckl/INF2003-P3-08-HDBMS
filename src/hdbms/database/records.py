@@ -1,0 +1,418 @@
+"""Source-record persistence with atomic relational changes."""
+
+import re
+from typing import Any
+
+from sqlalchemy import delete, func, select
+
+from hdbms.models.schema import (
+    ContractTown,
+    DwellingStock,
+    HdbBlock,
+    PropertyInformation,
+    ResaleTown,
+    ResaleTransaction,
+    School,
+    SchoolContact,
+    SchoolCoordinate,
+    SchoolLanguage,
+    SchoolLeader,
+    SchoolLocation,
+    Street,
+)
+from hdbms.models.records import (
+    AMENITIES,
+    PROPERTY_FLAGS,
+    SCHOOL_FLAGS,
+    SCHOOL_TEXT,
+    STOCK_COLUMNS,
+)
+
+
+RELATIONAL: dict[str, Any] = {
+    "transactions": ResaleTransaction,
+    "properties": PropertyInformation,
+    "schools": School,
+}
+
+
+def fields(record, names):
+    return {name: getattr(record, name) for name in names}
+
+
+class RecordRepository:
+    def __init__(self, db):
+        self.db = db
+
+    def read(self, kind, identifier):
+        if kind in AMENITIES:
+            record = self.db.mongo[kind].find_one({"source_id": identifier})
+            if not record:
+                raise ValueError("Record not found.")
+            return {
+                key: record[key] for key in ("type", "geometry", "properties")
+            }
+        if kind not in RELATIONAL:
+            raise ValueError("Unknown record type.")
+        with self.db.session() as session:
+            obj = session.get(RELATIONAL[kind], identifier)
+            if obj is None:
+                raise ValueError("Record not found.")
+            if kind == "schools":
+                return self._school_source(session, obj)
+            block = session.get(HdbBlock, obj.block_id)
+            street = session.get(Street, block.street_id)
+            if kind == "properties":
+                row = fields(
+                    obj, PROPERTY_FLAGS + ("max_floor_lvl", "year_completed")
+                )
+                row.update(
+                    blk_no=block.blk_no,
+                    street=street.street_name,
+                    bldg_contract_town=street.bldg_contract_town,
+                )
+                row.update({key: 0 for key in STOCK_COLUMNS})
+                for item in session.scalars(
+                    select(DwellingStock).where(
+                        DwellingStock.block_id == identifier
+                    )
+                ):
+                    row[f"{item.dwelling_type}_{item.tenure}"] = (
+                        item.unit_count
+                    )
+                row["total_dwelling_units"] = sum(
+                    row[key] for key in STOCK_COLUMNS
+                )
+                return row
+            town = session.scalar(
+                select(ResaleTown.town).where(
+                    ResaleTown.bldg_contract_town == street.bldg_contract_town
+                )
+            )
+            years, months = divmod(obj.remaining_lease_months, 12)
+            return dict(
+                month=obj.registration_month,
+                town=town,
+                flat_type=obj.flat_type,
+                block=block.blk_no,
+                street_name=street.street_name,
+                storey_range=f"{obj.storey_lower:02} TO {obj.storey_upper:02}",
+                floor_area_sqm=str(obj.floor_area_sqm),
+                flat_model=obj.flat_model,
+                lease_commence_date=obj.lease_commence_year,
+                remaining_lease=f"{years} years {months:02} months",
+                resale_price=str(obj.resale_price),
+            )
+
+    @staticmethod
+    def _school_source(session, school):
+        row = fields(school, ("school_name",) + SCHOOL_TEXT + SCHOOL_FLAGS)
+        location = session.get(SchoolLocation, school.location_id)
+        row.update(
+            fields(
+                location, ("postal_code", "address", "dgp_code", "zone_code")
+            )
+        )
+        for contact in session.scalars(
+            select(SchoolContact).where(
+                SchoolContact.school_id == school.school_id
+            )
+        ):
+            prefix = {
+                "telephone": "telephone_no",
+                "fax": "fax_no",
+                "email": "email_address",
+            }[contact.contact_type]
+            key = prefix if contact.contact_order == 1 else f"{prefix}_2"
+            row[key] = contact.contact_value
+        words = ("first", "second", "third", "fourth", "fifth", "sixth")
+        for leader in session.scalars(
+            select(SchoolLeader).where(
+                SchoolLeader.school_id == school.school_id
+            )
+        ):
+            key = (
+                "principal_name"
+                if leader.leader_role == "principal"
+                else (f"{words[leader.position_number - 1]}_vp_name")
+            )
+            row[key] = leader.leader_name
+        for order, language in enumerate(
+            session.scalars(
+                select(SchoolLanguage.language_code)
+                .where(SchoolLanguage.school_id == school.school_id)
+                .order_by(SchoolLanguage.language_code)
+            ),
+            1,
+        ):
+            row[f"mothertongue{order}_code"] = language
+        return row
+
+    def save(self, kind, payload, parsed, identifier=None):
+        if kind in AMENITIES:
+            return self._save_amenity(kind, parsed, identifier)
+        if kind not in RELATIONAL:
+            raise ValueError("Unknown record type.")
+        with self.db.session.begin() as session:
+            obj = (
+                session.get(RELATIONAL[kind], identifier)
+                if identifier
+                else None
+            )
+            if identifier and obj is None:
+                raise ValueError("Record not found.")
+            if kind == "schools":
+                return self._save_school(session, parsed, obj)
+            if kind == "properties":
+                info, stock = parsed
+                block = self._block(session, payload, property_row=True)
+                if obj and obj.block_id != block.block_id:
+                    raise ValueError(
+                        "An existing property cannot change block identity."
+                    )
+                if obj is None:
+                    if session.get(PropertyInformation, block.block_id):
+                        raise ValueError(
+                            "Property information already exists for this "
+                            "block."
+                        )
+                    obj = PropertyInformation(block_id=block.block_id)
+                    session.add(obj)
+                for key, value in info.items():
+                    setattr(obj, key, value)
+                session.flush()
+                session.execute(
+                    delete(DwellingStock).where(
+                        DwellingStock.block_id == block.block_id
+                    )
+                )
+                session.add_all(
+                    [
+                        DwellingStock(block_id=block.block_id, **item)
+                        for item in stock
+                    ]
+                )
+                return block.block_id
+            values = parsed
+            block = self._block(session, payload)
+            if obj is None:
+                obj = ResaleTransaction()
+                session.add(obj)
+            for key, value in dict(block_id=block.block_id, **values).items():
+                setattr(obj, key, value)
+            session.flush()
+            return obj.resale_id
+
+    @staticmethod
+    def _block(session, row, property_row=False):
+        name = row["street" if property_row else "street_name"]
+        number = row["blk_no" if property_row else "block"]
+        street = session.scalar(
+            select(Street).where(Street.street_name == name)
+        )
+        if property_row:
+            code = row["bldg_contract_town"]
+            if not session.get(ContractTown, code):
+                session.add(ContractTown(bldg_contract_town=code))
+                session.flush()
+            if street is None:
+                street = Street(street_name=name, bldg_contract_town=code)
+                session.add(street)
+                session.flush()
+            elif street.bldg_contract_town != code:
+                raise ValueError(
+                    "The street already belongs to another contract town."
+                )
+        else:
+            if street is None:
+                raise ValueError("Transactions must reference a known street.")
+            town = row["town"]
+            mapped = session.scalar(
+                select(ResaleTown).where(
+                    ResaleTown.bldg_contract_town == street.bldg_contract_town
+                )
+            )
+            if mapped is None:
+                session.add(
+                    ResaleTown(
+                        town=town, bldg_contract_town=street.bldg_contract_town
+                    )
+                )
+                session.flush()
+            elif mapped.town != town:
+                raise ValueError(
+                    "The supplied town does not match the street."
+                )
+        block = session.scalar(
+            select(HdbBlock).where(
+                HdbBlock.street_id == street.street_id,
+                HdbBlock.blk_no == number,
+            )
+        )
+        if block is None:
+            block = HdbBlock(street_id=street.street_id, blk_no=number)
+            session.add(block)
+            session.flush()
+        return block
+
+    @staticmethod
+    def _save_school(session, parsed, school):
+        loc, values, contacts, leaders, languages = parsed
+        location = session.scalar(
+            select(SchoolLocation).where(
+                SchoolLocation.postal_code == loc["postal_code"]
+            )
+        )
+        if location is None and school is not None:
+            current = session.get(SchoolLocation, school.location_id)
+            if current.address == loc["address"]:
+                location = current
+        if location is None:
+            location = SchoolLocation(**loc)
+            session.add(location)
+            session.flush()
+        elif any(
+            getattr(location, key) != value for key, value in loc.items()
+        ):
+            other_schools = (
+                select(func.count())
+                .select_from(School)
+                .where(School.location_id == location.location_id)
+            )
+            if school:
+                other_schools = other_schools.where(
+                    School.school_id != school.school_id
+                )
+            if session.scalar(other_schools):
+                raise ValueError(
+                    "Shared school-location facts cannot be changed "
+                    "through one school."
+                )
+            for key, value in loc.items():
+                setattr(location, key, value)
+            coordinate = session.get(SchoolCoordinate, location.location_id)
+            if coordinate:
+                coordinate.status = "pending"
+                coordinate.latitude = coordinate.longitude = None
+        if school is None:
+            school = School()
+            session.add(school)
+        for key, value in dict(
+            location_id=location.location_id, **values
+        ).items():
+            setattr(school, key, value)
+        session.flush()
+        for model, children in (
+            (SchoolContact, contacts),
+            (SchoolLeader, leaders),
+            (SchoolLanguage, languages),
+        ):
+            session.execute(
+                delete(model).where(model.school_id == school.school_id)
+            )
+            session.add_all(
+                [
+                    model(school_id=school.school_id, **child)
+                    for child in children
+                ]
+            )
+        return school.school_id
+
+    def _save_amenity(self, kind, document, identifier):
+        collection = self.db.mongo[kind]
+        if identifier is None:
+            collection.insert_one(document)
+        else:
+            if document["source_id"] != identifier:
+                raise ValueError(
+                    "Source identifiers cannot change during an edit."
+                )
+            if not collection.replace_one(
+                {"source_id": identifier}, document
+            ).matched_count:
+                raise ValueError("Record not found.")
+        return document["source_id"]
+
+    def remove(self, kind, identifier):
+        if kind in AMENITIES:
+            if (
+                not self.db.mongo[kind]
+                .delete_one({"source_id": identifier})
+                .deleted_count
+            ):
+                raise ValueError("Record not found.")
+            return
+        if kind not in RELATIONAL:
+            raise ValueError("Unknown record type.")
+        with self.db.session.begin() as session:
+            obj = session.get(RELATIONAL[kind], identifier)
+            if obj is None:
+                raise ValueError("Record not found.")
+            session.delete(obj)
+
+    def browse(self, kind, text="", page=1, page_size=50):
+        db = self.db
+        if kind in RELATIONAL:
+            with db.session() as session:
+                if kind == "schools":
+                    key = School.school_id
+                    query = select(
+                        School.school_id.label("id"),
+                        School.school_name.label("name"),
+                    )
+                    if text:
+                        query = query.where(
+                            School.school_name.ilike(f"%{text}%")
+                        )
+                else:
+                    model = RELATIONAL[kind]
+                    key = (
+                        model.resale_id
+                        if kind == "transactions"
+                        else model.block_id
+                    )
+                    query = (
+                        select(
+                            key.label("id"),
+                            HdbBlock.blk_no,
+                            Street.street_name,
+                        )
+                        .select_from(model)
+                        .join(HdbBlock)
+                        .join(Street)
+                    )
+                    if text:
+                        query = query.where(
+                            (HdbBlock.blk_no + " " + Street.street_name).ilike(
+                                f"%{text}%"
+                            )
+                        )
+                rows = [
+                    dict(r)
+                    for r in session.execute(
+                        query.order_by(key)
+                        .offset((page - 1) * page_size)
+                        .limit(page_size + 1)
+                    ).mappings()
+                ]
+        else:
+            name = "NAME" if kind == "hawker_centres" else "STATION_NA"
+            predicate = (
+                {
+                    f"properties.{name}": {
+                        "$regex": re.escape(text),
+                        "$options": "i",
+                    }
+                }
+                if text
+                else {}
+            )
+            rows = [
+                dict(id=doc["source_id"], name=doc["properties"][name])
+                for doc in db.mongo[kind]
+                .find(predicate)
+                .sort("source_id", 1)
+                .skip((page - 1) * page_size)
+                .limit(page_size + 1)
+            ]
+        return rows[:page_size], len(rows) > page_size

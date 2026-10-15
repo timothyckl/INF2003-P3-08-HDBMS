@@ -4,7 +4,7 @@ HDBMS is a database application for prospective HDB resale buyers. It supports s
 
 The project examines this question:
 
-> How are HDB resale prices associated with property characteristics, time, location, and access to neighborhood amenities?
+> How are HDB resale prices associated with property characteristics, time, location, and access to neighbourhood amenities?
 
 ## Project Structure
 
@@ -27,9 +27,9 @@ The project examines this question:
 
 The `database/` package manages connections, sessions, queries, and data changes for PostgreSQL and MongoDB. The `models/` package defines relational entities, fields, relationships, and constraints.
 
-The `services/` package coordinates searches, comparisons, administration, and analysis.
+The `services/` package validates inputs, checks administrator access, prepares imports, and calculates proximity and comparison results. It calls database repositories for stored data.
 
-The `pages/` package contains the Streamlit interface. The `app.py` module starts the application and controls page navigation.
+The `pages/` package has separate classes for search, comparisons, trends, maps, and administration, with shared filter and amenity controls. These classes render the Streamlit interface and call services. It contains no database queries or dataset-file access. The `app.py` module connects these layers and controls page navigation.
 
 ## Datasets
 
@@ -47,3 +47,39 @@ The `pages/` package contains the Streamlit interface. The `app.py` module start
 |---|---|
 | `HawkerCentresGEOJSON.geojson` | [Hawker Centres (GEOJSON), NEA](https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view) |
 | `LTAMRTStationExitGEOJSON.geojson` | [LTA MRT Station Exit (GEOJSON), LTA](https://data.gov.sg/datasets/d_b39d3a0871985372d7e1637193335da5/view) |
+
+## Run locally
+
+Requires Python 3.11+ and Docker Compose. From the project directory:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+```
+
+If `.env` does not exist, copy `.env.example` to `.env`. Set `ONEMAP_API_KEY` to your OneMap API key. The other values have local defaults.
+
+```sh
+docker compose up -d --wait
+python -m hdbms.cli setup
+python -m hdbms.cli import
+python -m hdbms.cli geocode
+streamlit run src/hdbms/app.py --server.address 127.0.0.1
+```
+
+Open `http://localhost:8501`. Viewing needs no login. Under **Administration**, sign in with username `admin` and password `admin`, as configured in `.env`.
+
+Setup creates missing tables and indexes. Imports skip completed snapshots. Coordinate preparation caches OneMap results and resumes when rerun; unmatched locations remain visible in non-spatial searches. To request fresh OneMap results for unresolved locations, use `python -m hdbms.cli geocode --retry-unresolved`.
+
+## Development checks
+
+```sh
+pytest -q
+HDBMS_INTEGRATION=1 pytest -q
+black --check --line-length 79 src
+flake8 src
+mypy src/hdbms
+```
+
+Integration checks require the running databases and imported datasets. [Verification coverage](docs/verification.md) maps the implementation to the requirements.

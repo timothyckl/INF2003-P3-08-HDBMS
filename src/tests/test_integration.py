@@ -1,0 +1,254 @@
+"""Opt-in checks against the imported local database.
+
+Run with HDBMS_INTEGRATION=1. SQL writes are rolled back; MongoDB writes
+use a fresh high source identifier and remove only that generated record.
+"""
+
+import os
+import time
+import uuid
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import sessionmaker
+
+from hdbms.config import ROOT, Settings
+from hdbms.database.connections import Database
+from hdbms.database.imports import ImportRepository
+from hdbms.services.imports import Importer
+from hdbms.database.queries import Queries, SearchFilters
+from hdbms.models.schema import (
+    HdbBlock,
+    PropertyInformation,
+    ResaleTransaction,
+    School,
+    Street,
+)
+from hdbms.database.records import RecordRepository
+from hdbms.services.administration import AdministrationService
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        os.getenv("HDBMS_INTEGRATION") != "1",
+        reason="Local integration checks are opt-in.",
+    ),
+]
+
+
+@pytest.fixture(scope="module")
+def database():
+    settings = Settings.load()
+    db = Database(settings)
+    yield db
+    db.close()
+
+
+def test_import_counts_and_rerun(database):
+    with database.session() as session:
+        for model, expected in [
+            (ResaleTransaction, 214087),
+            (PropertyInformation, 13357),
+            (School, 337),
+        ]:
+            assert (
+                session.scalar(select(func.count()).select_from(model))
+                == expected
+            )
+    assert database.mongo.hawker_centres.count_documents({}) == 129
+    assert database.mongo.mrt_exits.count_documents({}) == 613
+    importer = Importer(ImportRepository(database), ROOT / "datasets")
+    assert "skipped" in importer.relational()
+    assert "skipped" in importer.amenities("hawker_centres")
+    assert "skipped" in importer.amenities("mrt_exits")
+
+
+def test_queries_and_source_exceptions(database):
+    queries = Queries(database)
+    start = time.monotonic()
+    count = queries.count(SearchFilters())
+    rows = queries.search(SearchFilters())
+    assert count == 214087 and len(rows) == 50
+    assert rows[0]["registration_month"] == "2026-09"
+    missing = queries.search(
+        SearchFilters(street_name="MACPHERSON LANE"), page_size=200
+    )
+    missing = [r for r in missing if r["blk_no"] == "82"]
+    assert missing and all(r["property_block_id"] is None for r in missing)
+    assert queries.summaries(SearchFilters(), by="town")
+    assert queries.summaries(SearchFilters())
+    with database.session() as session:
+        years = session.scalars(
+            select(ResaleTransaction.lease_commence_year)
+            .distinct()
+            .join(HdbBlock)
+            .join(Street)
+            .where(
+                HdbBlock.blk_no == "37", Street.street_name == "TEBAN GDNS RD"
+            )
+        ).all()
+        assert set(years) == {1966, 1981}
+    print(f"Full search and summaries: {time.monotonic() - start:.2f}s")
+
+
+def test_viewer_service_cannot_write(database, auth, transaction):
+    admin = AdministrationService(RecordRepository(database), auth)
+    with pytest.raises(PermissionError):
+        admin.save("transactions", transaction)
+    with pytest.raises(PermissionError):
+        admin.remove("hawker_centres", -1, confirmed=True)
+
+
+def test_mongo_nearby_queries(database):
+    point = database.mongo.mrt_exits.find_one()["geometry"]
+    results = list(
+        database.mongo.mrt_exits.aggregate(
+            [
+                {
+                    "$geoNear": {
+                        "near": point,
+                        "key": "geometry",
+                        "distanceField": "distance",
+                        "maxDistance": 1000,
+                        "spherical": True,
+                    }
+                }
+            ]
+        )
+    )
+    distances = [r["distance"] for r in results]
+    assert distances[0] == pytest.approx(0, abs=0.01)
+    assert distances == sorted(distances)
+    assert max(distances) <= 1000
+
+
+def test_postgres_crud_rollback(database, auth, signed_in, transaction):
+    with database.engine.connect() as connection:
+        outer = connection.begin()
+        db = SimpleNamespace(
+            session=sessionmaker(
+                bind=connection,
+                join_transaction_mode="create_savepoint",
+                expire_on_commit=False,
+            )
+        )
+        try:
+            admin = AdministrationService(RecordRepository(db), auth)
+            identifier = admin.save("transactions", transaction)
+            assert (
+                admin.read("transactions", identifier)["town"] == "ANG MO KIO"
+            )
+            transaction["resale_price"] = "240000"
+            admin.save("transactions", transaction, identifier)
+            assert (
+                admin.read("transactions", identifier)["resale_price"]
+                == "240000.00"
+            )
+            admin.remove("transactions", identifier, True)
+        finally:
+            outer.rollback()
+
+
+def test_mongo_crud_only_generated_record(database, auth, signed_in):
+    identifier = 1_000_000_000 + (uuid.uuid4().int % 1_000_000_000)
+    feature: dict = {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [103.8, 1.3]},
+        "properties": {"OBJECTID": identifier, "NAME": f"TEST-{uuid.uuid4()}"},
+    }
+    admin = AdministrationService(RecordRepository(database), auth)
+    assert (
+        database.mongo.hawker_centres.find_one({"source_id": identifier})
+        is None
+    )
+    created = False
+    try:
+        admin.save("hawker_centres", feature)
+        created = True
+        original_name = feature["properties"]["NAME"]
+        feature["properties"]["NAME"] = 123
+        with pytest.raises(ValueError, match="must be text"):
+            admin.save("hawker_centres", feature, identifier)
+        assert (
+            admin.read("hawker_centres", identifier)["properties"]["NAME"]
+            == original_name
+        )
+        from pymongo.errors import OperationFailure
+
+        with pytest.raises(OperationFailure):
+            database.mongo.hawker_centres.update_one(
+                {"source_id": identifier}, {"$set": {"properties.NAME": 123}}
+            )
+        assert (
+            admin.read("hawker_centres", identifier)["properties"]["NAME"]
+            == original_name
+        )
+        feature["properties"]["NAME"] = "Updated integration test record"
+        admin.save("hawker_centres", feature, identifier)
+        assert admin.read("hawker_centres", identifier)["properties"][
+            "NAME"
+        ].startswith("Updated")
+        admin.remove("hawker_centres", identifier, True)
+        created = False
+    finally:
+        if created:
+            database.mongo.hawker_centres.delete_one(
+                {"source_id": identifier, "properties.OBJECTID": identifier}
+            )
+
+
+def test_initial_setup_in_rolled_back_schema(database):
+    from sqlalchemy import inspect
+    from hdbms.database.setup import initialise_relational
+
+    name = "setup_test_" + uuid.uuid4().hex
+    with database.engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            connection.exec_driver_sql(f"CREATE SCHEMA {name}")
+            connection.exec_driver_sql(f"SET LOCAL search_path TO {name}")
+            initialise_relational(connection)
+            initialise_relational(connection)
+            inspector = inspect(connection)
+            assert len(inspector.get_table_names(schema=name)) == 15
+            assert "property_dwelling_total" not in inspector.get_view_names(
+                schema=name
+            )
+            constraints = inspector.get_check_constraints(
+                "school_location", schema=name
+            )
+            assert any(c["name"] == "valid_postal" for c in constraints)
+            constraints = inspector.get_check_constraints(
+                "resale_transaction", schema=name
+            )
+            assert any(c["name"] == "valid_month" for c in constraints)
+        finally:
+            transaction.rollback()
+
+
+@pytest.mark.parametrize(
+    "kind,total",
+    [
+        ("transactions", 214087),
+        ("properties", 13357),
+        ("schools", 337),
+        ("hawker_centres", 129),
+        ("mrt_exits", 613),
+    ],
+)
+def test_admin_pagination_across_all_datasets(
+    database, auth, signed_in, kind, total
+):
+    admin = AdministrationService(RecordRepository(database), auth)
+    first, more = admin.browse(kind)
+    assert more and len(first) == 50
+    second, more = admin.browse(kind, page=2)
+    assert more and len(second) == 50
+    first_ids, second_ids = [r["id"] for r in first], [r["id"] for r in second]
+    assert first_ids == sorted(first_ids)
+    assert second_ids == sorted(second_ids)
+    assert max(first_ids) < min(second_ids)
+    last, more = admin.browse(kind, page=(total + 49) // 50)
+    assert not more
+    assert len(last) == (total % 50 or 50)

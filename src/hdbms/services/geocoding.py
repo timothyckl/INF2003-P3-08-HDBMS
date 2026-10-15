@@ -1,0 +1,173 @@
+"""Resumable OneMap address lookup, used only during preparation."""
+
+import hashlib
+import json
+import re
+import time
+from pathlib import Path
+
+import requests
+
+ROAD_WORDS = {
+    "AVE": "AVENUE",
+    "RD": "ROAD",
+    "ST": "STREET",
+    "DR": "DRIVE",
+    "CRES": "CRESCENT",
+    "CTRL": "CENTRAL",
+    "CTR": "CENTRE",
+    "CL": "CLOSE",
+    "PL": "PLACE",
+    "TER": "TERRACE",
+    "GDNS": "GARDENS",
+    "HTS": "HEIGHTS",
+    "BT": "BUKIT",
+    "JLN": "JALAN",
+    "LOR": "LORONG",
+    "UPP": "UPPER",
+    "NTH": "NORTH",
+    "STH": "SOUTH",
+    "KG": "KAMPONG",
+    "PK": "PARK",
+    "CWEALTH": "COMMONWEALTH",
+}
+
+
+def normalise_address(value):
+    words = re.sub(r"[^A-Z0-9\s]", "", value.upper()).split()
+    return " ".join(ROAD_WORDS.get(w, w) for w in words)
+
+
+class Geocoder:
+    def __init__(self, api_key, cache: Path):
+        self.api_key = api_key
+        self.cache = cache
+        self.cache.mkdir(parents=True, exist_ok=True)
+        self.http = requests.Session()
+
+    def search(self, query, refresh=False):
+        path = self.cache / (
+            hashlib.sha256(query.encode()).hexdigest() + ".json"
+        )
+        if path.exists() and not refresh:
+            return json.loads(path.read_text())
+        if not self.api_key:
+            raise PermissionError("ONEMAP_API_KEY is not configured.")
+        results = []
+        page = 1
+        while True:
+            for attempt in range(4):
+                try:
+                    response = self.http.get(
+                        "https://www.onemap.gov.sg/api/common/elastic/search",
+                        headers={"Authorization": self.api_key},
+                        params={
+                            "searchVal": query,
+                            "returnGeom": "Y",
+                            "getAddrDetails": "Y",
+                            "pageNum": page,
+                        },
+                        timeout=20,
+                    )
+                    if response.status_code in {401, 403}:
+                        raise PermissionError("OneMap authentication failed.")
+                    if (
+                        response.status_code == 429
+                        or response.status_code >= 500
+                    ):
+                        time.sleep(2**attempt)
+                        continue
+                    response.raise_for_status()
+                    data = response.json()
+                    if data.get("error"):
+                        raise PermissionError(
+                            "OneMap rejected the request token."
+                        )
+                    break
+                except requests.RequestException:
+                    if attempt == 3:
+                        raise RuntimeError("OneMap lookup failed.") from None
+                    time.sleep(2**attempt)
+            else:
+                raise RuntimeError("OneMap is temporarily unavailable.")
+            results.extend(data.get("results", []))
+            if page >= int(data.get("totalNumPages", 0)):
+                break
+            page += 1
+            time.sleep(0.1)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(results))
+        temporary.replace(path)
+        time.sleep(0.1)
+        return results
+
+    def match(
+        self, query, block=None, street=None, postal=None, refresh=False
+    ):
+        candidates = self.search(query, refresh=refresh)
+        accepted = []
+        for candidate in candidates:
+            if postal:
+                matches = candidate.get("POSTAL") == postal
+            else:
+                matches = normalise_address(
+                    candidate.get("BLK_NO", "")
+                ) == normalise_address(block or "") and normalise_address(
+                    candidate.get("ROAD_NAME", "")
+                ) == normalise_address(
+                    street or ""
+                )
+            if matches:
+                try:
+                    latitude = float(candidate["LATITUDE"])
+                    longitude = float(candidate["LONGITUDE"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if -90 <= latitude <= 90 and -180 <= longitude <= 180:
+                    accepted.append((latitude, longitude))
+        unique = set(accepted)
+        if len(unique) == 1:
+            latitude, longitude = unique.pop()
+            return dict(
+                status="matched", latitude=latitude, longitude=longitude
+            )
+        return dict(
+            status="ambiguous" if candidates else "missing",
+            latitude=None,
+            longitude=None,
+        )
+
+    def prepare(
+        self, repository, limit=None, retry=False, progress=print, kind="all"
+    ):
+        targets = repository.targets(kind)
+        counts: dict[str, int] = {}
+        processed = 0
+        for category, identifier, query, criteria in targets:
+            existing = repository.coordinate_status(category, identifier)
+            if existing and existing["lookup_address"] == query:
+                if existing["status"] == "matched" or (
+                    existing["status"] not in {"pending", "failed"}
+                    and not retry
+                ):
+                    continue
+            if limit is not None and processed >= limit:
+                break
+            try:
+                result = self.match(
+                    query,
+                    refresh=retry
+                    or bool(
+                        existing
+                        and existing["status"] in {"pending", "failed"}
+                    ),
+                    **criteria,
+                )
+            except RuntimeError:
+                result = dict(status="failed", latitude=None, longitude=None)
+            repository.save_coordinate(category, identifier, query, result)
+            counts[result["status"]] = counts.get(result["status"], 0) + 1
+            processed += 1
+            if processed % 100 == 0:
+                progress(f"Processed {processed} locations: {counts}")
+        return counts
