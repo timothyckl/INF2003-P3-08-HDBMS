@@ -15,9 +15,9 @@ Viewers need no account. The standard administrator username and password are bo
 
 ## Scope
 
-All functional requirements (FR), MongoDB integration requirements (MI), and non-functional requirements (NFR) below are required for the base application. Optional advanced features (OF) are extensions and are not needed to complete the base application.
+Functional requirements (FR), MongoDB integration requirements (MI), and non-functional requirements (NFR) define the base application. Additional features (AF) extend the base application.
 
-An advanced database technique is not necessarily an optional user feature. Aggregation supports required price trends, and geospatial queries support required amenity searches. FR-13 requires suitable database techniques, but does not require every example listed.
+Advanced database techniques also support base requirements. Aggregation supports required price trends, and geospatial queries support required amenity searches. FR-13 requires suitable database techniques, but does not require every example listed.
 
 ## Required Functional Requirements
 
@@ -79,15 +79,15 @@ These operations cover imported records in both PostgreSQL and MongoDB.
 
 The base workflow is: select a transaction, retrieve its block and property details, find nearby schools and amenities, and display their proximity alongside resale information. MongoDB therefore supports a required user workflow rather than serving only as file storage.
 
-## Optional Advanced Features
+## Additional Features
 
-These features are optional project extensions beyond the base application. They may be implemented after the base requirements are complete and do not replace any required functionality.
+These features extend the base application and will be implemented after the base requirements are complete. They do not replace the base functionality.
 
-- OF-01: Predict resale prices using statistical or machine-learning models.
-- OF-02: Recommend flats or locations based on a viewer's preferences.
-- OF-03: Calculate weighted neighbourhood scores from price, property, and amenity measures.
-- OF-04: Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
-- OF-05: Provide deeper statistical analysis of the association between amenity proximity and resale prices beyond the required comparisons and summaries.
+- AF-01: Predict resale prices using statistical or machine-learning models.
+- AF-02: Recommend flats or locations based on a viewer's preferences.
+- AF-03: Calculate weighted neighbourhood scores from price, property, and amenity measures.
+- AF-04: Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
+- AF-05: Provide deeper statistical analysis of the association between amenity proximity and resale prices beyond the required comparisons and summaries.
 
 Additional database work may include query-plan analysis, measured index comparisons, or materialised views with a defined refresh policy. These are optional improvements beyond the database techniques needed for the base functions.
 
