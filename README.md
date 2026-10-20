@@ -50,7 +50,16 @@ The `pages/` package has separate classes for search, comparisons, trends, maps,
 
 ## Run locally
 
-Requires Python 3.11+ and Docker Compose. From the project directory:
+Requires Python 3.11+ and Docker Compose. From the project directory on
+Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+```
+
+On macOS or Linux:
 
 ```sh
 python3 -m venv .venv
@@ -58,7 +67,21 @@ source .venv/bin/activate
 python -m pip install -e .
 ```
 
-If `.env` does not exist, copy `.env.example` to `.env`. Set `ONEMAP_API_KEY` to your OneMap API key. The other values have local defaults.
+If `.env` does not exist, copy `.env.example` to `.env`. Set
+`ONEMAP_API_KEY` to your OneMap API key. The other values use local defaults.
+You can start the application without this key. Maps remain unavailable until
+you add the key and run coordinate preparation.
+
+### Configuration
+
+| Setting | Purpose | Local default |
+|---|---|---|
+| `DB_PASSWORD` | Password shared by the local PostgreSQL and MongoDB containers | `local-development-owner` |
+| `ADMIN_USERNAME` | Username for the Administration page | `admin` |
+| `ADMIN_PASSWORD` | Password for the Administration page | `admin` |
+| `ONEMAP_API_KEY` | OneMap token for coordinate preparation | Empty |
+
+Do not commit `.env`. The repository contains only `.env.example`.
 
 ```sh
 docker compose up -d --wait
@@ -68,9 +91,20 @@ python -m hdbms.cli geocode
 streamlit run src/hdbms/app.py --server.address 127.0.0.1
 ```
 
+Run the same commands in Windows PowerShell after you activate `.venv`.
+
 Open `http://localhost:8501`. Viewing needs no login. Under **Administration**, sign in with username `admin` and password `admin`, as configured in `.env`.
 
-Setup creates missing tables and indexes. Imports skip completed snapshots. Coordinate preparation caches OneMap results and resumes when rerun; unmatched locations remain visible in non-spatial searches. To request fresh OneMap results for unresolved locations, use `python -m hdbms.cli geocode --retry-unresolved`.
+Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
+and prepared coordinates remain after an application restart, container
+restart, or computer restart. The command `docker compose down -v` deletes
+these volumes and all stored database data.
+
+Setup creates missing tables and indexes. Imports skip completed snapshots.
+Coordinate preparation handles school locations first. It caches OneMap results
+and resumes when rerun. Unmatched locations remain visible in non-spatial
+searches. To request fresh OneMap results for unresolved locations, use
+`python -m hdbms.cli geocode --retry-unresolved`.
 
 ## Development checks
 
@@ -83,3 +117,10 @@ mypy src/hdbms
 ```
 
 Integration checks require the running databases and imported datasets. [Verification coverage](docs/verification.md) maps the implementation to the requirements.
+
+In Windows PowerShell, run the integration suite with:
+
+```powershell
+$env:HDBMS_INTEGRATION = "1"
+pytest -q
+```
