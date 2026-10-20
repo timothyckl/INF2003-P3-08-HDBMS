@@ -14,9 +14,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
 from hdbms.config import ROOT, Settings
+from hdbms.database.audit import AuditRepository
 from hdbms.database.connections import Database
 from hdbms.database.imports import ImportRepository
 from hdbms.services.imports import Importer
+from hdbms.services.audit import DataAuditService
 from hdbms.database.queries import Queries, SearchFilters
 from hdbms.models.schema import (
     HdbBlock,
@@ -62,6 +64,16 @@ def test_import_counts_and_rerun(database):
     assert "skipped" in importer.relational()
     assert "skipped" in importer.amenities("hawker_centres")
     assert "skipped" in importer.amenities("mrt_exits")
+
+
+def test_full_source_snapshot_reconciles(database):
+    report = DataAuditService(
+        AuditRepository(database), ROOT / "datasets"
+    ).run()
+    assert report.passed, "\n".join(report.lines())
+    assert len(report.checks) == 47
+    assert any("required source values" in note for note in report.notes)
+    assert any("Optional source null counts" in note for note in report.notes)
 
 
 def test_queries_and_source_exceptions(database):
