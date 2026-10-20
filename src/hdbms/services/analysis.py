@@ -58,8 +58,9 @@ class AnalysisService:
             ]:
                 items = [a for a in nearby["amenities"] if a["kind"] == kind]
                 available = nearby["location"] is not None and (
-                    kind == "School"
-                    or nearby["collection_available"]["hawker_centres"]
+                    nearby["school_coordinates_available"]
+                    if kind == "School"
+                    else nearby["collection_available"]["hawker_centres"]
                 )
                 row[f"{label}_within_radius"] = (
                     len(items) if available else None

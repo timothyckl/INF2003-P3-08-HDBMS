@@ -28,6 +28,7 @@ class AmenityService:
             stations=[],
             notices=[],
             collection_available={name: False for name in AMENITIES},
+            school_coordinates_available=False,
         )
         coordinate = self.repository.block_coordinate(block_id)
         if coordinate is None:
@@ -36,6 +37,9 @@ class AmenityService:
         result["location"] = coordinate
         lat, lon = coordinate["latitude"], coordinate["longitude"]
         schools, total_schools = self.repository.schools()
+        result["school_coordinates_available"] = bool(schools) or not (
+            total_schools
+        )
         for identifier, name, latitude, longitude in schools:
             distance = distance_metres(
                 lat, lon, float(latitude), float(longitude)

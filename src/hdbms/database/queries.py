@@ -113,9 +113,13 @@ class Queries:
             ResaleTransaction.resale_id.in_(identifiers)
         )
         with self.db.session() as session:
-            return [
+            records = [
                 serialise(dict(r)) for r in session.execute(query).mappings()
             ]
+        order = {
+            identifier: index for index, identifier in enumerate(identifiers)
+        }
+        return sorted(records, key=lambda row: order[row["resale_id"]])
 
     def mapped_transactions(self, filters):
         statement = (

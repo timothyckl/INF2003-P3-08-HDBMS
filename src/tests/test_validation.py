@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 import pytest
 
@@ -111,7 +112,7 @@ def test_invalid_amenity_geometry(coordinates):
     ],
 )
 def test_malformed_amenity_objects(field, value):
-    feature = {
+    feature: dict[str, Any] = {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": [103, 1]},
         "properties": {"OBJECTID": 1, "NAME": "Example"},
@@ -131,16 +132,17 @@ def test_malformed_amenity_objects(field, value):
 )
 @pytest.mark.parametrize("value", [123, ["A"], {"name": "A"}, "  "])
 def test_required_amenity_fields_are_nonempty_text(collection, field, value):
-    feature = {
+    properties: dict[str, Any] = {
+        "OBJECTID": 1,
+        "NAME": "Hawker centre",
+        "STATION_NA": "Station",
+        "EXIT_CODE": "A",
+    }
+    feature: dict[str, Any] = {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": [103.8, 1.3]},
-        "properties": {
-            "OBJECTID": 1,
-            "NAME": "Hawker centre",
-            "STATION_NA": "Station",
-            "EXIT_CODE": "A",
-        },
+        "properties": properties,
     }
-    feature["properties"][field] = value
+    properties[field] = value
     with pytest.raises(ValueError):
         validate_feature(feature, collection)

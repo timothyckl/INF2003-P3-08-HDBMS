@@ -9,7 +9,11 @@ from hdbms.config import Settings
 
 class Database:
     def __init__(self, settings: Settings):
-        self.engine = create_engine(settings.postgres_url, pool_pre_ping=True)
+        self.engine = create_engine(
+            settings.postgres_url,
+            pool_pre_ping=True,
+            connect_args={"connect_timeout": 5},
+        )
         self.session = sessionmaker(self.engine, expire_on_commit=False)
         self.mongo_client: MongoClient = MongoClient(
             settings.mongo_url,

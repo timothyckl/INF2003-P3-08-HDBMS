@@ -100,6 +100,10 @@ class Importer:
         path = self.directory / FILES[name]
         digest = checksum(path)
         raw = json.loads(path.read_text())
+        if not isinstance(raw, dict) or not isinstance(
+            raw.get("features"), list
+        ):
+            raise ValueError("Expected a GeoJSON FeatureCollection.")
         docs = [validate_feature(f, name) for f in raw["features"]]
         if len({d["source_id"] for d in docs}) != len(docs):
             raise ValueError("Duplicate amenity source identifiers.")

@@ -11,8 +11,8 @@ class ComparisonPage:
         self.filters = filters
 
     def render(self):
-        filters = self.filters.render()
         st.title("Compare flats and towns")
+        filters = self.filters.render()
         ids = st.session_state.get("comparison_ids", [])
         selected = self.analysis.selected(ids)
         if selected:

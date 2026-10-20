@@ -39,7 +39,8 @@ class AdministrationPage:
                 st.json(self.administration.read(kind, identifier))
             confirmed = st.checkbox(
                 "I confirm deletion of this record and its owned child "
-                "records."
+                "records.",
+                key=f"confirm_delete_{kind}_{identifier}",
             )
             if st.button("Delete record", disabled=not confirmed):
                 self.administration.remove(kind, identifier, confirmed=True)

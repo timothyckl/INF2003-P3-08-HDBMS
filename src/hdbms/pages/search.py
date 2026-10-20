@@ -12,11 +12,11 @@ class SearchPage:
         self.amenities = amenities
 
     def render(self):
-        filters = self.filters.render()
         st.title("Explore HDB resale transactions")
         st.caption(
             "Historical transactions, property details and nearby amenities."
         )
+        filters = self.filters.render()
         total = self.analysis.count(filters)
         pages = max(1, (total + 49) // 50)
         st.session_state["results_page"] = min(

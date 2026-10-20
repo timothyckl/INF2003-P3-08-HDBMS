@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -15,11 +16,12 @@ def test_comparison_distinguishes_unavailable_from_zero(
     identifier = AdministrationService(RecordRepository(db), auth).save(
         "transactions", transaction
     )
-    result = dict(
+    result: dict[str, Any] = dict(
         location=None,
         amenities=[],
         stations=[],
         collection_available={"hawker_centres": True, "mrt_exits": True},
+        school_coordinates_available=True,
         notices=["Block coordinates are unavailable."],
     )
     amenities = SimpleNamespace(nearby=lambda *args: result)
@@ -39,6 +41,37 @@ def test_comparison_distinguishes_unavailable_from_zero(
     assert row["nearest_station_within_radius_m"] is None
 
 
+def test_comparison_marks_schools_unavailable_without_coordinates():
+    result = dict(
+        location={"latitude": 1.3, "longitude": 103.8},
+        amenities=[],
+        stations=[],
+        collection_available={"hawker_centres": True, "mrt_exits": True},
+        school_coordinates_available=False,
+        notices=["School proximity results are incomplete."],
+    )
+    amenities = SimpleNamespace(nearby=lambda *args: result)
+    analysis = AnalysisService(None, amenities)
+    record: dict[str, Any] = {
+        key: None
+        for key in (
+            "resale_id",
+            "registration_month",
+            "town",
+            "blk_no",
+            "street_name",
+            "flat_type",
+            "floor_area_sqm",
+            "resale_price",
+            "price_per_sqm",
+            "remaining_lease_months",
+            "year_completed",
+        )
+    }
+    record["block_id"] = 1
+    assert analysis.compare([record])[0]["schools_within_radius"] is None
+
+
 def test_invalid_filters_rejected_before_query():
     analysis = AnalysisService(None, None)
     for filters in (
@@ -48,6 +81,17 @@ def test_invalid_filters_rejected_before_query():
     ):
         with pytest.raises(ValueError):
             analysis.search(filters)
+
+
+def test_selected_transactions_keep_requested_order(
+    db, auth, signed_in, transaction
+):
+    admin = AdministrationService(RecordRepository(db), auth)
+    identifiers = [admin.save("transactions", transaction) for _ in range(2)]
+    records = Queries(db).selected(list(reversed(identifiers)))
+    assert [record["resale_id"] for record in records] == list(
+        reversed(identifiers)
+    )
 
 
 @pytest.mark.parametrize("unavailable", ["hawker_centres", "mrt_exits"])

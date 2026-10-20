@@ -1,7 +1,7 @@
 """Coordinate storage and geographical database queries."""
 
 from pymongo.errors import PyMongoError
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from hdbms.models.schema import (
     BlockCoordinate,
@@ -46,8 +46,8 @@ class LocationRepository:
                 )
                 .where(SchoolCoordinate.status == "matched")
             ).all()
-            total_schools = len(
-                session.scalars(select(School.school_id)).all()
+            total_schools = session.scalar(
+                select(func.count()).select_from(School)
             )
         return schools, total_schools
 
@@ -79,6 +79,16 @@ class LocationRepository:
             raise ValueError("Unknown location category.")
         targets: list[tuple[str, int, str, dict[str, str]]] = []
         with self.db.session() as session:
+            if kind in {"all", "schools"}:
+                targets.extend(
+                    ("schools", identifier, postal, dict(postal=postal))
+                    for identifier, postal in session.execute(
+                        select(
+                            SchoolLocation.location_id,
+                            SchoolLocation.postal_code,
+                        ).order_by(SchoolLocation.location_id)
+                    )
+                )
             if kind in {"all", "blocks"}:
                 targets.extend(
                     (
@@ -95,16 +105,6 @@ class LocationRepository:
                         )
                         .join(Street)
                         .order_by(HdbBlock.block_id)
-                    )
-                )
-            if kind in {"all", "schools"}:
-                targets.extend(
-                    ("schools", identifier, postal, dict(postal=postal))
-                    for identifier, postal in session.execute(
-                        select(
-                            SchoolLocation.location_id,
-                            SchoolLocation.postal_code,
-                        ).order_by(SchoolLocation.location_id)
                     )
                 )
         return targets

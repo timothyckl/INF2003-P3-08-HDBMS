@@ -12,8 +12,8 @@ class TrendsPage:
         self.filters = filters
 
     def render(self):
-        filters = self.filters.render()
         st.title("Resale price trends")
+        filters = self.filters.render()
         records = self.analysis.summaries(filters)
         if not records:
             st.info("No transactions match these filters.")

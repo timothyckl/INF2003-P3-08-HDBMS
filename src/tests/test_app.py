@@ -58,19 +58,24 @@ def test_viewer_pages_and_comparison(monkeypatch):
         app.sidebar.radio[0].set_value(page).run()
         assert not app.exception, [e.message for e in app.exception]
         assert not app.error, [e.value for e in app.error]
-        if page == "Map and amenities" and not app.dataframe:
-            assert any(
-                "Block coordinates are unavailable" in item.value
-                for item in app.info
-            )
-            next(
+        if page == "Map and amenities":
+            locations = [
                 widget
                 for widget in app.selectbox
                 if widget.label == "Transaction location"
-            ).select_index(0).run()
-            assert not app.exception
-            assert not app.error
-        assert app.dataframe, page
+            ]
+            if locations:
+                locations[0].select_index(0).run()
+                assert not app.exception
+                assert not app.error
+                assert app.get("deck_gl_json_chart") or app.info
+            else:
+                assert any(
+                    "No transactions with prepared coordinates" in item.value
+                    for item in app.info
+                )
+        else:
+            assert app.dataframe, page
         if page == "Comparisons":
             assert len(selections) == 1
     app.sidebar.radio[0].set_value("Search").run()
@@ -139,8 +144,36 @@ def test_admin_sign_in_and_read(monkeypatch):
     ).click().run()
     assert not app.exception
     assert "resale_price" in (app.text_area[0].value or "")
+    next(widget for widget in app.radio if widget.label == "Action").set_value(
+        "Delete"
+    ).run()
+    app.checkbox[0].check().run()
+    assert app.checkbox[0].value
+    record_id = next(
+        widget for widget in app.number_input if widget.label == "Record ID"
+    )
+    assert record_id.value is not None
+    record_id.set_value(int(record_id.value) + 1).run()
+    assert not app.checkbox[0].value
     next(
         button for button in app.button if button.label == "Sign out"
     ).click().run()
     assert not app.exception
     st.cache_resource.clear()
+
+
+def test_database_failure_shows_safe_message(monkeypatch, caplog):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from hdbms.database.queries import Queries
+
+    def fail(_self):
+        raise SQLAlchemyError("simulated database failure")
+
+    monkeypatch.setattr(Queries, "choices", fail)
+    app = AppTest.from_file(
+        str(ROOT / "src/hdbms/app.py"), default_timeout=20
+    ).run()
+    assert not app.exception
+    assert any("database is unavailable" in item.value for item in app.error)
+    assert "A database operation failed" in caplog.text

@@ -1,8 +1,10 @@
 """Exercise first import and rerun through preparation and persistence."""
 
 import csv
+import json
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 
@@ -46,3 +48,11 @@ def test_small_snapshot_import_and_rerun(tmp_path, transaction, school):
             )
     finally:
         engine.dispose()
+
+
+def test_amenity_import_rejects_invalid_geojson_container(tmp_path):
+    path = tmp_path / FILES["hawker_centres"]
+    path.write_text(json.dumps({"type": "FeatureCollection"}))
+    importer = Importer(SimpleNamespace(), tmp_path)
+    with pytest.raises(ValueError, match="FeatureCollection"):
+        importer.amenities("hawker_centres")

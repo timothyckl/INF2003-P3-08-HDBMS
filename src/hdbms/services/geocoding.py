@@ -132,7 +132,7 @@ class Geocoder:
                 status="matched", latitude=latitude, longitude=longitude
             )
         return dict(
-            status="ambiguous" if candidates else "missing",
+            status="ambiguous" if accepted else "missing",
             latitude=None,
             longitude=None,
         )

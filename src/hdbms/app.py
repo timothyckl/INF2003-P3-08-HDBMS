@@ -1,5 +1,7 @@
 """Streamlit entry point: streamlit run src/hdbms/app.py."""
 
+import logging
+
 import streamlit as st
 from pymongo.errors import PyMongoError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -20,6 +22,8 @@ from hdbms.pages.trends import TrendsPage
 from hdbms.services.administration import AdministrationService
 from hdbms.services.amenities import AmenityService
 from hdbms.services.auth import AuthService
+
+logger = logging.getLogger(__name__)
 
 st.set_page_config(page_title="HDBMS", page_icon="🏘️", layout="wide")
 
@@ -57,6 +61,7 @@ def main():
     try:
         pages[page]()
     except IntegrityError:
+        logger.exception("A database integrity operation failed.")
         st.error(
             "The change conflicts with an existing record or a data "
             "constraint. No changes were saved."
@@ -64,6 +69,7 @@ def main():
     except (ValueError, PermissionError) as exc:
         st.error(str(exc))
     except (SQLAlchemyError, PyMongoError):
+        logger.exception("A database operation failed.")
         st.error(
             "A database is unavailable or the operation could not be "
             "completed. Check the local services and configuration."

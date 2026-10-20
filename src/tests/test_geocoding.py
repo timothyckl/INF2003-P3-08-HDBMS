@@ -60,7 +60,8 @@ def test_preparation_resumes_and_retries_via_repository(db, tmp_path):
         calls.append(query)
         return dict(status="missing", latitude=None, longitude=None)
 
-    geocoder.match = match
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(geocoder, "match", match)
     assert geocoder.prepare(repository, kind="blocks") == {"missing": 1}
     assert geocoder.prepare(repository, kind="blocks") == {}
     assert len(calls) == 1
@@ -68,6 +69,25 @@ def test_preparation_resumes_and_retries_via_repository(db, tmp_path):
         "missing": 1
     }
     assert len(calls) == 2
+    monkeypatch.undo()
+
+
+def test_unrelated_candidates_are_missing(tmp_path, monkeypatch):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    monkeypatch.setattr(
+        geocoder,
+        "search",
+        lambda *_args, **_kwargs: [
+            {
+                "BLK_NO": "2",
+                "ROAD_NAME": "OTHER ROAD",
+                "LATITUDE": "1.3",
+                "LONGITUDE": "103.8",
+            }
+        ],
+    )
+    result = geocoder.match("1 TEST ROAD", block="1", street="TEST ROAD")
+    assert result["status"] == "missing"
 
 
 @pytest.mark.parametrize("kind", ["blocks", "schools", "all"])
@@ -95,6 +115,16 @@ def test_targets_query_only_requested_category(db, kind):
         assert "school_location" not in statements[0]
     elif kind == "schools":
         assert "hdb_block" not in statements[0]
+
+
+def test_default_preparation_prioritises_school_locations(db):
+    from hdbms.database.locations import LocationRepository
+    from hdbms.models.schema import SchoolLocation
+
+    with db.session.begin() as session:
+        session.add(SchoolLocation(postal_code="088256", address="1 TEST RD"))
+    targets = LocationRepository(db).targets()
+    assert targets[0][0] == "schools"
 
 
 @pytest.mark.parametrize("initial_status", ["missing", "ambiguous"])

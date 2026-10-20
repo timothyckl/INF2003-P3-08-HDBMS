@@ -11,8 +11,8 @@ class MapPage:
         self.amenities = amenities
 
     def render(self):
-        filters = self.filters.render()
         st.title("Map and nearby amenities")
+        filters = self.filters.render()
         records = self.analysis.mapped_transactions(filters)
         if not records:
             st.info(
