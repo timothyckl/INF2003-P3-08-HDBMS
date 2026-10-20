@@ -87,6 +87,7 @@ Do not commit `.env`. The repository contains only `.env.example`.
 docker compose up -d --wait
 python -m hdbms.cli setup
 python -m hdbms.cli import
+python -m hdbms.cli audit
 python -m hdbms.cli geocode
 streamlit run src/hdbms/app.py --server.address 127.0.0.1
 ```
@@ -101,6 +102,11 @@ restart, or computer restart. The command `docker compose down -v` deletes
 these volumes and all stored database data.
 
 Setup creates missing tables and indexes. Imports skip completed snapshots.
+The audit command performs a read-only comparison between the five source
+files and both databases. It exits with an error if it finds a missing, extra,
+changed, or duplicated source fact. See the
+[data quality audit](docs/data_quality_audit.md) for its method and results.
+
 Coordinate preparation handles school locations first. It caches OneMap results
 and resumes when rerun. Unmatched locations remain visible in non-spatial
 searches. To request fresh OneMap results for unresolved locations, use
