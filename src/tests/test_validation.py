@@ -1,11 +1,10 @@
-import json
 from typing import Any
 
 import pytest
 
 from hdbms.config import ROOT
 from hdbms.models.records import FILES
-from hdbms.services.source_data import read_csv
+from hdbms.services.source_data import read_csv, read_json
 from hdbms.services.validation import (
     STOCK_COLUMNS,
     parse_property,
@@ -24,9 +23,8 @@ def test_all_supplied_rows_parse():
         for row in read_csv(ROOT / "datasets" / FILES[name]):
             parser(row)
     for name in ("hawker_centres", "mrt_exits"):
-        for feature in json.loads(
-            (ROOT / "datasets" / FILES[name]).read_text()
-        )["features"]:
+        source = read_json(ROOT / "datasets" / FILES[name])
+        for feature in source["features"]:
             validate_feature(feature, name)
 
 

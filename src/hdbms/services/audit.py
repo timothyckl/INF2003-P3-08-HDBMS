@@ -48,6 +48,114 @@ def multiset_digest(rows):
     return digest.hexdigest()
 
 
+def _expected_property_relations(prepared):
+    property_information: list[tuple] = []
+    dwelling_stock: list[tuple] = []
+    street_towns = prepared["street_towns"]
+    for street, block, info, stock in prepared["properties"]:
+        property_information.append(
+            (
+                street,
+                block,
+                street_towns[street],
+                info["max_floor_lvl"],
+                info["year_completed"],
+                *(info[name] for name in PROPERTY_FLAGS),
+            )
+        )
+        dwelling_stock.extend(
+            (
+                street,
+                block,
+                item["dwelling_type"],
+                item["tenure"],
+                item["unit_count"],
+            )
+            for item in stock
+        )
+    return {
+        "property_information": property_information,
+        "dwelling_stock": dwelling_stock,
+    }
+
+
+def _expected_transactions(prepared):
+    fields = (
+        "registration_month",
+        "flat_type",
+        "storey_lower",
+        "storey_upper",
+        "floor_area_sqm",
+        "flat_model",
+        "lease_commence_year",
+        "remaining_lease_months",
+        "resale_price",
+    )
+    street_towns = prepared["street_towns"]
+    town_by_code = {code: town for town, code in prepared["towns"].items()}
+    return [
+        (
+            street,
+            block,
+            town_by_code[street_towns[street]],
+            *(values[name] for name in fields),
+        )
+        for street, block, values in prepared["transactions"]
+    ]
+
+
+def _expected_school_relations(prepared):
+    relations: dict[str, list[tuple]] = {
+        "school_location": [
+            (
+                location["postal_code"],
+                location["address"],
+                location["dgp_code"],
+                location["zone_code"],
+            )
+            for location in prepared["locations"].values()
+        ],
+        "school": [],
+        "school_contact": [],
+        "school_leader": [],
+        "school_language": [],
+    }
+    for location, school, contacts, leaders, languages in prepared[
+        "school_rows"
+    ]:
+        name = school["school_name"]
+        relations["school"].append(
+            (
+                name,
+                location["postal_code"],
+                *(school[field] for field in SCHOOL_TEXT),
+                *(school[field] for field in SCHOOL_FLAGS),
+            )
+        )
+        relations["school_contact"].extend(
+            (
+                name,
+                item["contact_type"],
+                item["contact_order"],
+                item["contact_value"],
+            )
+            for item in contacts
+        )
+        relations["school_leader"].extend(
+            (
+                name,
+                item["leader_role"],
+                item["position_number"],
+                item["leader_name"],
+            )
+            for item in leaders
+        )
+        relations["school_language"].extend(
+            (name, item["language_code"]) for item in languages
+        )
+    return relations
+
+
 class DataAuditService:
     def __init__(self, repository, directory):
         self.repository = repository
@@ -229,102 +337,13 @@ class DataAuditService:
     @staticmethod
     def _expected_relations(prepared):
         street_towns = prepared["street_towns"]
-        town_by_code = {code: town for town, code in prepared["towns"].items()}
         relations = {
             "contract_town": [(code,) for code in set(street_towns.values())],
             "resale_town": list(prepared["towns"].items()),
             "street": list(street_towns.items()),
             "hdb_block": list(prepared["block_keys"]),
-            "property_information": [],
-            "dwelling_stock": [],
-            "transaction": [],
-            "school_location": [],
-            "school": [],
-            "school_contact": [],
-            "school_leader": [],
-            "school_language": [],
         }
-        for street, block, info, stock in prepared["properties"]:
-            relations["property_information"].append(
-                (
-                    street,
-                    block,
-                    street_towns[street],
-                    info["max_floor_lvl"],
-                    info["year_completed"],
-                    *(info[name] for name in PROPERTY_FLAGS),
-                )
-            )
-            relations["dwelling_stock"].extend(
-                (
-                    street,
-                    block,
-                    item["dwelling_type"],
-                    item["tenure"],
-                    item["unit_count"],
-                )
-                for item in stock
-            )
-        transaction_fields = (
-            "registration_month",
-            "flat_type",
-            "storey_lower",
-            "storey_upper",
-            "floor_area_sqm",
-            "flat_model",
-            "lease_commence_year",
-            "remaining_lease_months",
-            "resale_price",
-        )
-        for street, block, values in prepared["transactions"]:
-            relations["transaction"].append(
-                (
-                    street,
-                    block,
-                    town_by_code[street_towns[street]],
-                    *(values[name] for name in transaction_fields),
-                )
-            )
-        relations["school_location"] = [
-            (
-                location["postal_code"],
-                location["address"],
-                location["dgp_code"],
-                location["zone_code"],
-            )
-            for location in prepared["locations"].values()
-        ]
-        for location, school, contacts, leaders, languages in prepared[
-            "school_rows"
-        ]:
-            name = school["school_name"]
-            relations["school"].append(
-                (
-                    name,
-                    location["postal_code"],
-                    *(school[field] for field in SCHOOL_TEXT),
-                    *(school[field] for field in SCHOOL_FLAGS),
-                )
-            )
-            relations["school_contact"].extend(
-                (
-                    name,
-                    item["contact_type"],
-                    item["contact_order"],
-                    item["contact_value"],
-                )
-                for item in contacts
-            )
-            relations["school_leader"].extend(
-                (
-                    name,
-                    item["leader_role"],
-                    item["position_number"],
-                    item["leader_name"],
-                )
-                for item in leaders
-            )
-            relations["school_language"].extend(
-                (name, item["language_code"]) for item in languages
-            )
+        relations.update(_expected_property_relations(prepared))
+        relations["transaction"] = _expected_transactions(prepared)
+        relations.update(_expected_school_relations(prepared))
         return relations

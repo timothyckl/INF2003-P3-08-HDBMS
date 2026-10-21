@@ -39,10 +39,29 @@ class Importer:
 
 
 def prepare_relational(rows):
+    street_towns, properties, property_blocks = _prepare_properties(
+        rows["properties"]
+    )
+    towns, transactions, transaction_blocks = _prepare_transactions(
+        rows["transactions"], street_towns
+    )
+    locations, school_rows = _prepare_schools(rows["schools"])
+    return dict(
+        street_towns=street_towns,
+        properties=properties,
+        block_keys=property_blocks | transaction_blocks,
+        towns=towns,
+        transactions=transactions,
+        locations=locations,
+        school_rows=school_rows,
+    )
+
+
+def _prepare_properties(rows):
     street_towns: dict[str, str] = {}
     properties = []
     block_keys = set()
-    for index, row in enumerate(rows["properties"], 2):
+    for index, row in enumerate(rows, 2):
         try:
             street = required(row, "street")
             code = required(row, "bldg_contract_town")
@@ -55,10 +74,15 @@ def prepare_relational(rows):
             properties.append((street, block, *parse_property(row)))
         except ValueError as exc:
             raise ValueError(f"Property row {index}: {exc}") from exc
+    return street_towns, properties, block_keys
+
+
+def _prepare_transactions(rows, street_towns):
     towns: dict[str, str] = {}
     town_codes: dict[str, str] = {}
     transactions: list[tuple] = []
-    for index, row in enumerate(rows["transactions"], 2):
+    block_keys = set()
+    for index, row in enumerate(rows, 2):
         try:
             street = required(row, "street_name")
             block = required(row, "block")
@@ -74,9 +98,13 @@ def prepare_relational(rows):
             transactions.append((street, block, parse_transaction(row)))
         except ValueError as exc:
             raise ValueError(f"Transaction row {index}: {exc}") from exc
+    return towns, transactions, block_keys
+
+
+def _prepare_schools(rows):
     locations: dict[str, dict] = {}
     school_rows: list[tuple] = []
-    for index, row in enumerate(rows["schools"], 2):
+    for index, row in enumerate(rows, 2):
         try:
             parsed = parse_school(row)
             location = parsed[0]
@@ -86,15 +114,7 @@ def prepare_relational(rows):
             school_rows.append(parsed)
         except ValueError as exc:
             raise ValueError(f"School row {index}: {exc}") from exc
-    return dict(
-        street_towns=street_towns,
-        properties=properties,
-        block_keys=block_keys,
-        towns=towns,
-        transactions=transactions,
-        locations=locations,
-        school_rows=school_rows,
-    )
+    return locations, school_rows
 
 
 def prepare_amenities(path, name):
