@@ -19,6 +19,7 @@ PostgreSQL, MongoDB, and failure states.
 | BUG-09 | Delete confirmation stayed selected after the record ID changed. | An administrator could delete a different record without confirming that ID. | Each record now has separate confirmation state. A Streamlit regression test changes the ID and makes sure that confirmation resets. |
 | BUG-10 | The interface hid database exception details from developers. | Users received a safe message, but developers had no traceback for diagnosis. | Expected input errors remain concise. Database and integrity failures now write a traceback to the application log. |
 | BUG-11 | Default coordinate preparation handled every HDB block before schools. | School map and proximity functions stayed incomplete for most of the preparation time. | The default order now prepares 335 school locations before HDB blocks. Existing coordinate results remain resumable. |
+| BUG-12 | The GeoJSON reader used the Windows system encoding for UTF-8 source files. | One hawker address contained incorrect characters in MongoDB. | Source JSON now uses an explicit UTF-8 reader. A Unicode regression test covers the import, and the 47-check reconciliation confirms the repaired document. |
 
 ## Final verification
 
@@ -29,8 +30,8 @@ $env:HDBMS_INTEGRATION='1'
 python -m pytest -q
 ```
 
-All 124 tests passed. `flake8`, `mypy`, and the Black format check also passed
-for all 42 Python files.
+All 129 tests passed. `flake8`, `mypy`, and the Black format check also passed
+for all 46 Python files.
 
 The full dataset queries remained responsive after the first connection:
 
@@ -70,6 +71,6 @@ The planned additional feature can add innovation after the base tasks are
 complete.
 
 At the end of this audit, 328 of 335 school locations had matched coordinates.
-The seven unresolved locations remain explicit, as required by MI-06. Block
-coordinate preparation continues in the background and keeps every saved
-result.
+The other seven school locations remain explicitly ambiguous, as required by
+MI-06. Of 13,358 HDB blocks, 11,413 matched, 1,939 remain ambiguous, and six
+remain missing. PostgreSQL keeps every saved coordinate result.
