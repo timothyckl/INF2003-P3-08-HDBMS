@@ -17,9 +17,13 @@ def read_csv(path):
         return list(csv.DictReader(stream))
 
 
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
 def example_record(kind):
     path = ROOT / "datasets" / FILES[kind]
     if path.suffix == ".csv":
         with path.open(encoding="utf-8-sig", newline="") as stream:
             return next(csv.DictReader(stream))
-    return json.loads(path.read_text())["features"][0]
+    return read_json(path)["features"][0]

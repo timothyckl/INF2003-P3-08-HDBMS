@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from hdbms.database.imports import ImportRepository
 from hdbms.models.records import FILES
 from hdbms.models.schema import Base, ResaleTransaction, School
-from hdbms.services.imports import Importer
+from hdbms.services.imports import Importer, prepare_amenities
 from hdbms.services.source_data import example_record
 
 
@@ -56,3 +56,17 @@ def test_amenity_import_rejects_invalid_geojson_container(tmp_path):
     importer = Importer(SimpleNamespace(), tmp_path)
     with pytest.raises(ValueError, match="FeatureCollection"):
         importer.amenities("hawker_centres")
+
+
+def test_amenity_import_reads_utf8_text(tmp_path):
+    feature = example_record("hawker_centres")
+    feature["properties"]["NAME"] = "Market\N{NO-BREAK SPACE}Centre"
+    path = tmp_path / FILES["hawker_centres"]
+    content = {"type": "FeatureCollection", "features": [feature]}
+    path.write_bytes(json.dumps(content, ensure_ascii=False).encode("utf-8"))
+
+    documents = prepare_amenities(path, "hawker_centres")
+
+    assert (
+        documents[0]["properties"]["NAME"] == "Market\N{NO-BREAK SPACE}Centre"
+    )

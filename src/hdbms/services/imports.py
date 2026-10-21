@@ -1,9 +1,7 @@
 """Validate and prepare source snapshots for import."""
 
-import json
-
 from hdbms.models.records import AMENITIES, FILES
-from hdbms.services.source_data import checksum, read_csv
+from hdbms.services.source_data import checksum, read_csv, read_json
 from hdbms.services.validation import (
     parse_property,
     parse_school,
@@ -100,7 +98,7 @@ def prepare_relational(rows):
 
 
 def prepare_amenities(path, name):
-    raw = json.loads(path.read_text())
+    raw = read_json(path)
     if not isinstance(raw, dict) or not isinstance(raw.get("features"), list):
         raise ValueError("Expected a GeoJSON FeatureCollection.")
     docs = [validate_feature(feature, name) for feature in raw["features"]]
