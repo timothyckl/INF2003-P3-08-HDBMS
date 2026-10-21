@@ -21,3 +21,24 @@ source-to-database reconciliation method and results.
 Coordinate coverage is a preparation result, not a guarantee that every source address can be matched. Each database coordinate record stores its match status and lookup source. Unresolved records remain visible in non-spatial workflows.
 
 Prediction, recommendations, neighbourhood scores, routing and deeper statistical modelling remain documented as optional project extensions. They are not yet implemented.
+
+## Query plan evidence
+
+PostgreSQL plans were measured against the complete imported snapshot with
+`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. The database ran in the local
+Docker environment. Times can differ between computers and repeated runs.
+
+| Workflow | Plan evidence | Result | Execution time |
+|---|---|---:|---:|
+| Filtered four-room search from $400,000 to $600,000 | `ix_resale_transaction_registration_month`, `hdb_block_pkey`, and `street_pkey` index scans | 50 rows | 2.070 ms |
+| Monthly trend for 2025 | `ix_resale_transaction_registration_month` index scan and grouped aggregation | 12 months | 8.312 ms |
+| Joined transaction and optional property details | Primary-key index scans on the transaction, block, street, and property tables | 1 row | 0.060 ms |
+
+The MongoDB plan used `GEO_NEAR_2DSPHERE` with the `geometry_2dsphere`
+index. A one-kilometre MRT-exit query returned three documents in 1 ms. It
+examined 71 index keys and only the three returned documents.
+
+These plans show that frequent joins, time filters, and geospatial searches
+use their intended indexes on the complete dataset. The application keeps
+pagination and grouped summaries in the database instead of loading complete
+query results into Streamlit.
