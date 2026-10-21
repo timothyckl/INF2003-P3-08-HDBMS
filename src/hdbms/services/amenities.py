@@ -6,6 +6,12 @@ from typing import Any
 from hdbms.models.records import AMENITIES
 
 
+COLLECTIONS = (
+    ("hawker_centres", "Hawker centre", "NAME"),
+    ("mrt_exits", "MRT exit", "STATION_NA"),
+)
+
+
 def distance_metres(lat1, lon1, lat2, lon2):
     a, b = math.radians(lat1), math.radians(lat2)
     dlat, dlon = b - a, math.radians(lon2 - lon1)
@@ -13,6 +19,43 @@ def distance_metres(lat1, lon1, lat2, lon2):
         math.cos(a) * math.cos(b) * math.sin(dlon / 2) ** 2
     )
     return 6371008.8 * 2 * math.asin(math.sqrt(min(1, max(0, h))))
+
+
+def _school_amenities(schools, latitude, longitude, radius):
+    results = []
+    for identifier, name, school_latitude, school_longitude in schools:
+        distance = distance_metres(
+            latitude,
+            longitude,
+            float(school_latitude),
+            float(school_longitude),
+        )
+        if distance <= radius:
+            results.append(
+                dict(
+                    kind="School",
+                    identifier=identifier,
+                    name=name,
+                    latitude=float(school_latitude),
+                    longitude=float(school_longitude),
+                    distance_metres=distance,
+                )
+            )
+    return results
+
+
+def _station_summaries(amenities):
+    stations: dict[str, dict] = {}
+    for item in amenities:
+        if "station" in item:
+            stations.setdefault(
+                item["station"],
+                dict(
+                    name=item["station"],
+                    distance_metres=item["distance_metres"],
+                ),
+            )
+    return list(stations.values())
 
 
 class AmenityService:
@@ -40,64 +83,47 @@ class AmenityService:
         result["school_coordinates_available"] = bool(schools) or not (
             total_schools
         )
-        for identifier, name, latitude, longitude in schools:
-            distance = distance_metres(
-                lat, lon, float(latitude), float(longitude)
-            )
-            if distance <= radius:
-                result["amenities"].append(
-                    dict(
-                        kind="School",
-                        identifier=identifier,
-                        name=name,
-                        latitude=float(latitude),
-                        longitude=float(longitude),
-                        distance_metres=distance,
-                    )
-                )
+        result["amenities"].extend(
+            _school_amenities(schools, lat, lon, radius)
+        )
         if len(schools) < total_schools:
             result["notices"].append(
                 f"{total_schools - len(schools)} schools lack "
                 "coordinates; "
                 "school proximity results are incomplete."
             )
-        for collection, kind, name_field in (
-            ("hawker_centres", "Hawker centre", "NAME"),
-            ("mrt_exits", "MRT exit", "STATION_NA"),
-        ):
+        for collection, kind, name_field in COLLECTIONS:
             try:
                 docs = self.repository.nearby_documents(
                     collection, lon, lat, radius
                 )
-                for doc in docs:
-                    props = doc["properties"]
-                    item = dict(
-                        kind=kind,
-                        identifier=doc["source_id"],
-                        name=props[name_field],
-                        longitude=doc["geometry"]["coordinates"][0],
-                        latitude=doc["geometry"]["coordinates"][1],
-                        distance_metres=doc["distance_metres"],
-                    )
-                    if kind == "MRT exit":
-                        item["station"] = props["STATION_NA"]
-                        item["name"] += " — " + props["EXIT_CODE"]
-                    result["amenities"].append(item)
+                result["amenities"].extend(
+                    self._document_items(docs, kind, name_field)
+                )
                 result["collection_available"][collection] = True
             except RuntimeError:
                 result["notices"].append(
                     f"{kind} data is temporarily unavailable."
                 )
         result["amenities"].sort(key=lambda item: item["distance_metres"])
-        stations: dict[str, dict] = {}
-        for item in result["amenities"]:
-            if "station" in item:
-                stations.setdefault(
-                    item["station"],
-                    dict(
-                        name=item["station"],
-                        distance_metres=item["distance_metres"],
-                    ),
-                )
-        result["stations"] = list(stations.values())
+        result["stations"] = _station_summaries(result["amenities"])
         return result
+
+    @staticmethod
+    def _document_items(documents, kind, name_field):
+        items = []
+        for document in documents:
+            properties = document["properties"]
+            item = dict(
+                kind=kind,
+                identifier=document["source_id"],
+                name=properties[name_field],
+                longitude=document["geometry"]["coordinates"][0],
+                latitude=document["geometry"]["coordinates"][1],
+                distance_metres=document["distance_metres"],
+            )
+            if kind == "MRT exit":
+                item["station"] = properties["STATION_NA"]
+                item["name"] += " — " + properties["EXIT_CODE"]
+            items.append(item)
+        return items
