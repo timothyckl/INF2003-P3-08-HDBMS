@@ -164,44 +164,45 @@ class RecordRepository:
             if kind == "schools":
                 return self._save_school(session, parsed, obj)
             if kind == "properties":
-                info, stock = parsed
-                block = self._block(session, payload, property_row=True)
-                if obj and obj.block_id != block.block_id:
-                    raise ValueError(
-                        "An existing property cannot change block identity."
-                    )
-                if obj is None:
-                    if session.get(PropertyInformation, block.block_id):
-                        raise ValueError(
-                            "Property information already exists for this "
-                            "block."
-                        )
-                    obj = PropertyInformation(block_id=block.block_id)
-                    session.add(obj)
-                for key, value in info.items():
-                    setattr(obj, key, value)
-                session.flush()
-                session.execute(
-                    delete(DwellingStock).where(
-                        DwellingStock.block_id == block.block_id
-                    )
+                return self._save_property(session, payload, parsed, obj)
+            return self._save_transaction(session, payload, parsed, obj)
+
+    def _save_property(self, session, payload, parsed, property_record):
+        info, stock = parsed
+        block = self._block(session, payload, property_row=True)
+        if property_record and property_record.block_id != block.block_id:
+            raise ValueError(
+                "An existing property cannot change block identity."
+            )
+        if property_record is None:
+            if session.get(PropertyInformation, block.block_id):
+                raise ValueError(
+                    "Property information already exists for this block."
                 )
-                session.add_all(
-                    [
-                        DwellingStock(block_id=block.block_id, **item)
-                        for item in stock
-                    ]
-                )
-                return block.block_id
-            values = parsed
-            block = self._block(session, payload)
-            if obj is None:
-                obj = ResaleTransaction()
-                session.add(obj)
-            for key, value in dict(block_id=block.block_id, **values).items():
-                setattr(obj, key, value)
-            session.flush()
-            return obj.resale_id
+            property_record = PropertyInformation(block_id=block.block_id)
+            session.add(property_record)
+        for key, value in info.items():
+            setattr(property_record, key, value)
+        session.flush()
+        session.execute(
+            delete(DwellingStock).where(
+                DwellingStock.block_id == block.block_id
+            )
+        )
+        session.add_all(
+            [DwellingStock(block_id=block.block_id, **item) for item in stock]
+        )
+        return block.block_id
+
+    def _save_transaction(self, session, payload, values, transaction):
+        block = self._block(session, payload)
+        if transaction is None:
+            transaction = ResaleTransaction()
+            session.add(transaction)
+        for key, value in dict(block_id=block.block_id, **values).items():
+            setattr(transaction, key, value)
+        session.flush()
+        return transaction.resale_id
 
     @staticmethod
     def _block(session, row, property_row=False):
@@ -258,21 +259,43 @@ class RecordRepository:
     @staticmethod
     def _save_school(session, parsed, school):
         loc, values, contacts, leaders, languages = parsed
+        location = RecordRepository._school_location(session, loc, school)
+        if school is None:
+            school = School()
+            session.add(school)
+        for key, value in dict(
+            location_id=location.location_id, **values
+        ).items():
+            setattr(school, key, value)
+        session.flush()
+        RecordRepository._replace_school_children(
+            session,
+            school.school_id,
+            (
+                (SchoolContact, contacts),
+                (SchoolLeader, leaders),
+                (SchoolLanguage, languages),
+            ),
+        )
+        return school.school_id
+
+    @staticmethod
+    def _school_location(session, values, school):
         location = session.scalar(
             select(SchoolLocation).where(
-                SchoolLocation.postal_code == loc["postal_code"]
+                SchoolLocation.postal_code == values["postal_code"]
             )
         )
         if location is None and school is not None:
             current = session.get(SchoolLocation, school.location_id)
-            if current.address == loc["address"]:
+            if current.address == values["address"]:
                 location = current
         if location is None:
-            location = SchoolLocation(**loc)
+            location = SchoolLocation(**values)
             session.add(location)
             session.flush()
         elif any(
-            getattr(location, key) != value for key, value in loc.items()
+            getattr(location, key) != value for key, value in values.items()
         ):
             other_schools = (
                 select(func.count())
@@ -288,35 +311,21 @@ class RecordRepository:
                     "Shared school-location facts cannot be changed "
                     "through one school."
                 )
-            for key, value in loc.items():
+            for key, value in values.items():
                 setattr(location, key, value)
             coordinate = session.get(SchoolCoordinate, location.location_id)
             if coordinate:
                 coordinate.status = "pending"
                 coordinate.latitude = coordinate.longitude = None
-        if school is None:
-            school = School()
-            session.add(school)
-        for key, value in dict(
-            location_id=location.location_id, **values
-        ).items():
-            setattr(school, key, value)
-        session.flush()
-        for model, children in (
-            (SchoolContact, contacts),
-            (SchoolLeader, leaders),
-            (SchoolLanguage, languages),
-        ):
-            session.execute(
-                delete(model).where(model.school_id == school.school_id)
-            )
+        return location
+
+    @staticmethod
+    def _replace_school_children(session, school_id, child_groups):
+        for model, children in child_groups:
+            session.execute(delete(model).where(model.school_id == school_id))
             session.add_all(
-                [
-                    model(school_id=school.school_id, **child)
-                    for child in children
-                ]
+                [model(school_id=school_id, **child) for child in children]
             )
-        return school.school_id
 
     def _save_amenity(self, kind, document, identifier):
         collection = self.db.mongo[kind]
