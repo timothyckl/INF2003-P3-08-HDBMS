@@ -4,6 +4,23 @@ from hdbms.services.amenities import distance_metres
 from hdbms.services.geocoding import Geocoder, normalise_address
 
 
+def school_candidate(
+    name,
+    longitude="103.8",
+    postal="575954",
+    block="1",
+    road="RAFFLES INSTITUTION LANE",
+):
+    return dict(
+        BUILDING=name,
+        BLK_NO=block,
+        ROAD_NAME=road,
+        POSTAL=postal,
+        LATITUDE="1.3",
+        LONGITUDE=longitude,
+    )
+
+
 def test_geographical_distance():
     assert distance_metres(1.3, 103.8, 1.3, 103.8) == 0
     assert distance_metres(0, 0, 0, 1) == pytest.approx(111195, rel=0.001)
@@ -42,6 +59,156 @@ def test_postal_match(tmp_path, monkeypatch):
         ],
     )
     assert geocoder.match("088256", postal="088256")["status"] == "matched"
+
+
+@pytest.mark.parametrize(
+    "name,address,postal",
+    [
+        ("ANGLICAN HIGH SCHOOL", "600 UPPER CHANGI ROAD", "487012"),
+        ("ASSUMPTION ENGLISH SCHOOL", "622 UPPER BUKIT TIMAH ROAD", "678117"),
+        ("CANOSSA CATHOLIC PRIMARY SCHOOL", "1 SALLIM ROAD", "387621"),
+        ("CHRIST CHURCH SECONDARY SCHOOL", "20 WOODLANDS DRIVE 17", "737924"),
+        ("HWA CHONG INSTITUTION", "661 BUKIT TIMAH ROAD", "269734"),
+        ("RAFFLES INSTITUTION", "1 RAFFLES INSTITUTION LANE", "575954"),
+        ("RIVER VALLEY HIGH SCHOOL", "6 BOON LAY AVENUE", "649961"),
+    ],
+)
+def test_ambiguous_school_postal_selects_exact_name_and_address(
+    tmp_path, monkeypatch, name, address, postal
+):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    block, road = address.split(" ", 1)
+    candidates = [
+        school_candidate(name + " (AUDITORIUM)", "103.9", postal, block, road),
+        school_candidate(
+            "  " + name.lower() + "   ", "103.8", postal, block, road
+        ),
+    ]
+    monkeypatch.setattr(geocoder, "search", lambda _, **kwargs: candidates)
+
+    result = geocoder.match(
+        postal, postal=postal, address=address, names=(name,)
+    )
+
+    assert result == dict(status="matched", latitude=1.3, longitude=103.8)
+
+
+@pytest.mark.parametrize(
+    "candidates",
+    [
+        [
+            school_candidate("RAFFLES INSTITUTION (AUDITORIUM)"),
+            school_candidate("OTHER SCHOOL", "103.9"),
+        ],
+        [
+            school_candidate("RAFFLES INSTITUTION", block="2"),
+            school_candidate("OTHER SCHOOL", "103.9"),
+        ],
+        [
+            school_candidate("RAFFLES INSTITUTION", postal="999999"),
+            school_candidate("OTHER SCHOOL", "103.9"),
+            school_candidate("ANOTHER SCHOOL", "103.7"),
+        ],
+        [
+            school_candidate("RAFFLES INSTITUTION"),
+            school_candidate("RAFFLES INSTITUTION", "103.9"),
+        ],
+    ],
+)
+def test_school_remains_ambiguous_without_one_reliable_location(
+    tmp_path, monkeypatch, candidates
+):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    monkeypatch.setattr(geocoder, "search", lambda _, **kwargs: candidates)
+
+    result = geocoder.match(
+        "575954",
+        postal="575954",
+        address="1 RAFFLES INSTITUTION LANE",
+        names=("RAFFLES INSTITUTION",),
+    )
+
+    assert result["status"] == "ambiguous"
+    assert result["latitude"] is None
+
+
+def test_duplicate_school_candidates_at_one_location_are_accepted(
+    tmp_path, monkeypatch
+):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    candidates = [
+        school_candidate("RAFFLES INSTITUTION"),
+        school_candidate("RAFFLES INSTITUTION"),
+        school_candidate("RAFFLES INSTITUTION (AUDITORIUM)", "103.9"),
+    ]
+    monkeypatch.setattr(geocoder, "search", lambda _, **kwargs: candidates)
+
+    result = geocoder.match(
+        "575954",
+        postal="575954",
+        address="1 RAFFLES INSTITUTION LANE",
+        names=("RAFFLES INSTITUTION",),
+    )
+
+    assert result == dict(status="matched", latitude=1.3, longitude=103.8)
+
+
+def test_shared_school_location_keeps_one_target_and_both_names(
+    db, tmp_path, monkeypatch
+):
+    from hdbms.database.locations import LocationRepository
+    from hdbms.models.schema import School, SchoolLocation
+
+    with db.session.begin() as session:
+        location = SchoolLocation(
+            postal_code="599986", address="11 BLACKMORE DRIVE"
+        )
+        session.add(location)
+        session.flush()
+        session.add_all(
+            [
+                School(
+                    school_name="FIRST SCHOOL",
+                    location_id=location.location_id,
+                ),
+                School(
+                    school_name="SECOND SCHOOL",
+                    location_id=location.location_id,
+                ),
+            ]
+        )
+    targets = LocationRepository(db).targets("schools")
+    assert len(targets) == 1
+    category, identifier, query, criteria = targets[0]
+    assert category == "schools"
+    assert identifier == location.location_id
+    assert query == "599986"
+    assert criteria["names"] == ("FIRST SCHOOL", "SECOND SCHOOL")
+
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    candidates = [
+        school_candidate(
+            "SECOND SCHOOL", postal=query, block="11", road="BLACKMORE DRIVE"
+        ),
+        school_candidate(
+            "OTHER BUILDING", "103.9", query, "11", "BLACKMORE DRIVE"
+        ),
+    ]
+    monkeypatch.setattr(geocoder, "search", lambda _, **kwargs: candidates)
+    assert geocoder.match(query, **criteria)["status"] == "matched"
+    monkeypatch.setattr(
+        geocoder,
+        "search",
+        lambda _, **kwargs: [
+            school_candidate(
+                "SHARED CAMPUS",
+                postal=query,
+                block="11",
+                road="BLACKMORE DRIVE",
+            )
+        ],
+    )
+    assert geocoder.match(query, **criteria)["status"] == "matched"
 
 
 def test_missing_token_fails_without_network(tmp_path):

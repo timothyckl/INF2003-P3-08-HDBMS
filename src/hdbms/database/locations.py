@@ -1,5 +1,7 @@
 """Coordinate storage and geographical database queries."""
 
+from itertools import groupby
+
 from pymongo.errors import PyMongoError
 from sqlalchemy import func, select
 
@@ -77,18 +79,42 @@ class LocationRepository:
     def targets(self, kind="all"):
         if kind not in {"all", "blocks", "schools"}:
             raise ValueError("Unknown location category.")
-        targets: list[tuple[str, int, str, dict[str, str]]] = []
+        targets = []
         with self.db.session() as session:
             if kind in {"all", "schools"}:
-                targets.extend(
-                    ("schools", identifier, postal, dict(postal=postal))
-                    for identifier, postal in session.execute(
-                        select(
-                            SchoolLocation.location_id,
-                            SchoolLocation.postal_code,
-                        ).order_by(SchoolLocation.location_id)
+                school_rows = session.execute(
+                    select(
+                        SchoolLocation.location_id,
+                        SchoolLocation.postal_code,
+                        SchoolLocation.address,
+                        School.school_name,
                     )
+                    .outerjoin(
+                        School,
+                        School.location_id == SchoolLocation.location_id,
+                    )
+                    .order_by(SchoolLocation.location_id)
                 )
+                for identifier, group in groupby(
+                    school_rows, key=lambda row: row.location_id
+                ):
+                    rows = list(group)
+                    targets.append(
+                        (
+                            "schools",
+                            identifier,
+                            rows[0].postal_code,
+                            dict(
+                                postal=rows[0].postal_code,
+                                address=rows[0].address,
+                                names=tuple(
+                                    row.school_name
+                                    for row in rows
+                                    if row.school_name
+                                ),
+                            ),
+                        )
+                    )
             if kind in {"all", "blocks"}:
                 targets.extend(
                     (

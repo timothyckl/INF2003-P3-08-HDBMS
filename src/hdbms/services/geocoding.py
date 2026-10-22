@@ -38,6 +38,10 @@ def normalise_address(value):
     return " ".join(ROAD_WORDS.get(w, w) for w in words)
 
 
+def normalise_school_name(value):
+    return " ".join(value.upper().split())
+
+
 class Geocoder:
     def __init__(self, api_key, cache: Path):
         self.api_key = api_key
@@ -102,7 +106,14 @@ class Geocoder:
         return results
 
     def match(
-        self, query, block=None, street=None, postal=None, refresh=False
+        self,
+        query,
+        block=None,
+        street=None,
+        postal=None,
+        address=None,
+        names=(),
+        refresh=False,
     ):
         candidates = self.search(query, refresh=refresh)
         accepted = []
@@ -124,8 +135,24 @@ class Geocoder:
                 except (KeyError, TypeError, ValueError):
                     continue
                 if -90 <= latitude <= 90 and -180 <= longitude <= 180:
-                    accepted.append((latitude, longitude))
-        unique = set(accepted)
+                    accepted.append((candidate, latitude, longitude))
+        unique = {(lat, lon) for _, lat, lon in accepted}
+        if len(unique) > 1 and postal and address and names:
+            expected_names = {normalise_school_name(name) for name in names}
+            expected_address = normalise_address(address)
+            school_locations = {
+                (lat, lon)
+                for candidate, lat, lon in accepted
+                if normalise_school_name(candidate.get("BUILDING") or "")
+                in expected_names
+                and normalise_address(
+                    f"{candidate.get('BLK_NO') or ''} "
+                    f"{candidate.get('ROAD_NAME') or ''}"
+                )
+                == expected_address
+            }
+            if len(school_locations) == 1:
+                unique = school_locations
         if len(unique) == 1:
             latitude, longitude = unique.pop()
             return dict(
