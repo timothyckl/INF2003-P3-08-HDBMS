@@ -116,17 +116,14 @@ searches. To request fresh OneMap results for unresolved locations, use
 
 ```sh
 pytest -q
-HDBMS_INTEGRATION=1 pytest -q
 black --check --line-length 79 src
 flake8 src
 mypy src/hdbms
 ```
 
-Integration checks require the running databases and imported datasets. [Verification coverage](docs/verification.md) maps the implementation to the requirements.
-
-In Windows PowerShell, run the integration suite with:
-
-```powershell
-$env:HDBMS_INTEGRATION = "1"
-pytest -q
-```
+The default test run skips 17 opt-in integration tests. Fourteen tests ran
+without writes after the project import ledgers were confirmed complete.
+Three tests write records or create a schema and require isolated temporary
+databases. Do not run all 17 against the project databases.
+[Verification coverage](docs/verification.md) records the results and safe
+test commands.

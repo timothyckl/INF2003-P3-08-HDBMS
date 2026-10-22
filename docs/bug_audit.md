@@ -21,17 +21,12 @@ PostgreSQL, MongoDB, and failure states.
 | BUG-11 | Default coordinate preparation handled every HDB block before schools. | School map and proximity functions stayed incomplete for most of the preparation time. | The default order now prepares 335 school locations before HDB blocks. Existing coordinate results remain resumable. |
 | BUG-12 | The GeoJSON reader used the Windows system encoding for UTF-8 source files. | One hawker address contained incorrect characters in MongoDB. | Source JSON now uses an explicit UTF-8 reader. A Unicode regression test covers the import, and the 47-check reconciliation confirms the repaired document. |
 
-## Final verification
+## Original base audit verification
 
-The full test command used the imported PostgreSQL and MongoDB data:
-
-```powershell
-$env:HDBMS_INTEGRATION='1'
-python -m pytest -q
-```
-
-All 129 tests passed. `flake8`, `mypy`, and the Black format check also passed
-for all 46 Python files.
+The original base audit recorded 129 passing tests. `flake8`, `mypy`, and the
+Black format check also passed for the 46 Python files at that time. The
+[verification record](verification.md) gives the current test counts and the
+safe way to run integration tests.
 
 The full dataset queries remained responsive after the first connection:
 
@@ -61,7 +56,7 @@ The source code supports the implementation part of the Excellent rubric:
   integrity constraints, standard indexes, and geospatial indexes.
 - The application provides viewer analysis and protected administrator CRUD
   for both databases.
-- The full live suite covers database setup, imports, queries, map workflows,
+- Integration tests cover database setup, imports, queries, map workflows,
   permissions, validation, rollback, outages, and pagination.
 
 The rubric also grades the final report, presentation slides, and video. Those
@@ -70,7 +65,9 @@ Source code tests cannot satisfy those presentation criteria by themselves.
 The planned additional feature can add innovation after the base tasks are
 complete.
 
-At the end of this audit, 328 of 335 school locations had matched coordinates.
-The other seven school locations remain explicitly ambiguous, as required by
-MI-06. Of 13,358 HDB blocks, 11,413 matched, 1,939 remain ambiguous, and six
-remain missing. PostgreSQL keeps every saved coordinate result.
+At the end of the original base audit, 328 of 335 school locations had matched
+coordinates. The other seven locations were ambiguous. Of 13,358 HDB blocks,
+11,413 matched, 1,939 were ambiguous, and six were missing. PostgreSQL kept
+every saved result. These are historical counts. The
+[data quality audit](data_quality_audit.md) records the verified counts after
+the school and HDB retries.

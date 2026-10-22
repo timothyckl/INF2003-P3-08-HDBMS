@@ -18,9 +18,45 @@ source-to-database reconciliation method and results.
 | NFR-01–07 | Streamlit interface, full-dataset pagination and aggregation, role separation, constraints, rejected-write tests, and canonical content reconciliation. |
 | NFR-08–14 | Local Docker services, virtual-environment instructions, concise README setup, layer-boundary checks, formatter, lint and type checks. |
 
-Coordinate coverage is a preparation result, not a guarantee that every source address can be matched. Each database coordinate record stores its match status and lookup source. Unresolved records remain visible in non-spatial workflows.
+Coordinate coverage is a preparation result. It does not prove that every
+matched point is geographically accurate. Each coordinate record stores its
+match status and lookup source. Unresolved records remain visible in searches
+that do not use coordinates. The [data quality audit](data_quality_audit.md)
+records the current coordinate counts and remaining gaps.
 
 Prediction, recommendations, neighbourhood scores, routing and deeper statistical modelling remain documented as optional project extensions. They are not yet implemented.
+
+## Recent verification
+
+The default test suite passed 151 tests and skipped 17 opt-in integration
+tests. All 17 integration tests passed in two separate runs. Fourteen
+read-only tests used the imported project databases. Three tests used separate
+temporary PostgreSQL and MongoDB containers with minimal test data. These
+three tests covered PostgreSQL changes and rollback, MongoDB changes and
+validation, and PostgreSQL schema setup. No application test failed.
+
+The 47-check, read-only source audit passed after integration testing. The
+source record counts and content digests matched the supplied files. The
+counts for blocks, transactions, schools, hawker centres, and MRT exits stayed
+unchanged. Black, Flake8, mypy, and `git diff --check` also passed.
+
+The existing integration fixture uses the project databases by default. The
+import rerun test is read-only only when the import ledgers match the source
+files and show complete imports. The verified run met that condition. Without
+that check, exclude it along with the three write tests. In PowerShell, run
+the remaining read-only tests with:
+
+```powershell
+$env:HDBMS_INTEGRATION = "1"
+python -m pytest -q -m integration -k "not test_import_counts_and_rerun and not test_postgres_crud_rollback and not test_mongo_crud_only_generated_record and not test_initial_setup_in_rolled_back_schema"
+Remove-Item Env:HDBMS_INTEGRATION
+```
+
+Run the three write tests only with a fixture that points to separate test
+databases. The verified run used temporary containers and blocked access to
+the project database configuration. The repository does not include a
+reusable isolated test runner. Setting `HDBMS_INTEGRATION=1` alone does not
+isolate writes.
 
 ## Query plan evidence
 

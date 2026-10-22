@@ -6,9 +6,9 @@ The read-only audit passed all 47 checks against the five supplied source
 files. It found no missing, extra, or changed source facts in PostgreSQL or
 MongoDB.
 
-The audit took 38.4 seconds on the local development computer. Most of this
-time was used to parse, normalize, and compare 214,087 transaction rows and
-160,284 dwelling-stock facts.
+The original audit took 38.4 seconds on the local development computer. Most
+of this time was used to parse, normalize, and compare 214,087 transaction
+rows and 160,284 dwelling-stock facts.
 
 ## Method
 
@@ -96,8 +96,13 @@ coordinates do not fail source reconciliation.
 
 | Target | Matched | Ambiguous | Missing |
 |---|---:|---:|---:|
-| HDB blocks | 11,413 | 1,939 | 6 |
-| School locations | 328 | 7 | 0 |
+| HDB blocks | 13,328 | 28 | 2 |
+| School locations | 335 | 0 | 0 |
+
+After the school and HDB retries, 13,328 of 13,358 HDB blocks had matched
+coordinates (99.8%). These blocks contain 213,433 of the 214,087 resale
+transactions. All 335 school locations had matched coordinates and represent
+337 school records. The retries left previously matched coordinates unchanged.
 
 The application keeps unresolved targets available for non-spatial searches.
 Maps and proximity results identify unavailable or incomplete coordinate
@@ -109,14 +114,19 @@ The result proves that the current imported databases contain every canonical
 fact from the supplied snapshots. It also proves that the current databases
 contain no extra source-derived facts.
 
+Before-and-after checks during the coordinate retries found unchanged source
+record counts and fingerprints. Coordinate changes did not alter source facts.
+
 Administrator CRUD operations intentionally change database content after an
 import. If an administrator creates, updates, or deletes a source record, a
 later snapshot audit will report that difference. This is correct because the
 database no longer equals the unchanged source file.
 
-The audit does not guess coordinates for ambiguous addresses. It also does not
-measure walking distance, travel time, or causation. Those topics are outside
-source-row reconciliation.
+The 28 ambiguous HDB blocks have no unique, reliable coordinate match. Two
+blocks have no matching coordinate result. The audit does not establish the
+geographic accuracy of matched coordinates. It also does not measure walking
+distance, travel time, or causation. Those topics are outside source-row
+reconciliation.
 
 ## Rubric evidence
 
