@@ -22,6 +22,7 @@ ROAD_WORDS = {
     "CL": "CLOSE",
     "PL": "PLACE",
     "TER": "TERRACE",
+    "GDN": "GARDEN",
     "GDNS": "GARDENS",
     "HTS": "HEIGHTS",
     "BT": "BUKIT",
@@ -32,12 +33,17 @@ ROAD_WORDS = {
     "STH": "SOUTH",
     "KG": "KAMPONG",
     "PK": "PARK",
+    "IND": "INDUSTRIAL",
+    "MKT": "MARKET",
+    "SQ": "SQUARE",
+    "TG": "TANJONG",
     "CWEALTH": "COMMONWEALTH",
 }
 
 
 def normalise_address(value):
-    words = re.sub(r"[^A-Z0-9\s]", "", value.upper()).split()
+    value = re.sub(r"\bST\.(?=\s)", "SAINT", value.upper())
+    words = re.sub(r"[^A-Z0-9\s]", "", value).split()
     return " ".join(ROAD_WORDS.get(w, w) for w in words)
 
 
@@ -155,6 +161,22 @@ class Geocoder:
                 if -90 <= latitude <= 90 and -180 <= longitude <= 180:
                     accepted.append((candidate, latitude, longitude))
         unique = {(lat, lon) for _, lat, lon in accepted}
+        if len(unique) > 1 and block and street:
+            expected_address = normalise_address(f"{block} {street}")
+            postal_locations = set()
+            for candidate, lat, lon in accepted:
+                postal_code = str(candidate.get("POSTAL") or "")
+                candidate_address = normalise_address(
+                    candidate.get("ADDRESS") or ""
+                )
+                if (
+                    re.fullmatch(r"[0-9]{6}", postal_code)
+                    and candidate_address.startswith(expected_address + " ")
+                    and candidate_address.endswith(f"SINGAPORE {postal_code}")
+                ):
+                    postal_locations.add((lat, lon))
+            if len(postal_locations) == 1:
+                unique = postal_locations
         if len(unique) > 1 and postal and address and names:
             expected_names = {normalise_school_name(name) for name in names}
             expected_address = normalise_address(address)

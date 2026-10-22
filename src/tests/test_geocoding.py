@@ -24,6 +24,23 @@ def school_candidate(
     )
 
 
+def block_candidate(
+    longitude="103.8",
+    postal="123456",
+    block="1",
+    road="TEST ROAD",
+    address=None,
+):
+    return dict(
+        BLK_NO=block,
+        ROAD_NAME=road,
+        POSTAL=postal,
+        ADDRESS=address or f"{block} {road} SINGAPORE {postal}",
+        LATITUDE="1.3",
+        LONGITUDE=longitude,
+    )
+
+
 def test_geographical_distance():
     assert distance_metres(1.3, 103.8, 1.3, 103.8) == 0
     assert distance_metres(0, 0, 0, 1) == pytest.approx(111195, rel=0.001)
@@ -33,6 +50,39 @@ def test_abbreviated_road_matching():
     assert normalise_address("ANG MO KIO AVE 10") == normalise_address(
         "Ang Mo Kio Avenue 10"
     )
+
+
+@pytest.mark.parametrize(
+    "source,returned",
+    [
+        ("TENGAH GDN AVE", "TENGAH GARDEN AVENUE"),
+        ("NEW MKT RD", "NEW MARKET ROAD"),
+        ("WOODLANDS SQ", "WOODLANDS SQUARE"),
+        ("WOODLANDS IND PK E3", "WOODLANDS INDUSTRIAL PARK E3"),
+        ("TG PAGAR PLAZA", "TANJONG PAGAR PLAZA"),
+        ("ST. GEORGE'S RD", "SAINT GEORGE'S ROAD"),
+    ],
+)
+def test_supported_address_abbreviations_match(
+    tmp_path, monkeypatch, source, returned
+):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    candidate = block_candidate(road=returned)
+    monkeypatch.setattr(geocoder, "search", lambda _, **kwargs: [candidate])
+
+    assert geocoder.match("1 " + source, block="1", street=source) == dict(
+        status="matched", latitude=1.3, longitude=103.8
+    )
+
+
+def test_saint_and_street_remain_distinct():
+    assert normalise_address("ST. GEORGE'S RD") == normalise_address(
+        "SAINT GEORGE'S ROAD"
+    )
+    assert normalise_address("ST. GEORGE'S RD") != normalise_address(
+        "ST GEORGE'S RD"
+    )
+    assert normalise_address("TEST ST.") == normalise_address("TEST STREET")
 
 
 def test_ambiguous_matches_are_not_guessed(tmp_path, monkeypatch):
@@ -50,6 +100,78 @@ def test_ambiguous_matches_are_not_guessed(tmp_path, monkeypatch):
     result = geocoder.match("1 TEST RD", block="1", street="TEST RD")
     assert result["status"] == "ambiguous"
     assert result["latitude"] is None
+
+
+def test_unique_postal_address_resolves_multiple_block_points(
+    tmp_path, monkeypatch
+):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    candidates = [
+        block_candidate("103.9", postal="NIL"),
+        block_candidate(),
+        block_candidate(),
+    ]
+    monkeypatch.setattr(geocoder, "search", lambda _, **kwargs: candidates)
+
+    assert geocoder.match("1 TEST RD", block="1", street="TEST RD") == dict(
+        status="matched", latitude=1.3, longitude=103.8
+    )
+
+
+@pytest.mark.parametrize("second_postal", ["123456", "654321"])
+def test_distinct_postal_block_points_remain_ambiguous(
+    tmp_path, monkeypatch, second_postal
+):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    candidates = [
+        block_candidate(),
+        block_candidate("103.9", postal=second_postal),
+    ]
+    monkeypatch.setattr(geocoder, "search", lambda _, **kwargs: candidates)
+
+    result = geocoder.match("1 TEST RD", block="1", street="TEST RD")
+
+    assert result["status"] == "ambiguous"
+    assert result["latitude"] is None
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        block_candidate(block="2"),
+        block_candidate(road="OTHER ROAD"),
+        block_candidate(address="1 OTHER ROAD SINGAPORE 123456"),
+        block_candidate(address="1 TEST ROAD SINGAPORE 654321"),
+    ],
+)
+def test_postal_code_does_not_override_incorrect_address(
+    tmp_path, monkeypatch, candidate
+):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    candidates = [
+        block_candidate("103.9", postal="NIL"),
+        block_candidate("103.7", postal="NIL"),
+        candidate,
+    ]
+    monkeypatch.setattr(geocoder, "search", lambda _, **kwargs: candidates)
+
+    result = geocoder.match("1 TEST RD", block="1", street="TEST RD")
+
+    assert result["status"] == "ambiguous"
+    assert result["latitude"] is None
+
+
+def test_existing_single_block_point_stays_matched(tmp_path, monkeypatch):
+    geocoder = Geocoder("unused-test-token", tmp_path)
+    monkeypatch.setattr(
+        geocoder,
+        "search",
+        lambda _, **kwargs: [block_candidate(postal="NIL")],
+    )
+
+    assert geocoder.match("1 TEST RD", block="1", street="TEST RD") == dict(
+        status="matched", latitude=1.3, longitude=103.8
+    )
 
 
 def test_postal_match(tmp_path, monkeypatch):
