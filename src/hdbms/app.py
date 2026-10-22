@@ -60,16 +60,26 @@ def main():
         page = st.radio("Navigate", list(pages))
     try:
         pages[page]()
-    except IntegrityError:
-        logger.exception("A database integrity operation failed.")
+    except IntegrityError as exc:
+        logger.error(
+            "A database integrity operation failed on %s in PostgreSQL (%s).",
+            page,
+            type(exc).__name__,
+        )
         st.error(
             "The change conflicts with an existing record or a data "
             "constraint. No changes were saved."
         )
     except (ValueError, PermissionError) as exc:
         st.error(str(exc))
-    except (SQLAlchemyError, PyMongoError):
-        logger.exception("A database operation failed.")
+    except (SQLAlchemyError, PyMongoError) as exc:
+        backend = "MongoDB" if isinstance(exc, PyMongoError) else "PostgreSQL"
+        logger.error(
+            "A database operation failed on %s in %s (%s).",
+            page,
+            backend,
+            type(exc).__name__,
+        )
         st.error(
             "A database is unavailable or the operation could not be "
             "completed. Check the local services and configuration."

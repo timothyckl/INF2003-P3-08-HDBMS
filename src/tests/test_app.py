@@ -162,18 +162,47 @@ def test_admin_sign_in_and_read(monkeypatch):
     st.cache_resource.clear()
 
 
-def test_database_failure_shows_safe_message(monkeypatch, caplog):
-    from sqlalchemy.exc import SQLAlchemyError
+@pytest.mark.parametrize(
+    "error,expected_message,expected_log",
+    [
+        (
+            "connection",
+            "database is unavailable",
+            "A database operation failed",
+        ),
+        (
+            "integrity",
+            "change conflicts",
+            "A database integrity operation failed",
+        ),
+    ],
+)
+def test_database_failure_shows_safe_message(
+    monkeypatch, caplog, error, expected_message, expected_log
+):
+    from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
     from hdbms.database.queries import Queries
 
     def fail(_self):
-        raise SQLAlchemyError("simulated database failure")
+        if error == "integrity":
+            raise IntegrityError(
+                "UPDATE school SET name=:name",
+                {"name": "hidden-value"},
+                Exception("token=hidden-value"),
+            )
+        raise SQLAlchemyError("password=hidden-value")
 
     monkeypatch.setattr(Queries, "choices", fail)
     app = AppTest.from_file(
         str(ROOT / "src/hdbms/app.py"), default_timeout=20
     ).run()
     assert not app.exception
-    assert any("database is unavailable" in item.value for item in app.error)
-    assert "A database operation failed" in caplog.text
+    assert any(expected_message in item.value for item in app.error)
+    assert expected_log in caplog.text
+    assert (
+        "IntegrityError" if error == "integrity" else "SQLAlchemyError"
+    ) in caplog.text
+    assert "hidden-value" not in caplog.text
+    assert all("hidden-value" not in item.value for item in app.error)
+    assert all(record.exc_info is None for record in caplog.records)

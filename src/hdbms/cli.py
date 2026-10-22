@@ -1,6 +1,7 @@
 """Run with python -m hdbms.cli; no secrets appear in diagnostics."""
 
 import argparse
+import logging
 
 from pymongo.errors import PyMongoError
 from sqlalchemy.exc import SQLAlchemyError
@@ -15,6 +16,8 @@ from hdbms.database.setup import configure_databases
 from hdbms.models.records import AMENITIES
 from hdbms.services.audit import DataAuditService
 from hdbms.services.geocoding import Geocoder
+
+logger = logging.getLogger(__name__)
 
 
 def main():
@@ -31,8 +34,9 @@ def main():
     )
     args = parser.parse_args()
     settings = Settings.load()
-    db = Database(settings)
+    db = None
     try:
+        db = Database(settings)
         if args.command == "setup":
             configure_databases(db)
             print("Database schema and indexes are ready.")
@@ -62,16 +66,32 @@ def main():
             print("\n".join(report.lines()))
             if not report.passed:
                 parser.exit(1, "Data reconciliation failed.\n")
-    except (ValueError, RuntimeError, PermissionError) as exc:
+    except (ValueError, PermissionError) as exc:
         parser.exit(1, f"{exc}\n")
-    except (SQLAlchemyError, PyMongoError):
+    except RuntimeError:
+        logger.error("The %s command failed (RuntimeError).", args.command)
+        message = (
+            "Geocoding failed. Check OneMap availability.\n"
+            if args.command == "geocode"
+            else "Operation failed. Check local services.\n"
+        )
+        parser.exit(1, message)
+    except (SQLAlchemyError, PyMongoError) as exc:
+        backend = "MongoDB" if isinstance(exc, PyMongoError) else "PostgreSQL"
+        logger.error(
+            "The %s command failed in %s (%s).",
+            args.command,
+            backend,
+            type(exc).__name__,
+        )
         parser.exit(
             1,
             "Database operation failed. Check configuration, service "
-            "health and data constraints. Credentials are not logged.\n",
+            "health and data constraints.\n",
         )
     finally:
-        db.close()
+        if db is not None:
+            db.close()
 
 
 if __name__ == "__main__":

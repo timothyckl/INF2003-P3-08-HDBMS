@@ -2,11 +2,14 @@
 
 import hashlib
 import json
+import logging
 import re
 import time
 from pathlib import Path
 
 import requests
+
+logger = logging.getLogger(__name__)
 
 ROAD_WORDS = {
     "AVE": "AVENUE",
@@ -74,22 +77,37 @@ class Geocoder:
                         timeout=20,
                     )
                     if response.status_code in {401, 403}:
+                        logger.error(
+                            "OneMap authentication failed (HTTP %s).",
+                            response.status_code,
+                        )
                         raise PermissionError("OneMap authentication failed.")
                     if (
                         response.status_code == 429
                         or response.status_code >= 500
                     ):
+                        if attempt == 3:
+                            logger.error(
+                                "OneMap lookup failed after retries "
+                                "(HTTP %s).",
+                                response.status_code,
+                            )
                         time.sleep(2**attempt)
                         continue
                     response.raise_for_status()
                     data = response.json()
                     if data.get("error"):
+                        logger.error("OneMap rejected the request token.")
                         raise PermissionError(
                             "OneMap rejected the request token."
                         )
                     break
-                except requests.RequestException:
+                except requests.RequestException as exc:
                     if attempt == 3:
+                        logger.error(
+                            "OneMap lookup failed after retries (%s).",
+                            type(exc).__name__,
+                        )
                         raise RuntimeError("OneMap lookup failed.") from None
                     time.sleep(2**attempt)
             else:

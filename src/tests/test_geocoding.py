@@ -1,4 +1,7 @@
+import logging
+
 import pytest
+import requests
 
 from hdbms.services.amenities import distance_metres
 from hdbms.services.geocoding import Geocoder, normalise_address
@@ -214,6 +217,87 @@ def test_shared_school_location_keeps_one_target_and_both_names(
 def test_missing_token_fails_without_network(tmp_path):
     with pytest.raises(PermissionError):
         Geocoder("", tmp_path).search("1 TEST ROAD")
+
+
+def test_onemap_request_failure_logs_safe_context(
+    tmp_path, monkeypatch, caplog
+):
+    geocoder = Geocoder("hidden-token", tmp_path)
+    calls = []
+
+    def fail_request(*_args, **_kwargs):
+        calls.append(1)
+        raise requests.ConnectionError("token=hidden-token searchVal=private")
+
+    monkeypatch.setattr(geocoder.http, "get", fail_request)
+    monkeypatch.setattr("hdbms.services.geocoding.time.sleep", lambda _: None)
+
+    with (
+        caplog.at_level(logging.ERROR),
+        pytest.raises(RuntimeError, match="OneMap lookup failed"),
+    ):
+        geocoder.search("private")
+
+    assert len(calls) == 4
+    assert "ConnectionError" in caplog.text
+    assert "hidden-token" not in caplog.text
+    assert "private" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+
+
+@pytest.mark.parametrize("status", [401, 503])
+def test_onemap_http_failure_logs_status_only(
+    tmp_path, monkeypatch, caplog, status
+):
+    from types import SimpleNamespace
+
+    geocoder = Geocoder("hidden-token", tmp_path)
+    response = SimpleNamespace(status_code=status, text="hidden-token")
+    monkeypatch.setattr(
+        geocoder.http, "get", lambda *_args, **_kwargs: response
+    )
+    monkeypatch.setattr("hdbms.services.geocoding.time.sleep", lambda _: None)
+
+    expected = PermissionError if status == 401 else RuntimeError
+    with caplog.at_level(logging.ERROR), pytest.raises(expected):
+        geocoder.search("private")
+
+    assert f"HTTP {status}" in caplog.text
+    assert "hidden-token" not in caplog.text
+    assert "private" not in caplog.text
+
+
+def test_failed_geocoding_target_keeps_failed_status(
+    tmp_path, monkeypatch, caplog
+):
+    geocoder = Geocoder("hidden-token", tmp_path)
+
+    def fail_request(*_args, **_kwargs):
+        raise requests.ConnectionError("hidden-token")
+
+    monkeypatch.setattr(geocoder.http, "get", fail_request)
+    monkeypatch.setattr("hdbms.services.geocoding.time.sleep", lambda _: None)
+
+    class Repository:
+        saved = None
+
+        def targets(self, _kind):
+            return [("schools", 1, "123456", dict(postal="123456"))]
+
+        def coordinate_status(self, _kind, _identifier):
+            return None
+
+        def save_coordinate(self, _kind, _identifier, _query, result):
+            self.saved = result
+
+    repository = Repository()
+    with caplog.at_level(logging.ERROR):
+        assert geocoder.prepare(repository, kind="schools") == {"failed": 1}
+
+    assert repository.saved == dict(
+        status="failed", latitude=None, longitude=None
+    )
+    assert "hidden-token" not in caplog.text
 
 
 def test_preparation_resumes_and_retries_via_repository(db, tmp_path):

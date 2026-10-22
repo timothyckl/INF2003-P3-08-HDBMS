@@ -1,0 +1,144 @@
+"""CLI failures report safe context and keep their exit codes."""
+
+import logging
+import sys
+from types import SimpleNamespace
+
+import pytest
+from pymongo.errors import PyMongoError
+from sqlalchemy.exc import SQLAlchemyError
+
+from hdbms import cli
+
+
+def fail(error):
+    raise error
+
+
+@pytest.fixture
+def cli_database(monkeypatch):
+    database = SimpleNamespace(closed=False)
+
+    def close():
+        database.closed = True
+
+    database.close = close
+    monkeypatch.setattr(
+        cli.Settings,
+        "load",
+        lambda: SimpleNamespace(onemap_api_key="unused-test-token"),
+    )
+    monkeypatch.setattr(cli, "Database", lambda _settings: database)
+    return database
+
+
+@pytest.mark.parametrize(
+    "error,backend",
+    [
+        (SQLAlchemyError("password=hidden-value"), "PostgreSQL"),
+        (PyMongoError("mongodb://hidden-value"), "MongoDB"),
+    ],
+)
+def test_database_operation_failure_is_safe(
+    monkeypatch, cli_database, caplog, capsys, error, backend
+):
+    monkeypatch.setattr(sys, "argv", ["hdbms", "setup"])
+    monkeypatch.setattr(cli, "configure_databases", lambda _db: fail(error))
+
+    with (
+        caplog.at_level(logging.ERROR),
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        cli.main()
+
+    output = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert backend in caplog.text
+    assert type(error).__name__ in caplog.text
+    assert "setup" in caplog.text
+    assert "Database operation failed" in output.err
+    assert "hidden-value" not in caplog.text + output.err
+    assert all(record.exc_info is None for record in caplog.records)
+    assert cli_database.closed
+
+
+def test_database_constructor_failure_is_caught(monkeypatch, caplog, capsys):
+    monkeypatch.setattr(sys, "argv", ["hdbms", "setup"])
+    monkeypatch.setattr(cli.Settings, "load", lambda: object())
+    monkeypatch.setattr(
+        cli,
+        "Database",
+        lambda _settings: fail(SQLAlchemyError("password=hidden-value")),
+    )
+
+    with (
+        caplog.at_level(logging.ERROR),
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        cli.main()
+
+    output = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert "PostgreSQL" in caplog.text
+    assert "Database operation failed" in output.err
+    assert "hidden-value" not in caplog.text + output.err
+
+
+def test_geocode_runtime_failure_has_safe_exit(
+    monkeypatch, cli_database, caplog, capsys
+):
+    monkeypatch.setattr(sys, "argv", ["hdbms", "geocode"])
+
+    class FailingGeocoder:
+        def __init__(self, *_args):
+            pass
+
+        def prepare(self, *_args, **_kwargs):
+            raise RuntimeError("token=hidden-value")
+
+    monkeypatch.setattr(cli, "Geocoder", FailingGeocoder)
+
+    with (
+        caplog.at_level(logging.ERROR),
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        cli.main()
+
+    output = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert "Geocoding failed" in output.err
+    assert "geocode" in caplog.text
+    assert "hidden-value" not in caplog.text + output.err
+    assert cli_database.closed
+
+
+def test_geocode_target_failure_keeps_successful_command_exit(
+    monkeypatch, cli_database, capsys
+):
+    monkeypatch.setattr(sys, "argv", ["hdbms", "geocode"])
+
+    class FailingTargetGeocoder:
+        def __init__(self, *_args):
+            pass
+
+        def prepare(self, *_args, **_kwargs):
+            return {"failed": 1}
+
+    monkeypatch.setattr(cli, "Geocoder", FailingTargetGeocoder)
+
+    assert cli.main() is None
+    assert "{'failed': 1}" in capsys.readouterr().out
+    assert cli_database.closed
+
+
+def test_invalid_geocode_limit_keeps_exit_one(
+    monkeypatch, cli_database, capsys
+):
+    monkeypatch.setattr(sys, "argv", ["hdbms", "geocode", "--limit", "0"])
+
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main()
+
+    assert exit_info.value.code == 1
+    assert "lookup limit must be positive" in capsys.readouterr().err
+    assert cli_database.closed
