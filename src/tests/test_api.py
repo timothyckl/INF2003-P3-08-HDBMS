@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from hdbms.api import create_app
 from hdbms.database.queries import Queries
 from hdbms.database.records import RecordRepository
+from hdbms.models.schema import PropertyInformation
 from hdbms.services.administration import AdministrationService
 from hdbms.services.analysis import AnalysisService
 
@@ -112,10 +113,194 @@ def test_search_paginates_and_retains_missing_property(
     }
 
 
+def test_sale_detail_distinguishes_identical_transactions_and_missing_property(
+    db, auth, signed_in, transaction
+):
+    admin = AdministrationService(RecordRepository(db), auth)
+    first = admin.save("transactions", transaction)
+    second = admin.save("transactions", transaction)
+    client = create_app(AnalysisService(Queries(db), None)).test_client()
+
+    first_response = client.get(f"/api/transactions/{first}")
+    second_response = client.get(f"/api/transactions/{second}")
+
+    assert first_response.status_code == second_response.status_code == 200
+    assert first_response.json["sale"]["resale_id"] == first
+    assert second_response.json["sale"]["resale_id"] == second
+    assert first_response.json["sale"]["resale_price"] == 232000
+    assert first_response.json["sale"]["storey_lower"] == 10
+    assert first_response.json["block"] == {
+        "block_id": 1,
+        "blk_no": "406",
+        "street_name": "ANG MO KIO AVE 10",
+        "town": "ANG MO KIO",
+    }
+    assert first_response.json["property"] is None
+
+
+def test_sale_detail_uses_property_identity_not_false_fields(
+    db, auth, signed_in, transaction
+):
+    with db.session.begin() as session:
+        session.add(
+            PropertyInformation(
+                block_id=1,
+                max_floor_lvl=0,
+                year_completed=2000,
+                residential=False,
+                commercial=False,
+                market_hawker=False,
+                miscellaneous=False,
+                multistorey_carpark=False,
+                precinct_pavilion=False,
+            )
+        )
+    identifier = AdministrationService(RecordRepository(db), auth).save(
+        "transactions", transaction
+    )
+    response = (
+        create_app(AnalysisService(Queries(db), None))
+        .test_client()
+        .get(f"/api/transactions/{identifier}")
+    )
+
+    assert response.status_code == 200
+    assert response.json["property"] is not None
+    assert response.json["property"]["max_floor_lvl"] == 0
+    assert response.json["property"]["residential"] is False
+
+
+def test_block_sales_scope_filters_pagination_and_ordinary_search(
+    db, auth, signed_in, transaction
+):
+    admin = AdministrationService(RecordRepository(db), auth)
+    older = admin.save("transactions", transaction)
+    same_month = admin.save("transactions", transaction)
+    newest = admin.save(
+        "transactions", dict(transaction, month="2018-01", flat_type="4 ROOM")
+    )
+    admin.save("transactions", dict(transaction, block="407"))
+    client = create_app(AnalysisService(Queries(db), None)).test_client()
+
+    first = client.get("/api/blocks/1/sales?page_size=2")
+    second = client.get("/api/blocks/1/sales?page=2&page_size=2")
+    filtered = client.get("/api/blocks/1/sales?flat_type=4%20ROOM")
+    no_match = client.get("/api/blocks/1/sales?flat_type=EXECUTIVE")
+    all_sales = client.get("/api/blocks/1/sales?scope=all")
+    beyond = client.get("/api/blocks/1/sales?page=3&page_size=2")
+    ordinary = client.get("/api/transactions?page_size=10")
+
+    assert (
+        first.status_code == second.status_code == filtered.status_code == 200
+    )
+    assert first.json["scope"] == "matching"
+    assert first.json["block"]["block_id"] == 1
+    assert first.json["total"] == second.json["total"] == 3
+    assert [item["resale_id"] for item in first.json["items"]] == [
+        newest,
+        same_month,
+    ]
+    assert [item["resale_id"] for item in second.json["items"]] == [older]
+    assert filtered.json["total"] == 1
+    assert filtered.json["items"][0]["resale_id"] == newest
+    assert no_match.status_code == 200
+    assert no_match.json["total"] == 0
+    assert no_match.json["items"] == []
+    assert all_sales.json["scope"] == "all"
+    assert all_sales.json["total"] == 3
+    assert beyond.json["items"] == []
+    assert beyond.json["total"] == 3
+    assert ordinary.json["total"] == 4
+
+
+def test_existing_block_with_no_sales_is_not_not_found(db):
+    with db.session.begin() as session:
+        session.add(
+            PropertyInformation(
+                block_id=1,
+                max_floor_lvl=0,
+                year_completed=2000,
+                residential=False,
+                commercial=False,
+                market_hawker=False,
+                miscellaneous=False,
+                multistorey_carpark=False,
+                precinct_pavilion=False,
+            )
+        )
+    client = create_app(AnalysisService(Queries(db), None)).test_client()
+    matching = client.get("/api/blocks/1/sales")
+    all_sales = client.get("/api/blocks/1/sales?scope=all")
+
+    assert matching.status_code == all_sales.status_code == 200
+    assert matching.json["block"]["blk_no"] == "406"
+    assert matching.json["items"] == all_sales.json["items"] == []
+    assert matching.json["total"] == all_sales.json["total"] == 0
+
+
+@pytest.mark.parametrize("identifier", ["abc", "0", "-1", str(2**63)])
+@pytest.mark.parametrize("path", ["transactions", "blocks"])
+def test_invalid_sale_and_block_ids_return_400(path, identifier):
+    suffix = "" if path == "transactions" else "/sales"
+    response = (
+        create_app(SimpleNamespace())
+        .test_client()
+        .get(f"/api/{path}/{identifier}{suffix}")
+    )
+
+    assert response.status_code == 400
+    assert response.json["error"]["code"] == "invalid_request"
+
+
+def test_nonexistent_sale_and_block_have_distinct_404_errors(db):
+    client = create_app(AnalysisService(Queries(db), None)).test_client()
+    sale = client.get("/api/transactions/999")
+    block = client.get("/api/blocks/999/sales")
+
+    assert sale.status_code == block.status_code == 404
+    assert sale.json["error"]["code"] == "sale_not_found"
+    assert block.json["error"]["code"] == "block_not_found"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "scope=all&flat_type=4%20ROOM",
+        "scope=other",
+        "scope=all&scope=matching",
+        "page=0",
+        "page_size=201",
+    ],
+)
+def test_block_sales_rejects_invalid_scope_and_pagination(query):
+    response = (
+        create_app(SimpleNamespace())
+        .test_client()
+        .get(f"/api/blocks/1/sales?{query}")
+    )
+
+    assert response.status_code == 400
+    assert response.json["error"]["code"] == "invalid_request"
+
+
+@pytest.mark.parametrize("path", ["transactions/1", "blocks/1/sales"])
+def test_detail_and_block_sales_hide_database_errors(path, caplog):
+    def fail(*_args):
+        raise SQLAlchemyError("password=hidden-value")
+
+    service = SimpleNamespace(selected=fail, block_sales=fail)
+    response = create_app(service).test_client().get(f"/api/{path}")
+
+    assert response.status_code == 503
+    assert response.json["error"]["code"] == "database_unavailable"
+    assert "hidden-value" not in str(response.json)
+    assert "hidden-value" not in caplog.text
+
+
 def test_search_does_not_access_mongo_when_it_is_unavailable(
     monkeypatch, db, auth, signed_in, transaction
 ):
-    AdministrationService(RecordRepository(db), auth).save(
+    identifier = AdministrationService(RecordRepository(db), auth).save(
         "transactions", transaction
     )
 
@@ -129,7 +314,9 @@ def test_search_does_not_access_mongo_when_it_is_unavailable(
 
         @property
         def mongo(self):
-            raise AssertionError("Transaction search must not access MongoDB.")
+            raise AssertionError(
+                "Past-sale endpoints must not access MongoDB."
+            )
 
         def close(self):
             self.close_count += 1
@@ -142,9 +329,14 @@ def test_search_does_not_access_mongo_when_it_is_unavailable(
     client = app.test_client()
     response = client.get("/api/transactions")
     again = client.get("/api/transactions?page_size=1")
+    detail = client.get(f"/api/transactions/{identifier}")
+    sales = client.get("/api/blocks/1/sales")
 
     assert response.status_code == 200
     assert again.status_code == 200
+    assert detail.status_code == 200
+    assert sales.status_code == 200
+    assert sales.json["total"] == 1
     assert response.json["total"] == 1
     assert len(created) == 1
     assert created[0].close_count == 0

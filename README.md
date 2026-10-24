@@ -107,6 +107,12 @@ For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&
 returns filtered historical sales. The API uses the existing PostgreSQL data;
 this endpoint does not require MongoDB to be available.
 
+Use `/api/transactions/1` to inspect one past sale, or
+`/api/blocks/1/sales?page=1&page_size=50` to list sales at an HDB block.
+Block sales accept the same filters as transaction search. Set `scope=all` to
+list all recorded sales at that block without filters. These endpoints are
+read-only and also work without MongoDB.
+
 Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
 and prepared coordinates remain after an application restart, container
 restart, or computer restart. The command `docker compose down -v` deletes

@@ -21,7 +21,7 @@ class Queries:
         self.db = db
 
     @staticmethod
-    def joined(statement, filters):
+    def joined(statement, filters, block_id=None):
         t, p = ResaleTransaction, PropertyInformation
         statement = (
             statement.select_from(t)
@@ -33,6 +33,8 @@ class Queries:
             )
             .outerjoin(p, HdbBlock.block_id == p.block_id)
         )
+        if block_id is not None:
+            statement = statement.where(HdbBlock.block_id == block_id)
         conditions = [
             (filters.town, lambda v: ResaleTown.town == v),
             (filters.flat_type, lambda v: t.flat_type == v),
@@ -82,15 +84,15 @@ class Queries:
             (t.resale_price / t.floor_area_sqm).label("price_per_sqm"),
         ]
 
-    def count(self, filters):
-        statement = self.joined(select(func.count()), filters)
+    def count(self, filters, block_id=None):
+        statement = self.joined(select(func.count()), filters, block_id)
         with self.db.session() as session:
             return session.scalar(statement)
 
-    def search(self, filters, page=1, page_size=50):
+    def search(self, filters, page=1, page_size=50, block_id=None):
         if page < 1 or not 1 <= page_size <= 200:
             raise ValueError("Invalid pagination.")
-        base = self.joined(select(*self.columns()), filters)
+        base = self.joined(select(*self.columns()), filters, block_id)
         with self.db.session() as session:
             records = (
                 session.execute(
@@ -105,6 +107,26 @@ class Queries:
                 .all()
             )
         return [serialise(dict(r)) for r in records]
+
+    def block(self, block_id):
+        statement = (
+            select(
+                HdbBlock.block_id,
+                HdbBlock.blk_no,
+                Street.street_name,
+                ResaleTown.town,
+            )
+            .select_from(HdbBlock)
+            .join(Street)
+            .outerjoin(
+                ResaleTown,
+                Street.bldg_contract_town == ResaleTown.bldg_contract_town,
+            )
+            .where(HdbBlock.block_id == block_id)
+        )
+        with self.db.session() as session:
+            row = session.execute(statement).mappings().one_or_none()
+            return dict(row) if row is not None else None
 
     def selected(self, identifiers):
         if not identifiers:

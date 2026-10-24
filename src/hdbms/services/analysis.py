@@ -22,6 +22,25 @@ class AnalysisService:
     def selected(self, identifiers):
         return self.queries.selected(identifiers)
 
+    def block_sales(self, block_id, filters, page=1, page_size=50):
+        validate_filters(filters)
+        block = self.queries.block(block_id)
+        if block is None:
+            return None
+        total = self.queries.count(filters, block_id=block_id)
+        rows = (
+            self.queries.search(filters, page, page_size, block_id=block_id)
+            if total
+            else []
+        )
+        return dict(
+            block=block,
+            items=rows,
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
     def summaries(self, filters, by="month"):
         validate_filters(filters)
         return self.queries.summaries(filters, by)

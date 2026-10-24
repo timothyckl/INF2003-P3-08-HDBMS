@@ -1,4 +1,4 @@
-"""Filtered, paginated historical transaction search."""
+"""Read-only historical transaction and block-sale endpoints."""
 
 import math
 import re
@@ -44,6 +44,32 @@ SALE_FIELDS = (
     "year_completed",
     "max_floor_lvl",
 )
+SALE_DETAIL_FIELDS = (
+    "resale_id",
+    "registration_month",
+    "flat_type",
+    "storey_lower",
+    "storey_upper",
+    "floor_area_sqm",
+    "flat_model",
+    "lease_commence_year",
+    "remaining_lease_months",
+    "resale_price",
+    "price_per_sqm",
+)
+BLOCK_FIELDS = ("block_id", "blk_no", "street_name", "town")
+PROPERTY_FIELDS = (
+    "max_floor_lvl",
+    "year_completed",
+    "residential",
+    "commercial",
+    "market_hawker",
+    "miscellaneous",
+    "multistorey_carpark",
+    "precinct_pavilion",
+    "total_dwelling_units",
+)
+MAX_ID = 2**63 - 1
 
 
 class InvalidQuery(ValueError):
@@ -125,6 +151,23 @@ def _sale_item(row):
     return item
 
 
+def _sale_detail(row):
+    property_details = (
+        {name: row[name] for name in PROPERTY_FIELDS}
+        if row["property_block_id"] is not None
+        else None
+    )
+    return {
+        "sale": {name: row[name] for name in SALE_DETAIL_FIELDS},
+        "block": {name: row[name] for name in BLOCK_FIELDS},
+        "property": property_details,
+    }
+
+
+def _not_found(code, message):
+    return {"error": {"code": code, "message": message}}, 404
+
+
 @transactions.get("/transactions")
 def search_transactions():
     filters, page, page_size = _filters_and_page(request.args)
@@ -136,4 +179,42 @@ def search_transactions():
         "total": total,
         "page": page,
         "page_size": page_size,
+    }
+
+
+@transactions.get("/transactions/<sale_id>")
+def transaction_detail(sale_id):
+    identifier = _whole_number("sale_id", sale_id, minimum=1, maximum=MAX_ID)
+    if request.args:
+        raise InvalidQuery("Sale details do not accept query parameters.")
+    analysis = current_app.extensions["hdbms_analysis"]()
+    rows = analysis.selected([identifier])
+    if not rows:
+        return _not_found("sale_not_found", "Past sale not found.")
+    return _sale_detail(rows[0])
+
+
+@transactions.get("/blocks/<block_id>/sales")
+def block_sales(block_id):
+    identifier = _whole_number("block_id", block_id, minimum=1, maximum=MAX_ID)
+    scopes = request.args.getlist("scope")
+    if len(scopes) > 1 or (scopes and scopes[0] not in {"matching", "all"}):
+        raise InvalidQuery("scope must be matching or all.")
+    scope = scopes[0] if scopes else "matching"
+    arguments = request.args.copy()
+    arguments.pop("scope", None)
+    filters, page, page_size = _filters_and_page(arguments)
+    if scope == "all" and filters != SearchFilters():
+        raise InvalidQuery("scope=all does not accept sale filters.")
+    analysis = current_app.extensions["hdbms_analysis"]()
+    result = analysis.block_sales(identifier, filters, page, page_size)
+    if result is None:
+        return _not_found("block_not_found", "HDB block not found.")
+    return {
+        "block": result["block"],
+        "scope": scope,
+        "items": [_sale_item(row) for row in result["items"]],
+        "total": result["total"],
+        "page": result["page"],
+        "page_size": result["page_size"],
     }
