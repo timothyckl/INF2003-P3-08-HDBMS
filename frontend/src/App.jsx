@@ -6,6 +6,7 @@ import Compare from "./pages/Compare";
 import { SelectionBar, SelectionProvider, useSelection } from "./selection";
 
 const Trends = lazy(() => import("./pages/Trends"));
+const Admin = lazy(() => import("./pages/Admin"));
 
 function AppContent() {
   const { ids } = useSelection();
@@ -28,6 +29,9 @@ function AppContent() {
             <NavLink to="/trends" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Trends
             </NavLink>
+            <NavLink to="/admin" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
+              Admin
+            </NavLink>
           </nav>
           <span className="header-note">Resale data explorer</span>
         </div>
@@ -39,6 +43,7 @@ function AppContent() {
           <Route path="/sales/:saleId" element={<SaleDetail />} />
           <Route path="/compare" element={<Compare />} />
           <Route path="/trends" element={<Suspense fallback={<div className="feedback" role="status">Opening trends…</div>}><Trends /></Suspense>} />
+          <Route path="/admin" element={<Suspense fallback={<div className="feedback" role="status">Opening administration…</div>}><Admin /></Suspense>} />
           <Route path="*" element={
             <div className="not-found panel">
               <h1>Page not found</h1>

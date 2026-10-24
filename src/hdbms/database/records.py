@@ -380,12 +380,17 @@ class RecordRepository:
                         if kind == "transactions"
                         else model.block_id
                     )
-                    query = (
-                        select(
-                            key.label("id"),
-                            HdbBlock.blk_no,
-                            Street.street_name,
+                    columns = [
+                        key.label("id"),
+                        HdbBlock.blk_no,
+                        Street.street_name,
+                    ]
+                    if kind == "transactions":
+                        columns.extend(
+                            [model.registration_month, model.resale_price]
                         )
+                    query = (
+                        select(*columns)
                         .select_from(model)
                         .join(HdbBlock)
                         .join(Street)

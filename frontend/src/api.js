@@ -3,6 +3,10 @@ export async function getJson(path, signal) {
     signal,
     headers: { Accept: "application/json" },
   });
+  return readJson(response);
+}
+
+async function readJson(response) {
   const body = await response.json();
   if (!response.ok) {
     const error = new Error(body?.error?.message || "The request could not be completed.");
@@ -11,4 +15,17 @@ export async function getJson(path, signal) {
     throw error;
   }
   return body;
+}
+
+export async function sendJson(path, method, payload, csrfToken) {
+  const response = await fetch(path, {
+    method,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  return readJson(response);
 }

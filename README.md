@@ -70,8 +70,9 @@ source .venv/bin/activate
 python -m pip install -e .
 ```
 
-If `.env` does not exist, copy `.env.example` to `.env`. Set
-`ONEMAP_API_KEY` to your OneMap API key. The other values use local defaults.
+If `.env` does not exist, copy `.env.example` to `.env`. Set a private
+`ADMIN_PASSWORD` before using Administration. Set `ONEMAP_API_KEY` to your
+OneMap API key when preparing coordinates. The database values use local defaults.
 You can start the application without this key. Maps remain unavailable until
 you add the key and run coordinate preparation.
 
@@ -81,7 +82,7 @@ you add the key and run coordinate preparation.
 |---|---|---|
 | `DB_PASSWORD` | Password shared by the local PostgreSQL and MongoDB containers | `local-development-owner` |
 | `ADMIN_USERNAME` | Username for the Administration page | `admin` |
-| `ADMIN_PASSWORD` | Password for the Administration page | `admin` |
+| `ADMIN_PASSWORD` | Password for the Administration page | Required; no default |
 | `ONEMAP_API_KEY` | OneMap token for coordinate preparation | Empty |
 
 Do not commit `.env`. The repository contains only `.env.example`.
@@ -97,16 +98,17 @@ streamlit run src/hdbms/app.py --server.address 127.0.0.1
 
 Run the same commands in Windows PowerShell after you activate `.venv`.
 
-Open `http://localhost:8501`. Viewing needs no login. Under **Administration**, sign in with username `admin` and password `admin`, as configured in `.env`.
+Open `http://localhost:8501`. Viewing needs no login. Under **Administration**,
+sign in with the username and password configured in `.env`.
 
-The read-only Flask transaction API can run alongside Streamlit. In another
+The Flask API can run alongside Streamlit. In another
 terminal with the project environment active, start it with:
 
 ```powershell
 flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000
 ```
 
-To use React Explore, install Node.js 22.12 or newer. In a third terminal, run:
+To use the React application, install Node.js 22.12 or newer. In a third terminal, run:
 
 ```sh
 cd frontend
@@ -115,9 +117,9 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
-5000. Keep Docker and Flask running while using Explore. Streamlit remains
-available at `http://localhost:8501` for maps, comparisons, trends, and
-administration until the React replacement reaches feature parity.
+5000. Keep Docker and Flask running. Explore, Compare, Trends, and Admin are
+available in React. Streamlit remains available at `http://localhost:8501`
+as a fallback during the migration review.
 
 For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
 returns filtered historical sales. The API uses the existing PostgreSQL data;
@@ -152,6 +154,16 @@ URL, so links, reloads, and browser history restore the same search.
 `/api/trends?by=month&town=ANG%20MO%20KIO` returns monthly resale price
 summaries for matching past sales. Use `by=town` for town summaries. Each group
 includes a transaction count, mean and median price, and mean price per m².
+
+`/api/admin/session` starts a signed browser session and supplies a CSRF token.
+Sign in through the React Admin page with the `.env` administrator account.
+Protected record endpoints support browsing, reading, creating, updating, and
+deleting all five source datasets. The API checks the administrator session in
+the service layer and requires the CSRF token on writes. Changes retain the
+existing validation and database constraints. Set `HDBMS_FLASK_SECRET_KEY` to
+a long random value if sessions must survive a Flask restart; otherwise Flask
+generates a new key at startup. Set `HDBMS_COOKIE_SECURE=1` when serving over
+HTTPS. Do not expose the local development servers to the public Internet.
 
 Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
 and prepared coordinates remain after an application restart, container

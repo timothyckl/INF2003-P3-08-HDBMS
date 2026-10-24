@@ -31,6 +31,6 @@ class Settings:
                 "?authSource=admin"
             ),
             os.getenv("ADMIN_USERNAME", "admin"),
-            os.getenv("ADMIN_PASSWORD", "admin"),
+            os.getenv("ADMIN_PASSWORD", ""),
             os.getenv("ONEMAP_API_KEY", ""),
         )
