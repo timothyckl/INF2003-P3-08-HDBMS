@@ -55,7 +55,7 @@ test("shows historical sales and labels every available filter", async () => {
   expect(screen.getByText("Sale #7")).toBeTruthy();
   expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy();
   expect(fetcher.mock.calls.some(([url]) => url === "/api/transactions?page_size=20")).toBe(true);
-  expect(screen.getAllByRole("link").map((link) => link.textContent)).not.toContain("Compare");
+  expect(screen.getByRole("link", { name: "Compare" })).toBeTruthy();
   for (const label of [
     "Town", "Flat type", "From month", "To month", "Minimum price (S$)",
     "Maximum price (S$)", "Street", "Flat model", "Minimum floor area (m²)",

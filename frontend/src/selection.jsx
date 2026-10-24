@@ -1,4 +1,5 @@
 import { createContext, useContext, useState } from "react";
+import { Link, useLocation } from "react-router";
 
 const KEY = "hdbms:comparison-ids";
 const SelectionContext = createContext(null);
@@ -47,8 +48,13 @@ export function SelectionProvider({ children }) {
     setNotice(`Sale #${id} removed from your selection.`);
   }
 
+  function clear() {
+    update([]);
+    setNotice("Comparison selection cleared.");
+  }
+
   return (
-    <SelectionContext.Provider value={{ ids, notice, add, remove }}>
+    <SelectionContext.Provider value={{ ids, notice, add, remove, clear }}>
       {children}
     </SelectionContext.Provider>
   );
@@ -60,7 +66,10 @@ export function useSelection() {
 
 export function SelectionBar() {
   const { ids, notice, remove } = useSelection();
-  if (!ids.length) return <span className="visually-hidden" role="status">{notice}</span>;
+  const location = useLocation();
+  if (!ids.length || location.pathname === "/compare") {
+    return <span className="visually-hidden" role="status">{notice}</span>;
+  }
   return (
     <aside className="selection-bar" aria-label="Selected past sales">
       <div className="selection-inner">
@@ -75,6 +84,7 @@ export function SelectionBar() {
             </li>
           ))}
         </ol>
+        <Link className="selection-compare" to="/compare">Compare selected</Link>
         <span className="visually-hidden" role="status">{notice}</span>
       </div>
     </aside>

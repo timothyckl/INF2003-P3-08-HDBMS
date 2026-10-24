@@ -14,7 +14,7 @@ const AMENITY_TYPES = [
 ];
 
 function returnPath(value) {
-  return value === "/" || value?.startsWith("/?") ? value : "/";
+  return value === "/" || value === "/compare" || value?.startsWith("/?") ? value : "/";
 }
 
 function Fact({ label, value }) {
@@ -131,14 +131,16 @@ export default function SaleDetail() {
 
   function backToResults(event) {
     event.preventDefault();
-    navigate(from, { state: { restoreScroll: true } });
+    navigate(from, { state: from === "/compare" ? null : { restoreScroll: true } });
   }
 
   const selected = ids.includes(Number(saleId));
 
   return (
     <div className="page-wrap detail-page">
-      <Link className="back-link" to={from} onClick={backToResults}>← Back to results</Link>
+      <Link className="back-link" to={from} onClick={backToResults}>
+        ← {from === "/compare" ? "Back to comparison" : "Back to results"}
+      </Link>
       {!valid && <div className="feedback" role="alert"><h1>Invalid sale ID</h1><p>Use a valid past sale link.</p></div>}
       {valid && (detail.kind === "loading" || (detail.kind === "ready" && !detailReady)) && <div className="feedback" role="status">Loading past sale…</div>}
       {valid && detail.kind === "error" && (

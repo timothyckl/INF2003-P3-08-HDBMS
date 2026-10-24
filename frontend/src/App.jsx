@@ -1,12 +1,13 @@
 import { Link, NavLink, Route, Routes } from "react-router";
 import Explore from "./pages/Explore";
 import SaleDetail from "./pages/SaleDetail";
-import { SelectionBar, SelectionProvider } from "./selection";
+import Compare from "./pages/Compare";
+import { SelectionBar, SelectionProvider, useSelection } from "./selection";
 
-export default function App() {
+function AppContent() {
+  const { ids } = useSelection();
   return (
-    <SelectionProvider>
-      <div className="app-shell">
+    <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="site-header">
         <div className="header-inner">
@@ -18,6 +19,9 @@ export default function App() {
             <NavLink to="/" end className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Explore
             </NavLink>
+            <NavLink to="/compare" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
+              Compare{ids.length > 0 ? ` (${ids.length})` : ""}
+            </NavLink>
           </nav>
           <span className="header-note">Resale data explorer</span>
         </div>
@@ -27,6 +31,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Explore />} />
           <Route path="/sales/:saleId" element={<SaleDetail />} />
+          <Route path="/compare" element={<Compare />} />
           <Route path="*" element={
             <div className="not-found panel">
               <h1>Page not found</h1>
@@ -39,7 +44,10 @@ export default function App() {
       <footer className="site-footer">
         HDBMS · Historical HDB resale records for research and comparison
       </footer>
-      </div>
-    </SelectionProvider>
+    </div>
   );
+}
+
+export default function App() {
+  return <SelectionProvider><AppContent /></SelectionProvider>;
 }
