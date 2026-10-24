@@ -96,6 +96,17 @@ Run the same commands in Windows PowerShell after you activate `.venv`.
 
 Open `http://localhost:8501`. Viewing needs no login. Under **Administration**, sign in with username `admin` and password `admin`, as configured in `.env`.
 
+The read-only Flask transaction API can run alongside Streamlit. In another
+terminal with the project environment active, start it with:
+
+```powershell
+flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000
+```
+
+For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
+returns filtered historical sales. The API uses the existing PostgreSQL data;
+this endpoint does not require MongoDB to be available.
+
 Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
 and prepared coordinates remain after an application restart, container
 restart, or computer restart. The command `docker compose down -v` deletes

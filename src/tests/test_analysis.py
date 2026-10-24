@@ -83,6 +83,22 @@ def test_invalid_filters_rejected_before_query():
             analysis.search(filters)
 
 
+def test_search_forwards_page_size_without_changing_default():
+    calls = []
+    queries = SimpleNamespace(
+        search=lambda filters, page, page_size: calls.append(
+            (filters, page, page_size)
+        )
+    )
+    analysis = AnalysisService(queries, None)
+    filters = SearchFilters(flat_type="4 ROOM")
+
+    analysis.search(filters, page=2, page_size=25)
+    analysis.search(filters, page=1)
+
+    assert calls == [(filters, 2, 25), (filters, 1, 50)]
+
+
 def test_selected_transactions_keep_requested_order(
     db, auth, signed_in, transaction
 ):

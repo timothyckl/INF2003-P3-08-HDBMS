@@ -15,9 +15,9 @@ class AnalysisService:
         validate_filters(filters)
         return self.queries.count(filters)
 
-    def search(self, filters, page=1):
+    def search(self, filters, page=1, page_size=50):
         validate_filters(filters)
-        return self.queries.search(filters, page)
+        return self.queries.search(filters, page, page_size)
 
     def selected(self, identifiers):
         return self.queries.selected(identifiers)

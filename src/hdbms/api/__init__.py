@@ -1,0 +1,79 @@
+"""HTTP entry point for the HDBMS API."""
+
+import logging
+import weakref
+from functools import lru_cache
+
+from flask import Flask
+from sqlalchemy.exc import SQLAlchemyError
+from werkzeug.exceptions import HTTPException
+
+from hdbms.api.transactions import InvalidQuery, transactions
+
+logger = logging.getLogger(__name__)
+
+
+def create_app(analysis_service=None):
+    """Create the API without opening database connections or changing data."""
+    app = Flask(__name__)
+
+    @lru_cache(maxsize=1)
+    def default_analysis():
+        from hdbms.config import Settings
+        from hdbms.database.connections import Database
+        from hdbms.database.queries import Queries
+        from hdbms.services.analysis import AnalysisService
+
+        db = Database(Settings.load())
+        weakref.finalize(app, db.close)
+        return AnalysisService(Queries(db), None)
+
+    app.extensions["hdbms_analysis"] = (
+        (lambda: analysis_service)
+        if analysis_service is not None
+        else default_analysis
+    )
+    app.register_blueprint(transactions, url_prefix="/api")
+
+    @app.errorhandler(InvalidQuery)
+    def invalid_query(exc):
+        return _error("invalid_request", str(exc), 400)
+
+    @app.errorhandler(ValueError)
+    def invalid_filter(exc):
+        allowed = {
+            "Use YYYY-MM for both months.",
+            "Minimum values must not exceed maximum values.",
+        }
+        message = str(exc)
+        if message not in allowed:
+            message = "The filters are invalid."
+        return _error("invalid_filter", message, 422)
+
+    @app.errorhandler(SQLAlchemyError)
+    def database_error(exc):
+        logger.error(
+            "Transaction search failed in PostgreSQL (%s).", type(exc).__name__
+        )
+        return _error(
+            "database_unavailable",
+            "The transaction database is unavailable. Try again shortly.",
+            503,
+        )
+
+    @app.errorhandler(HTTPException)
+    def http_error(exc):
+        return _error("http_error", exc.name, exc.code or 500)
+
+    @app.errorhandler(Exception)
+    def unexpected_error(exc):
+        logger.error("Transaction API failed (%s).", type(exc).__name__)
+        return _error(
+            "internal_error", "The request could not be completed.", 500
+        )
+
+    return app
+
+
+def _error(code, message, status):
+    return {"error": {"code": code, "message": message}}, status
