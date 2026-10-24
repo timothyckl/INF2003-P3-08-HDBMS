@@ -1,9 +1,12 @@
 import { Link, NavLink, Route, Routes } from "react-router";
 import Explore from "./pages/Explore";
+import SaleDetail from "./pages/SaleDetail";
+import { SelectionBar, SelectionProvider } from "./selection";
 
 export default function App() {
   return (
-    <div className="app-shell">
+    <SelectionProvider>
+      <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="site-header">
         <div className="header-inner">
@@ -19,9 +22,11 @@ export default function App() {
           <span className="header-note">Resale data explorer</span>
         </div>
       </header>
+      <SelectionBar />
       <main id="main-content">
         <Routes>
           <Route path="/" element={<Explore />} />
+          <Route path="/sales/:saleId" element={<SaleDetail />} />
           <Route path="*" element={
             <div className="not-found panel">
               <h1>Page not found</h1>
@@ -34,6 +39,7 @@ export default function App() {
       <footer className="site-footer">
         HDBMS · Historical HDB resale records for research and comparison
       </footer>
-    </div>
+      </div>
+    </SelectionProvider>
   );
 }

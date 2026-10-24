@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
 import { getJson } from "../api";
+import { address, money, recorded, saleMonth } from "../format";
+import { useSelection } from "../selection";
 
 const FILTER_NAMES = [
   "town", "flat_type", "month_from", "month_to", "price_min", "price_max",
@@ -10,28 +12,6 @@ const FILTER_NAMES = [
 const PAGE_SIZE = 20;
 
 const numberFormat = new Intl.NumberFormat("en-SG", { maximumFractionDigits: 2 });
-const monthFormat = new Intl.DateTimeFormat("en-SG", {
-  month: "short", year: "numeric", timeZone: "UTC",
-});
-
-function saleMonth(value) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value || "")) {
-    return value || "Month not recorded";
-  }
-  return monthFormat.format(new Date(`${value}-01T00:00:00Z`));
-}
-
-function recorded(value, suffix = "") {
-  return value === null || value === undefined
-    ? "Not recorded"
-    : `${numberFormat.format(value)}${suffix}`;
-}
-
-function money(value) {
-  return value === null || value === undefined
-    ? "Not recorded"
-    : `S$${numberFormat.format(value)}`;
-}
 
 function FilterSelect({ name, label, values, current, allLabel }) {
   return (
@@ -128,10 +108,10 @@ function Filters({ params, options, onApply, onClear }) {
   );
 }
 
-function SaleCard({ sale }) {
-  const address = [sale.blk_no, sale.street_name].filter(
-    (part) => part !== null && part !== undefined && part !== "",
-  ).join(" ");
+function SaleCard({ sale, returnTo, onOpen }) {
+  const { ids, add, remove } = useSelection();
+  const selected = ids.includes(sale.resale_id);
+  const detailParams = new URLSearchParams({ from: returnTo });
   return (
     <li className="sale-card">
       <article aria-label={`Past sale ${sale.resale_id}`}>
@@ -140,7 +120,7 @@ function SaleCard({ sale }) {
           <span className="sale-id">Sale #{sale.resale_id}</span>
         </div>
         <div className="sale-card-main">
-          <h3>{address || "Address not recorded"}</h3>
+          <h3>{address(sale)}</h3>
           <p><span>{sale.town || "Town not recorded"}</span>
             <span>{sale.block_id == null ? "Block ID not recorded" : `Block #${recorded(sale.block_id)}`}</span>
           </p>
@@ -157,6 +137,15 @@ function SaleCard({ sale }) {
         {sale.property_information_available === false && (
           <p className="sale-notice">Block property details are not recorded.</p>
         )}
+        <div className="sale-actions">
+          <Link to={`/sales/${sale.resale_id}?${detailParams}`} onClick={onOpen}>
+            View sale details
+          </Link>
+          <button type="button" aria-pressed={selected}
+            onClick={() => selected ? remove(sale.resale_id) : add(sale.resale_id)}>
+            {selected ? "Remove from comparison" : "Add to comparison"}
+          </button>
+        </div>
       </article>
     </li>
   );
@@ -191,6 +180,8 @@ function Pagination({ data, onPage }) {
 }
 
 export default function Explore() {
+  const location = useLocation();
+  const navigationType = useNavigationType();
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const [options, setOptions] = useState({ kind: "loading" });
@@ -203,6 +194,30 @@ export default function Explore() {
   const resultsRef = useRef(null);
   const resultsHeadingRef = useRef(null);
   const filterControlsRef = useRef(null);
+  const returnTo = location.pathname + location.search;
+  const restorePosition = location.state?.restoreScroll === true || navigationType === "POP";
+
+  useEffect(() => {
+    document.title = "Explore past HDB sales · HDBMS";
+  }, []);
+
+  useEffect(() => {
+    if (results.kind !== "ready" || !restorePosition) return;
+    try {
+      const saved = sessionStorage.getItem(`hdbms:explore-scroll:${returnTo}`);
+      if (saved !== null) window.scrollTo(0, Number(saved));
+    } catch {
+      // The search URL still restores when session storage is unavailable.
+    }
+  }, [results.kind, restorePosition, returnTo]);
+
+  function rememberPosition() {
+    try {
+      sessionStorage.setItem(`hdbms:explore-scroll:${returnTo}`, String(window.scrollY));
+    } catch {
+      // Browser history still preserves the search URL when storage is disabled.
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -357,7 +372,8 @@ export default function Explore() {
           {results.kind === "ready" && results.data.items.length > 0 && (
             <>
               <ol className="sale-list">
-                {results.data.items.map((sale) => <SaleCard key={sale.resale_id} sale={sale} />)}
+                {results.data.items.map((sale) => <SaleCard key={sale.resale_id}
+                  sale={sale} returnTo={returnTo} onOpen={rememberPosition} />)}
               </ol>
               <Pagination data={results.data} onPage={changePage} />
             </>
