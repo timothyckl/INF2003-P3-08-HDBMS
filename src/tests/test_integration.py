@@ -111,6 +111,19 @@ def test_queries_and_source_exceptions(database):
     print(f"Full search and summaries: {time.monotonic() - start:.2f}s")
 
 
+def test_filter_options_api_uses_imported_postgres_choices(database):
+    analysis = AnalysisService(Queries(database), None)
+    response = create_app(analysis).test_client().get("/api/filter-options")
+
+    assert response.status_code == 200
+    assert response.json == {
+        name: [value for value in values if value is not None and value != ""]
+        for name, values in analysis.choices().items()
+    }
+    assert "ANG MO KIO" in response.json["town"]
+    assert "4 ROOM" in response.json["flat_type"]
+
+
 def test_viewer_service_cannot_write(database, auth, transaction):
     admin = AdministrationService(RecordRepository(database), auth)
     with pytest.raises(PermissionError):

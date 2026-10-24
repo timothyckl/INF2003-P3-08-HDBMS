@@ -1,0 +1,273 @@
+import React from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { BrowserRouter } from "react-router";
+import App from "../App";
+
+const options = {
+  town: ["ANG MO KIO", "BEDOK"],
+  flat_type: ["2 ROOM", "4 ROOM"],
+  flat_model: ["Improved"],
+  street_name: ["ANG MO KIO AVE 10"],
+};
+
+const sale = {
+  resale_id: 7, block_id: 3, registration_month: "2025-01",
+  town: "ANG MO KIO", blk_no: "406", street_name: "ANG MO KIO AVE 10",
+  flat_type: "4 ROOM", floor_area_sqm: 95, resale_price: 500000,
+  price_per_sqm: 5263.16, property_information_available: true,
+};
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+
+function json(body, status = 200) {
+  return { ok: status < 400, status, json: async () => body };
+}
+
+function mockApi(search = { items: [sale], total: 101, page: 1, page_size: 50 }) {
+  const fetcher = vi.fn((url) => Promise.resolve(
+    url === "/api/filter-options" ? json(options) : json(search),
+  ));
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+}
+
+function openApp(url = "/") {
+  window.history.replaceState({}, "", url);
+  return render(<BrowserRouter><App /></BrowserRouter>);
+}
+
+beforeEach(() => window.history.replaceState({}, "", "/"));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  Element.prototype.scrollIntoView = originalScrollIntoView;
+});
+
+test("shows historical sales and labels every available filter", async () => {
+  const fetcher = mockApi();
+  openApp();
+
+  expect(screen.getByText(/not homes currently for sale/i)).toBeTruthy();
+  expect(await screen.findByText("406 ANG MO KIO AVE 10")).toBeTruthy();
+  expect(screen.getByText("S$500,000")).toBeTruthy();
+  expect(screen.getByText("S$5,263.16")).toBeTruthy();
+  expect(screen.getByText("Jan 2025")).toBeTruthy();
+  expect(screen.getByText("Sale #7")).toBeTruthy();
+  expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) => url === "/api/transactions?page_size=20")).toBe(true);
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).not.toContain("Compare");
+  for (const label of [
+    "Town", "Flat type", "From month", "To month", "Minimum price (S$)",
+    "Maximum price (S$)", "Street", "Flat model", "Minimum floor area (m²)",
+    "Maximum floor area (m²)", "Minimum storey", "Maximum storey",
+    "Minimum remaining lease (months)", "Completed from year", "Residential property",
+  ]) {
+    expect(screen.getByLabelText(label)).toBeTruthy();
+  }
+});
+
+test("applies all search filters using API names and resets the page", async () => {
+  const fetcher = mockApi();
+  openApp("/?page=2");
+  await screen.findByRole("option", { name: "ANG MO KIO" });
+  fireEvent.change(screen.getByLabelText("Town"), { target: { value: "ANG MO KIO" } });
+  fireEvent.change(screen.getByLabelText("Flat type"), { target: { value: "4 ROOM" } });
+  fireEvent.change(screen.getByLabelText("From month"), { target: { value: "2024-01" } });
+  fireEvent.change(screen.getByLabelText("To month"), { target: { value: "2025-12" } });
+  fireEvent.change(screen.getByLabelText("Minimum price (S$)"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Maximum price (S$)"), { target: { value: "600000" } });
+  fireEvent.change(screen.getByLabelText("Street"), { target: { value: "ANG MO KIO AVE 10" } });
+  fireEvent.change(screen.getByLabelText("Flat model"), { target: { value: "Improved" } });
+  fireEvent.change(screen.getByLabelText("Minimum floor area (m²)"), { target: { value: "50.5" } });
+  fireEvent.change(screen.getByLabelText("Maximum floor area (m²)"), { target: { value: "120" } });
+  fireEvent.change(screen.getByLabelText("Minimum storey"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Maximum storey"), { target: { value: "20" } });
+  fireEvent.change(screen.getByLabelText("Minimum remaining lease (months)"), { target: { value: "600" } });
+  fireEvent.change(screen.getByLabelText("Completed from year"), { target: { value: "1990" } });
+  fireEvent.change(screen.getByLabelText("Residential property"), { target: { value: "false" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+
+  await waitFor(() => expect(window.location.search).toContain("residential=false"));
+  const params = new URLSearchParams(window.location.search);
+  expect(Object.fromEntries(params)).toEqual({
+    town: "ANG MO KIO", flat_type: "4 ROOM", month_from: "2024-01",
+    month_to: "2025-12", price_min: "0", price_max: "600000",
+    street_name: "ANG MO KIO AVE 10", flat_model: "Improved",
+    area_min: "50.5", area_max: "120", storey_min: "0", storey_max: "20",
+    lease_min_months: "600", completed_from: "1990", residential: "false",
+  });
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
+    url.startsWith("/api/transactions?") && url.includes("lease_min_months=600") &&
+    url.includes("residential=false") && !url.includes("page=2"),
+  )).toBe(true));
+  expect(document.getElementById("explore-filters").className).toBe("mobile-filters-collapsed");
+  await waitFor(() => expect(document.activeElement).toBe(
+    screen.getByRole("heading", { name: "Search results" }),
+  ));
+});
+
+test("pagination, reload, back and forward follow the URL", async () => {
+  const fetcher = vi.fn((url) => {
+    if (url === "/api/filter-options") return Promise.resolve(json(options));
+    const page = Number(new URL(url, "http://localhost").searchParams.get("page") || 1);
+    return Promise.resolve(json({
+      items: page === 1 ? [sale] : [{ ...sale, resale_id: 8, blk_no: "408" }],
+      total: 101, page, page_size: 20,
+    }));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const view = openApp("/?town=ANG%20MO%20KIO");
+  await screen.findByText("406 ANG MO KIO AVE 10");
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await waitFor(() => expect(window.location.search).toContain("page=2"));
+  expect(await screen.findByText("408 ANG MO KIO AVE 10")).toBeTruthy();
+  expect(screen.getByLabelText("Town").value).toBe("ANG MO KIO");
+
+  view.unmount();
+  openApp(window.location.pathname + window.location.search);
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes("page=2"))).toBe(true));
+  expect(await screen.findByText("408 ANG MO KIO AVE 10")).toBeTruthy();
+  expect(screen.getByLabelText("Town").value).toBe("ANG MO KIO");
+
+  window.history.back();
+  await waitFor(() => expect(window.location.search).not.toContain("page=2"));
+  expect(await screen.findByText("406 ANG MO KIO AVE 10")).toBeTruthy();
+  window.history.forward();
+  await waitFor(() => expect(window.location.search).toContain("page=2"));
+  expect(await screen.findByText("408 ANG MO KIO AVE 10")).toBeTruthy();
+});
+
+test("explore always requests 20 results per page", async () => {
+  const fetcher = mockApi();
+  openApp("/?page_size=50");
+  await screen.findByRole("article", { name: "Past sale 7" });
+  const request = fetcher.mock.calls.find(([url]) => url.startsWith("/api/transactions?"))[0];
+  expect(new URL(request, "http://localhost").searchParams.get("page_size")).toBe("20");
+});
+
+test("readable sale cards keep price prominent and pagination returns to results", async () => {
+  const scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  mockApi({ items: [sale], total: 41, page: 1, page_size: 20 });
+  openApp();
+
+  const card = await screen.findByRole("article", { name: "Past sale 7" });
+  expect(card.closest(".sale-card")).toBeTruthy();
+  expect(within(card).getByText("Jan 2025")).toBeTruthy();
+  expect(within(card).getByText("4 ROOM")).toBeTruthy();
+  expect(within(card).getByText("95 m²")).toBeTruthy();
+  expect(within(card).getByText("S$500,000").tagName).toBe("STRONG");
+  expect(within(card).getByText("S$5,263.16")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+  const heading = screen.getByRole("heading", { name: "Search results" });
+  expect(document.activeElement).toBe(heading);
+  expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+  await waitFor(() => expect(window.location.search).toBe("?page=2"));
+});
+
+test("applied filters can be reopened from the compact mobile control", async () => {
+  mockApi();
+  openApp("/?town=ANG+MO+KIO");
+  await screen.findByRole("article", { name: "Past sale 7" });
+
+  const edit = screen.getByRole("button", { name: "Edit filters 1 applied" });
+  expect(edit.getAttribute("aria-controls")).toBe("explore-filters");
+  expect(document.getElementById("explore-filters").className).toBe("mobile-filters-collapsed");
+  fireEvent.click(edit);
+  expect(document.getElementById("explore-filters").className).toBe("");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Town")));
+  expect(screen.getByLabelText("Town").value).toBe("ANG MO KIO");
+});
+
+test("clear filters removes the page and all active criteria", async () => {
+  mockApi();
+  openApp("/?town=BEDOK&page=3");
+  await screen.findByRole("option", { name: "BEDOK" });
+  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  await waitFor(() => expect(window.location.search).toBe(""));
+  expect(screen.getByLabelText("Town").value).toBe("");
+});
+
+test("shows recorded zero values and missing values separately", async () => {
+  mockApi({
+    items: [
+      { ...sale, resale_id: 7, resale_price: 0, floor_area_sqm: 0, price_per_sqm: 0,
+        property_information_available: false },
+      { ...sale, resale_id: 8, resale_price: null, floor_area_sqm: null,
+        price_per_sqm: null, town: null, property_information_available: true },
+    ], total: 2, page: 1, page_size: 50,
+  });
+  openApp();
+  const zero = await screen.findByRole("article", { name: "Past sale 7" });
+  const missing = screen.getByRole("article", { name: "Past sale 8" });
+  expect(within(zero).getAllByText("S$0").length).toBe(2);
+  expect(within(zero).getByText("0 m²")).toBeTruthy();
+  expect(within(zero).getByText("Block property details are not recorded.")).toBeTruthy();
+  expect(within(missing).getAllByText("Not recorded").length).toBeGreaterThan(0);
+  expect(within(missing).getByText("Town not recorded")).toBeTruthy();
+});
+
+test("shows loading, empty, validation and database errors", async () => {
+  let resolveSearch;
+  vi.stubGlobal("fetch", vi.fn((url) => url === "/api/filter-options"
+    ? Promise.resolve(json(options))
+    : new Promise((resolve) => { resolveSearch = resolve; })));
+  const view = openApp();
+  expect(screen.getByText("Loading past sales…")).toBeTruthy();
+  resolveSearch(json({ items: [], total: 0, page: 1, page_size: 50 }));
+  expect(await screen.findByText("No past sales found")).toBeTruthy();
+  view.unmount();
+
+  vi.stubGlobal("fetch", vi.fn((url) => Promise.resolve(url === "/api/filter-options"
+    ? json(options)
+    : json({ error: { code: "invalid_filter", message: "Minimum values must not exceed maximum values." } }, 422))));
+  const invalid = openApp("/?price_min=600000&price_max=100000");
+  expect(await screen.findByText("Check your filters")).toBeTruthy();
+  expect(screen.getByText("Minimum values must not exceed maximum values.")).toBeTruthy();
+  invalid.unmount();
+
+  vi.stubGlobal("fetch", vi.fn((url) => Promise.resolve(url === "/api/filter-options"
+    ? json(options)
+    : json({ error: { code: "database_unavailable", message: "The transaction database is unavailable." } }, 503))));
+  openApp();
+  expect(await screen.findByText("Search is unavailable")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Retry search" })).toBeTruthy();
+});
+
+test("distinguishes an out-of-range page from zero matching sales", async () => {
+  mockApi({ items: [], total: 3, page: 99, page_size: 20 });
+  openApp("/?town=BEDOK&page=99");
+
+  expect(await screen.findByText("No sales on this page")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Go to page 1" }));
+  await waitFor(() => expect(window.location.search).toBe("?town=BEDOK"));
+});
+
+test("filter-choice failure leaves the result visible and offers retry", async () => {
+  vi.stubGlobal("fetch", vi.fn((url) => Promise.resolve(url === "/api/filter-options"
+    ? json({ error: { code: "database_unavailable", message: "Unavailable." } }, 503)
+    : json({ items: [sale], total: 1, page: 1, page_size: 20 }))));
+  openApp();
+
+  expect(await screen.findByText("Filter choices are unavailable.")).toBeTruthy();
+  expect(await screen.findByText("406 ANG MO KIO AVE 10")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+});
+
+test("a late response cannot replace newer results", async () => {
+  const pending = [];
+  vi.stubGlobal("fetch", vi.fn((url) => {
+    if (url === "/api/filter-options") return Promise.resolve(json(options));
+    return new Promise((resolve) => pending.push(resolve));
+  }));
+  openApp();
+  await screen.findByRole("option", { name: "BEDOK" });
+  fireEvent.change(screen.getByLabelText("Town"), { target: { value: "BEDOK" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+  await waitFor(() => expect(pending.length).toBe(2));
+  pending[1](json({ items: [{ ...sale, resale_id: 9, blk_no: "9" }], total: 1, page: 1, page_size: 50 }));
+  expect(await screen.findByText("9 ANG MO KIO AVE 10")).toBeTruthy();
+  pending[0](json({ items: [sale], total: 1, page: 1, page_size: 50 }));
+  await waitFor(() => expect(screen.queryByText("406 ANG MO KIO AVE 10")).toBeNull());
+});

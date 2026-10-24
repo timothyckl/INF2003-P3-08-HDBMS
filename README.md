@@ -31,6 +31,9 @@ The `services/` package validates inputs, checks administrator access, prepares 
 
 The `pages/` package has separate classes for search, comparisons, trends, maps, and administration, with shared filter and amenity controls. These classes render the Streamlit interface and call services. It contains no database queries or dataset-file access. The `app.py` module connects these layers and controls page navigation.
 
+The `frontend/` directory contains the React Explore interface, its styles,
+and frontend tests. Streamlit remains available during the migration.
+
 ## Datasets
 
 ### Relational Datasets
@@ -103,6 +106,19 @@ terminal with the project environment active, start it with:
 flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000
 ```
 
+To use React Explore, install Node.js 22.12 or newer. In a third terminal, run:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
+5000. Keep Docker and Flask running while using Explore. Streamlit remains
+available at `http://localhost:8501` for maps, comparisons, trends, and
+administration until the React replacement reaches feature parity.
+
 For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
 returns filtered historical sales. The API uses the existing PostgreSQL data;
 this endpoint does not require MongoDB to be available.
@@ -128,6 +144,10 @@ complete results, incomplete school coordinates, and unavailable data.
 sales in the requested order. It returns the existing sale and block details,
 optional property information, and the same proximity statuses as the nearby
 endpoint. Missing selected sales cause a `404` instead of a partial comparison.
+
+`/api/filter-options` supplies town, flat-type, flat-model, and street choices
+for Explore from PostgreSQL. Explore stores active filters and the page in the
+URL, so links, reloads, and browser history restore the same search.
 
 `/api/trends?by=month&town=ANG%20MO%20KIO` returns monthly resale price
 summaries for matching past sales. Use `by=town` for town summaries. Each group
@@ -157,6 +177,8 @@ black --check --line-length 79 src
 flake8 src
 mypy src/hdbms
 ```
+
+For the React interface, run `npm test` and `npm run build` from `frontend/`.
 
 The default test run skips 17 opt-in integration tests. Fourteen tests ran
 without writes after the project import ledgers were confirmed complete.
