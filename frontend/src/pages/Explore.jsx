@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigationType, useSearchParams } from "react-rou
 import { getJson } from "../api";
 import { address, money, recorded, saleMonth } from "../format";
 import { useSelection } from "../selection";
+import ExploreMap from "./ExploreMap";
 
 const FILTER_NAMES = [
   "town", "flat_type", "month_from", "month_to", "price_min", "price_max",
@@ -103,7 +104,7 @@ function Filters({ params, options, onApply, onClear }) {
           </label>
         </div>
       </details>
-      <button className="primary-button apply-button" type="submit">Show results</button>
+      <button className="primary-button apply-button" type="submit">Apply filters</button>
     </form>
   );
 }
@@ -183,13 +184,23 @@ export default function Explore() {
   const location = useLocation();
   const navigationType = useNavigationType();
   const [params, setParams] = useSearchParams();
-  const query = params.toString();
+  const searchQuery = new URLSearchParams(params);
+  searchQuery.delete("view");
+  searchQuery.delete("map_scope");
+  searchQuery.delete("map_block");
+  const apiQuery = searchQuery.toString();
+  const mapFilters = new URLSearchParams();
+  for (const name of FILTER_NAMES) {
+    if (params.has(name)) mapFilters.set(name, params.get(name));
+  }
+  const view = params.get("view") === "map" ? "map" : "list";
+  const mapScope = params.get("map_scope") === "all" ? "all" : "matching";
   const [options, setOptions] = useState({ kind: "loading" });
   const [results, setResults] = useState({ kind: "loading" });
   const [optionsRetry, setOptionsRetry] = useState(0);
   const [resultsRetry, setResultsRetry] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(
-    () => !FILTER_NAMES.some((name) => params.has(name)),
+    () => params.get("view") !== "map" && !FILTER_NAMES.some((name) => params.has(name)),
   );
   const resultsRef = useRef(null);
   const resultsHeadingRef = useRef(null);
@@ -235,7 +246,7 @@ export default function Explore() {
   useEffect(() => {
     const controller = new AbortController();
     setResults({ kind: "loading" });
-    const apiParams = new URLSearchParams(query);
+    const apiParams = new URLSearchParams(apiQuery);
     apiParams.set("page_size", String(PAGE_SIZE));
     getJson(`/api/transactions?${apiParams}`, controller.signal)
       .then((data) => {
@@ -245,7 +256,7 @@ export default function Explore() {
         if (!controller.signal.aborted) setResults({ kind: "error", error });
       });
     return () => controller.abort();
-  }, [query, resultsRetry]);
+  }, [apiQuery, resultsRetry]);
 
   function focusResults() {
     resultsHeadingRef.current?.focus({ preventScroll: true });
@@ -253,13 +264,18 @@ export default function Explore() {
   }
 
   function applyFilters(next) {
+    if (view === "map") next.set("view", "map");
+    if (mapScope === "all") next.set("map_scope", "all");
     setParams(next);
     setFiltersOpen(false);
     window.setTimeout(focusResults, 0);
   }
 
   function clearFilters() {
-    setParams(new URLSearchParams());
+    const next = new URLSearchParams();
+    if (view === "map") next.set("view", "map");
+    if (mapScope === "all") next.set("map_scope", "all");
+    setParams(next);
     setFiltersOpen(true);
   }
 
@@ -276,6 +292,29 @@ export default function Explore() {
     else next.set("page", String(page));
     setParams(next);
     focusResults();
+  }
+
+  function changeView(nextView) {
+    const next = new URLSearchParams(params);
+    if (nextView === "map") next.set("view", "map");
+    else next.delete("view");
+    if (nextView === "map") setFiltersOpen(false);
+    setParams(next);
+  }
+
+  function changeMapScope(nextScope) {
+    const next = new URLSearchParams(params);
+    if (nextScope === "all") next.set("map_scope", "all");
+    else next.delete("map_scope");
+    next.delete("map_block");
+    setParams(next);
+  }
+
+  function selectMapBlock(blockId) {
+    const next = new URLSearchParams(params);
+    if (blockId == null) next.delete("map_block");
+    else next.set("map_block", String(blockId));
+    setParams(next, { replace: true });
   }
 
   const error = results.error;
@@ -318,7 +357,7 @@ export default function Explore() {
               )}
               <div id="explore-filters" ref={filterControlsRef}
                 className={filtersOpen ? "" : "mobile-filters-collapsed"}>
-                <Filters key={query} params={params} options={options.data}
+                <Filters key={apiQuery} params={params} options={options.data}
                   onApply={applyFilters} onClear={clearFilters} />
               </div>
             </>
@@ -329,11 +368,11 @@ export default function Explore() {
           <div className="results-header">
             <div>
               <p className="eyebrow">Transaction records</p>
-              <h2 tabIndex={-1} ref={resultsHeadingRef}>Search results</h2>
+              <h2 tabIndex={-1} ref={resultsHeadingRef}>{view === "map" ? "Map locations" : "Search results"}</h2>
             </div>
             {results.kind === "ready" && (
               <p className="result-count" aria-live="polite">
-                {results.data.items.length > 0 && (
+                {view === "list" && results.data.items.length > 0 && (
                   <>{numberFormat.format((results.data.page - 1) * results.data.page_size + 1)}–
                     {numberFormat.format((results.data.page - 1) * results.data.page_size + results.data.items.length)} of </>
                 )}
@@ -342,17 +381,26 @@ export default function Explore() {
             )}
           </div>
 
-          {results.kind === "loading" && (
+          <div className="explore-view-switch" role="group" aria-label="Explore view">
+            <button type="button" aria-pressed={view === "list"} onClick={() => changeView("list")}>Results</button>
+            <button type="button" aria-pressed={view === "map"} onClick={() => changeView("map")}>Map</button>
+          </div>
+
+          {view === "map" && <ExploreMap filters={mapFilters.toString()} scope={mapScope}
+            setScope={changeMapScope} selectedBlockId={params.get("map_block")}
+            onSelectBlock={selectMapBlock} returnTo={returnTo} onOpen={rememberPosition} />}
+
+          {view === "list" && results.kind === "loading" && (
             <div className="feedback" role="status">Loading past sales…</div>
           )}
-          {results.kind === "error" && (
+          {view === "list" && results.kind === "error" && (
             <div className="feedback" role="alert">
               <h3>{invalid ? "Check your filters" : "Search is unavailable"}</h3>
               <p>{invalid ? error.message : "We could not load past sales. Try again shortly."}</p>
               <button type="button" onClick={() => setResultsRetry((n) => n + 1)}>Retry search</button>
             </div>
           )}
-          {results.kind === "ready" && results.data.items.length === 0 && (
+          {view === "list" && results.kind === "ready" && results.data.items.length === 0 && (
             <div className="feedback empty-state">
               {results.data.total === 0 ? (
                 <>
@@ -369,7 +417,7 @@ export default function Explore() {
               )}
             </div>
           )}
-          {results.kind === "ready" && results.data.items.length > 0 && (
+          {view === "list" && results.kind === "ready" && results.data.items.length > 0 && (
             <>
               <ol className="sale-list">
                 {results.data.items.map((sale) => <SaleCard key={sale.resale_id}

@@ -85,7 +85,7 @@ test("applies all search filters using API names and resets the page", async () 
   fireEvent.change(screen.getByLabelText("Minimum remaining lease (months)"), { target: { value: "600" } });
   fireEvent.change(screen.getByLabelText("Completed from year"), { target: { value: "1990" } });
   fireEvent.change(screen.getByLabelText("Residential property"), { target: { value: "false" } });
-  fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
 
   await waitFor(() => expect(window.location.search).toContain("residential=false"));
   const params = new URLSearchParams(window.location.search);
@@ -264,7 +264,7 @@ test("a late response cannot replace newer results", async () => {
   openApp();
   await screen.findByRole("option", { name: "BEDOK" });
   fireEvent.change(screen.getByLabelText("Town"), { target: { value: "BEDOK" } });
-  fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
   await waitFor(() => expect(pending.length).toBe(2));
   pending[1](json({ items: [{ ...sale, resale_id: 9, blk_no: "9" }], total: 1, page: 1, page_size: 50 }));
   expect(await screen.findByText("9 ANG MO KIO AVE 10")).toBeTruthy();
