@@ -42,10 +42,12 @@ def create_app(analysis_service=None):
     from hdbms.api.map import map_points
     from hdbms.api.nearby import nearby
     from hdbms.api.compare import compare
+    from hdbms.api.trends import trends
 
     app.register_blueprint(map_points, url_prefix="/api")
     app.register_blueprint(nearby, url_prefix="/api")
     app.register_blueprint(compare, url_prefix="/api")
+    app.register_blueprint(trends, url_prefix="/api")
 
     @app.errorhandler(InvalidQuery)
     def invalid_query(exc):

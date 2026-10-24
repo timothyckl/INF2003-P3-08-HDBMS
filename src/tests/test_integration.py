@@ -5,6 +5,7 @@ use a fresh high source identifier and remove only that generated record.
 """
 
 import os
+import statistics
 import time
 import uuid
 from types import SimpleNamespace
@@ -28,6 +29,7 @@ from hdbms.models.schema import (
     BlockCoordinate,
     HdbBlock,
     PropertyInformation,
+    ResaleTown,
     ResaleTransaction,
     School,
     Street,
@@ -208,6 +210,87 @@ def test_compare_api_combines_existing_postgres_and_mongo_data(database):
         assert (
             summary["mrt_stations"]["count"] <= summary["mrt_exits"]["count"]
         )
+
+
+def test_trends_api_reconciles_filtered_totals_and_missing_towns(database):
+    class UnavailableMongo:
+        def __getattr__(self, _name):
+            raise AssertionError("Trends must not query MongoDB.")
+
+    analysis = AnalysisService(Queries(database), UnavailableMongo())
+    client = create_app(analysis).test_client()
+    for query in (
+        "by=month",
+        "by=town",
+        "by=month&completed_from=1990&residential=true",
+        "by=town&completed_from=1990&residential=true",
+        "by=town&residential=false",
+        "by=month&lease_min_months=600",
+        "by=month&street_name=MACPHERSON%20LANE",
+    ):
+        response = client.get(f"/api/trends?{query}")
+        filters = query.partition("&")[2]
+        search = client.get(f"/api/transactions?{filters}")
+        assert response.status_code == search.status_code == 200
+        assert sum(row["transactions"] for row in response.json["items"]) == (
+            search.json["total"]
+        )
+
+    empty = client.get("/api/trends?town=NO%20SUCH%20TOWN")
+    assert empty.status_code == 200
+    assert empty.json == {"by": "month", "items": []}
+
+    town_groups = client.get("/api/trends?by=town").json["items"]
+    with database.session() as session:
+        missing_towns = session.scalar(
+            select(func.count())
+            .select_from(ResaleTransaction)
+            .join(HdbBlock)
+            .join(Street)
+            .outerjoin(
+                ResaleTown,
+                Street.bldg_contract_town == ResaleTown.bldg_contract_town,
+            )
+            .where(ResaleTown.town.is_(None))
+        )
+    assert (
+        sum(row["transactions"] for row in town_groups if row["town"] is None)
+        == missing_towns
+    )
+
+
+def test_trends_api_median_matches_recorded_postgres_prices(database):
+    filters = (
+        "by=month&town=ANG%20MO%20KIO" "&month_from=2017-01&month_to=2017-01"
+    )
+    analysis = AnalysisService(Queries(database), None)
+    response = create_app(analysis).test_client().get(f"/api/trends?{filters}")
+    with database.session() as session:
+        prices = session.scalars(
+            select(ResaleTransaction.resale_price)
+            .join(HdbBlock)
+            .join(Street)
+            .join(
+                ResaleTown,
+                Street.bldg_contract_town == ResaleTown.bldg_contract_town,
+            )
+            .where(
+                ResaleTown.town == "ANG MO KIO",
+                ResaleTransaction.registration_month == "2017-01",
+            )
+            .order_by(ResaleTransaction.resale_price)
+        ).all()
+
+    assert response.status_code == 200
+    assert len(response.json["items"]) == 1
+    item = response.json["items"][0]
+    assert len(prices) == item["transactions"]
+    assert type(item["transactions"]) is int
+    for measure in ("mean_price", "median_price", "mean_price_per_sqm"):
+        assert type(item[measure]) is float
+    assert item["median_price"] == pytest.approx(
+        float(statistics.median(prices))
+    )
 
 
 def test_postgres_crud_rollback(database, auth, signed_in, transaction):

@@ -129,6 +129,10 @@ sales in the requested order. It returns the existing sale and block details,
 optional property information, and the same proximity statuses as the nearby
 endpoint. Missing selected sales cause a `404` instead of a partial comparison.
 
+`/api/trends?by=month&town=ANG%20MO%20KIO` returns monthly resale price
+summaries for matching past sales. Use `by=town` for town summaries. Each group
+includes a transaction count, mean and median price, and mean price per m².
+
 Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
 and prepared coordinates remain after an application restart, container
 restart, or computer restart. The command `docker compose down -v` deletes
