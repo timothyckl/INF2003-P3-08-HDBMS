@@ -124,6 +124,11 @@ stations, and hawker centres for an existing block. The optional `radius_m`
 accepts whole metres from 1 to 20,000; the default is 1,000. Counts distinguish
 complete results, incomplete school coordinates, and unavailable data.
 
+`/api/compare?ids=1,2&radius_m=1000` compares one to four distinct past
+sales in the requested order. It returns the existing sale and block details,
+optional property information, and the same proximity statuses as the nearby
+endpoint. Missing selected sales cause a `404` instead of a partial comparison.
+
 Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
 and prepared coordinates remain after an application restart, container
 restart, or computer restart. The command `docker compose down -v` deletes

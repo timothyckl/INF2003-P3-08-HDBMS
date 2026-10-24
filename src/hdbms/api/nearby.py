@@ -13,19 +13,23 @@ from hdbms.api.transactions import (
 nearby = Blueprint("nearby", __name__)
 
 
+def _radius_m(args):
+    values = args.getlist("radius_m")
+    if len(values) > 1:
+        raise InvalidQuery("radius_m must have one value.")
+    return (
+        _whole_number("radius_m", values[0], minimum=1, maximum=20000)
+        if values
+        else 1000
+    )
+
+
 @nearby.get("/blocks/<block_id>/nearby")
 def block_nearby(block_id):
     identifier = _whole_number("block_id", block_id, minimum=1, maximum=MAX_ID)
     if set(request.args) - {"radius_m"}:
         raise InvalidQuery("Unknown nearby parameter.")
-    values = request.args.getlist("radius_m")
-    if len(values) > 1:
-        raise InvalidQuery("radius_m must have one value.")
-    radius = (
-        _whole_number("radius_m", values[0], minimum=1, maximum=20000)
-        if values
-        else 1000
-    )
+    radius = _radius_m(request.args)
     analysis = current_app.extensions["hdbms_analysis"]()
     result = analysis.nearby_block(identifier, radius)
     if result is None:

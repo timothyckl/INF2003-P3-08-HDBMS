@@ -24,6 +24,13 @@ class AnalysisService:
     def selected(self, identifiers):
         return self.queries.selected(identifiers)
 
+    def compare_selected(self, identifiers, radius=1000):
+        records = self.selected(identifiers)
+        if len(records) != len(identifiers):
+            return None
+        comparisons = self.compare(records, radius, include_nearby=True)
+        return list(zip(records, comparisons))
+
     def block_sales(self, block_id, filters, page=1, page_size=50):
         validate_filters(filters)
         block = self.queries.block(block_id)
@@ -122,12 +129,18 @@ class AnalysisService:
             ),
         )
 
-    def compare(self, records, radius=1000):
+    def compare(self, records, radius=1000, include_nearby=False):
         if len(records) > 4:
             raise ValueError("Select up to four transactions for comparison.")
         rows = []
+        nearby_by_block = {}
         for record in records:
-            nearby = self.amenities.nearby(record["block_id"], radius)
+            block_id = record["block_id"]
+            if block_id not in nearby_by_block:
+                nearby_by_block[block_id] = self.amenities.nearby(
+                    block_id, radius
+                )
+            nearby = nearby_by_block[block_id]
             row = {
                 key: record[key]
                 for key in (
@@ -172,5 +185,7 @@ class AnalysisService:
                 else None
             )
             row["proximity_notes"] = "; ".join(nearby["notices"])
+            if include_nearby:
+                row["nearby"] = nearby
             rows.append(row)
         return rows

@@ -171,6 +171,45 @@ def test_nearby_api_combines_existing_postgres_and_mongo_data(database):
     )
 
 
+def test_compare_api_combines_existing_postgres_and_mongo_data(database):
+    with database.session() as session:
+        identifiers = session.scalars(
+            select(ResaleTransaction.resale_id)
+            .join(
+                BlockCoordinate,
+                ResaleTransaction.block_id == BlockCoordinate.block_id,
+            )
+            .where(BlockCoordinate.status == "matched")
+            .order_by(ResaleTransaction.resale_id.desc())
+            .limit(2)
+        ).all()
+    assert len(identifiers) == 2
+    locations = LocationRepository(database)
+    analysis = AnalysisService(Queries(database), AmenityService(locations))
+    client = create_app(analysis).test_client()
+    response = client.get(
+        "/api/compare?ids="
+        + ",".join(str(identifier) for identifier in identifiers)
+        + "&radius_m=1000"
+    )
+
+    assert response.status_code == 200
+    assert [item["sale"]["resale_id"] for item in response.json["items"]] == (
+        identifiers
+    )
+    for item in response.json["items"]:
+        detail = client.get(f"/api/transactions/{item['sale']['resale_id']}")
+        assert {key: item[key] for key in ("sale", "block", "property")} == (
+            detail.json
+        )
+        summary = item["proximity"]["summary"]
+        assert summary["mrt_exits"]["status"] == "complete"
+        assert summary["hawker_centres"]["status"] == "complete"
+        assert (
+            summary["mrt_stations"]["count"] <= summary["mrt_exits"]["count"]
+        )
+
+
 def test_postgres_crud_rollback(database, auth, signed_in, transaction):
     with database.engine.connect() as connection:
         outer = connection.begin()
