@@ -20,7 +20,12 @@ from hdbms.database.imports import ImportRepository
 from hdbms.services.imports import Importer
 from hdbms.services.audit import DataAuditService
 from hdbms.database.queries import Queries, SearchFilters
+from hdbms.database.locations import LocationRepository
+from hdbms.api import create_app
+from hdbms.services.amenities import AmenityService
+from hdbms.services.analysis import AnalysisService
 from hdbms.models.schema import (
+    BlockCoordinate,
     HdbBlock,
     PropertyInformation,
     ResaleTransaction,
@@ -133,6 +138,37 @@ def test_mongo_nearby_queries(database):
     assert distances[0] == pytest.approx(0, abs=0.01)
     assert distances == sorted(distances)
     assert max(distances) <= 1000
+
+
+def test_nearby_api_combines_existing_postgres_and_mongo_data(database):
+    with database.session() as session:
+        block_id = session.scalar(
+            select(BlockCoordinate.block_id)
+            .where(BlockCoordinate.status == "matched")
+            .order_by(BlockCoordinate.block_id)
+            .limit(1)
+        )
+    locations = LocationRepository(database)
+    analysis = AnalysisService(Queries(database), AmenityService(locations))
+    response = (
+        create_app(analysis)
+        .test_client()
+        .get(f"/api/blocks/{block_id}/nearby?radius_m=1000")
+    )
+
+    assert response.status_code == 200
+    data = response.json
+    assert data["block"]["block_id"] == block_id
+    assert data["location"] is not None
+    assert data["summary"]["mrt_exits"]["status"] == "complete"
+    assert data["summary"]["hawker_centres"]["status"] == "complete"
+    assert data["summary"]["mrt_stations"]["count"] == len(data["stations"])
+    coverage = data["school_coordinate_coverage"]
+    assert coverage["mapped"] + coverage["unmapped"] == coverage["total"]
+    assert (
+        data["summary"]["mrt_stations"]["count"]
+        <= data["summary"]["mrt_exits"]["count"]
+    )
 
 
 def test_postgres_crud_rollback(database, auth, signed_in, transaction):

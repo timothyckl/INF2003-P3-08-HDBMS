@@ -43,6 +43,12 @@ class AnalysisService:
             page_size=page_size,
         )
 
+    def nearby_block(self, block_id, radius=1000):
+        block = self.queries.block(block_id)
+        if block is None:
+            return None
+        return dict(block=block, **self.amenities.nearby(block_id, radius))
+
     def summaries(self, filters, by="month"):
         validate_filters(filters)
         return self.queries.summaries(filters, by)

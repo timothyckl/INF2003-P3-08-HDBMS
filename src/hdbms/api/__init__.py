@@ -24,10 +24,14 @@ def create_app(analysis_service=None):
         from hdbms.database.queries import Queries
         from hdbms.database.locations import LocationRepository
         from hdbms.services.analysis import AnalysisService
+        from hdbms.services.amenities import AmenityService
 
         db = Database(Settings.load())
         weakref.finalize(app, db.close)
-        return AnalysisService(Queries(db), None, LocationRepository(db))
+        locations = LocationRepository(db)
+        return AnalysisService(
+            Queries(db), AmenityService(locations), locations
+        )
 
     app.extensions["hdbms_analysis"] = (
         (lambda: analysis_service)
@@ -36,8 +40,10 @@ def create_app(analysis_service=None):
     )
     app.register_blueprint(transactions, url_prefix="/api")
     from hdbms.api.map import map_points
+    from hdbms.api.nearby import nearby
 
     app.register_blueprint(map_points, url_prefix="/api")
+    app.register_blueprint(nearby, url_prefix="/api")
 
     @app.errorhandler(InvalidQuery)
     def invalid_query(exc):

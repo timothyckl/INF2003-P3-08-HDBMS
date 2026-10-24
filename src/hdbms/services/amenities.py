@@ -72,14 +72,21 @@ class AmenityService:
             notices=[],
             collection_available={name: False for name in AMENITIES},
             school_coordinates_available=False,
+            school_coordinate_coverage=None,
         )
         coordinate = self.repository.block_coordinate(block_id)
         if coordinate is None:
             result["notices"].append("Block coordinates are unavailable.")
+            result["summary"] = self._summary(result)
             return result
         result["location"] = coordinate
         lat, lon = coordinate["latitude"], coordinate["longitude"]
         schools, total_schools = self.repository.schools()
+        result["school_coordinate_coverage"] = dict(
+            total=total_schools,
+            mapped=len(schools),
+            unmapped=total_schools - len(schools),
+        )
         result["school_coordinates_available"] = bool(schools) or not (
             total_schools
         )
@@ -107,7 +114,59 @@ class AmenityService:
                 )
         result["amenities"].sort(key=lambda item: item["distance_metres"])
         result["stations"] = _station_summaries(result["amenities"])
+        result["summary"] = self._summary(result)
         return result
+
+    @staticmethod
+    def _summary(result):
+        def entry(items, status):
+            return dict(
+                status=status,
+                count=len(items) if status != "unavailable" else None,
+                nearest_distance_metres=(
+                    items[0]["distance_metres"] if items else None
+                ),
+            )
+
+        if result["location"] is None:
+            return {
+                name: entry([], "unavailable")
+                for name in (
+                    "schools",
+                    "mrt_exits",
+                    "mrt_stations",
+                    "hawker_centres",
+                )
+            }
+        coverage = result["school_coordinate_coverage"]
+        if coverage["unmapped"] == 0:
+            school_status = "complete"
+        elif coverage["mapped"] == 0:
+            school_status = "unavailable"
+        else:
+            school_status = "partial"
+        by_kind = {
+            kind: [
+                item for item in result["amenities"] if item["kind"] == kind
+            ]
+            for kind in ("School", "MRT exit", "Hawker centre")
+        }
+        exits_status = (
+            "complete"
+            if result["collection_available"]["mrt_exits"]
+            else "unavailable"
+        )
+        hawker_status = (
+            "complete"
+            if result["collection_available"]["hawker_centres"]
+            else "unavailable"
+        )
+        return dict(
+            schools=entry(by_kind["School"], school_status),
+            mrt_exits=entry(by_kind["MRT exit"], exits_status),
+            mrt_stations=entry(result["stations"], exits_status),
+            hawker_centres=entry(by_kind["Hawker centre"], hawker_status),
+        )
 
     @staticmethod
     def _document_items(documents, kind, name_field):
