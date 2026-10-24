@@ -113,6 +113,12 @@ Block sales accept the same filters as transaction search. Set `scope=all` to
 list all recorded sales at that block without filters. These endpoints are
 read-only and also work without MongoDB.
 
+`/api/map/points` returns distinct HDB blocks and the school, MRT-exit, and
+hawker-centre GeoJSON layers. It defaults to matching all filtered past sales
+across every search page. Use `scope=all` without sale filters to include HDB
+blocks with no recorded sale. The response reports unmapped blocks and sales;
+an unavailable MongoDB collection is marked separately from an empty one.
+
 Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
 and prepared coordinates remain after an application restart, container
 restart, or computer restart. The command `docker compose down -v` deletes

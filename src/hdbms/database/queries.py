@@ -162,6 +162,47 @@ class Queries:
                 for row in session.execute(statement).mappings()
             ]
 
+    def map_blocks(self, filters, scope="matching"):
+        """Group sales in SQL while retaining blocks without coordinates."""
+        t, c = ResaleTransaction, BlockCoordinate
+        columns = (
+            HdbBlock.block_id,
+            HdbBlock.blk_no,
+            Street.street_name,
+            ResaleTown.town,
+            c.status.label("coordinate_status"),
+            c.latitude,
+            c.longitude,
+        )
+        statement = select(
+            *columns,
+            func.count(t.resale_id).label("transactions_in_scope"),
+        )
+        if scope == "matching":
+            statement = self.joined(statement, filters)
+        elif scope == "all":
+            statement = (
+                statement.select_from(HdbBlock)
+                .join(Street)
+                .outerjoin(
+                    ResaleTown,
+                    Street.bldg_contract_town == ResaleTown.bldg_contract_town,
+                )
+                .outerjoin(t, t.block_id == HdbBlock.block_id)
+            )
+        else:
+            raise ValueError("Unknown map scope.")
+        statement = (
+            statement.outerjoin(c, c.block_id == HdbBlock.block_id)
+            .group_by(*columns)
+            .order_by(HdbBlock.block_id)
+        )
+        with self.db.session() as session:
+            return [
+                serialise(dict(row))
+                for row in session.execute(statement).mappings()
+            ]
+
     def summaries(self, filters, by="month"):
         if by not in {"month", "town"}:
             raise ValueError("Unknown summary grouping.")

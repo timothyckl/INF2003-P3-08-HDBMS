@@ -76,6 +76,28 @@ class LocationRepository:
         except PyMongoError as exc:
             raise RuntimeError("Amenity data is unavailable.") from exc
 
+    def map_documents(self, collection):
+        fields = {
+            "hawker_centres": ("NAME",),
+            "mrt_exits": ("STATION_NA", "EXIT_CODE"),
+        }
+        if collection not in fields:
+            raise ValueError("Unknown amenity collection.")
+        projection = {
+            "_id": 0,
+            "source_id": 1,
+            "geometry": 1,
+            **{f"properties.{name}": 1 for name in fields[collection]},
+        }
+        try:
+            return list(
+                self.db.mongo[collection]
+                .find({}, projection)
+                .sort("source_id", 1)
+            )
+        except PyMongoError as exc:
+            raise RuntimeError("Amenity data is unavailable.") from exc
+
     def targets(self, kind="all"):
         if kind not in {"all", "blocks", "schools"}:
             raise ValueError("Unknown location category.")

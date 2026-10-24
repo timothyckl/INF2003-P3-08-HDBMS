@@ -1,12 +1,14 @@
 """Application search and comparison workflows."""
 
+from hdbms.models.records import SearchFilters
 from hdbms.services.validation import validate_filters
 
 
 class AnalysisService:
-    def __init__(self, queries, amenities):
+    def __init__(self, queries, amenities, locations=None):
         self.queries = queries
         self.amenities = amenities
+        self.locations = locations
 
     def choices(self):
         return self.queries.choices()
@@ -48,6 +50,71 @@ class AnalysisService:
     def mapped_transactions(self, filters):
         validate_filters(filters)
         return self.queries.mapped_transactions(filters)
+
+    def map_points(self, filters, scope="matching"):
+        validate_filters(filters)
+        if scope not in {"matching", "all"}:
+            raise ValueError("Unknown map scope.")
+        if scope == "all" and filters != SearchFilters():
+            raise ValueError("All HDB blocks cannot use sale filters.")
+        rows = self.queries.map_blocks(filters, scope)
+        mapped = [row for row in rows if row["coordinate_status"] == "matched"]
+        transactions = sum(row["transactions_in_scope"] for row in rows)
+        mapped_transactions = sum(
+            row["transactions_in_scope"] for row in mapped
+        )
+        schools, total_schools = self.locations.schools()
+        documents = {}
+        available = {}
+        notices = []
+        for collection in ("mrt_exits", "hawker_centres"):
+            try:
+                documents[collection] = self.locations.map_documents(
+                    collection
+                )
+                available[collection] = True
+            except RuntimeError:
+                documents[collection] = []
+                available[collection] = False
+                notices.append(
+                    f"{collection.replace('_', ' ')} data is unavailable."
+                )
+        if len(mapped) < len(rows):
+            notices.append(
+                "Mapped coordinates are unavailable for "
+                f"{len(rows) - len(mapped)} of {len(rows)} HDB blocks and "
+                f"{transactions - mapped_transactions} of {transactions} "
+                "transactions in this scope."
+            )
+        if len(schools) < total_schools:
+            notices.append(
+                f"{total_schools - len(schools)} schools lack mapped "
+                "coordinates."
+            )
+        return dict(
+            blocks=mapped,
+            schools=schools,
+            documents=documents,
+            available=available,
+            notices=notices,
+            coverage=dict(
+                hdb_blocks=dict(
+                    total=len(rows),
+                    mapped=len(mapped),
+                    unmapped=len(rows) - len(mapped),
+                ),
+                transactions=dict(
+                    total=transactions,
+                    mapped=mapped_transactions,
+                    unmapped=transactions - mapped_transactions,
+                ),
+                schools=dict(
+                    total=total_schools,
+                    mapped=len(schools),
+                    unmapped=total_schools - len(schools),
+                ),
+            ),
+        )
 
     def compare(self, records, radius=1000):
         if len(records) > 4:
