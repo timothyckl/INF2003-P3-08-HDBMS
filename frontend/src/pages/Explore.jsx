@@ -3,111 +3,12 @@ import { Link, useLocation, useNavigationType, useSearchParams } from "react-rou
 import { getJson } from "../api";
 import { address, money, recorded, saleMonth } from "../format";
 import { useSelection } from "../selection";
+import TransactionFilters, { FILTER_NAMES } from "../TransactionFilters";
 import ExploreMap from "./ExploreMap";
 
-const FILTER_NAMES = [
-  "town", "flat_type", "month_from", "month_to", "price_min", "price_max",
-  "street_name", "flat_model", "area_min", "area_max", "storey_min",
-  "storey_max", "lease_min_months", "completed_from", "residential",
-];
 const PAGE_SIZE = 20;
 
 const numberFormat = new Intl.NumberFormat("en-SG", { maximumFractionDigits: 2 });
-
-function FilterSelect({ name, label, values, current, allLabel }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <select name={name} defaultValue={current || ""}>
-        <option value="">{allLabel}</option>
-        {values.map((value) => (
-          <option key={value} value={value}>{value}</option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function FilterInput({ name, label, current, type = "number", step = "any" }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <input
-        name={name}
-        type={type}
-        min={type === "number" ? "0" : undefined}
-        step={type === "number" ? step : undefined}
-        defaultValue={current || ""}
-      />
-    </label>
-  );
-}
-
-function Filters({ params, options, onApply, onClear }) {
-  const current = (name) => params.get(name);
-  const choices = (name) => (options[name] || []).filter(
-    (value) => typeof value === "string" && value.trim() !== "",
-  );
-
-  function submit(event) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const next = new URLSearchParams();
-    for (const name of FILTER_NAMES) {
-      const value = data.get(name);
-      if (typeof value === "string" && value !== "") next.set(name, value);
-    }
-    onApply(next);
-  }
-
-  return (
-    <form className="filter-form" onSubmit={submit}>
-      <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Refine your search</p>
-          <h2>Filters</h2>
-        </div>
-        <button className="text-button" type="button" onClick={onClear}>Clear all</button>
-      </div>
-      <div className="filter-fields">
-        <FilterSelect name="town" label="Town" values={choices("town")}
-          current={current("town")} allLabel="All towns" />
-        <FilterSelect name="flat_type" label="Flat type" values={choices("flat_type")}
-          current={current("flat_type")} allLabel="All flat types" />
-        <FilterInput name="month_from" label="From month" type="month" current={current("month_from")} />
-        <FilterInput name="month_to" label="To month" type="month" current={current("month_to")} />
-        <FilterInput name="price_min" label="Minimum price (S$)" current={current("price_min")} />
-        <FilterInput name="price_max" label="Maximum price (S$)" current={current("price_max")} />
-      </div>
-      <details className="advanced-filters">
-        <summary>More filters <span>Property, area, storey and lease</span></summary>
-        <div className="filter-fields">
-          <FilterSelect name="street_name" label="Street" values={choices("street_name")}
-            current={current("street_name")} allLabel="All streets" />
-          <FilterSelect name="flat_model" label="Flat model" values={choices("flat_model")}
-            current={current("flat_model")} allLabel="All models" />
-          <FilterInput name="area_min" label="Minimum floor area (m²)" current={current("area_min")} />
-          <FilterInput name="area_max" label="Maximum floor area (m²)" current={current("area_max")} />
-          <FilterInput name="storey_min" label="Minimum storey" step="1" current={current("storey_min")} />
-          <FilterInput name="storey_max" label="Maximum storey" step="1" current={current("storey_max")} />
-          <FilterInput name="lease_min_months" label="Minimum remaining lease (months)"
-            step="1" current={current("lease_min_months")} />
-          <FilterInput name="completed_from" label="Completed from year" step="1"
-            current={current("completed_from")} />
-          <label className="field">
-            <span>Residential property</span>
-            <select name="residential" defaultValue={current("residential") || ""}>
-              <option value="">Any</option>
-              <option value="true">Yes</option>
-              <option value="false">No</option>
-            </select>
-          </label>
-        </div>
-      </details>
-      <button className="primary-button apply-button" type="submit">Apply filters</button>
-    </form>
-  );
-}
 
 function SaleCard({ sale, returnTo, onOpen }) {
   const { ids, add, remove } = useSelection();
@@ -357,7 +258,7 @@ export default function Explore() {
               )}
               <div id="explore-filters" ref={filterControlsRef}
                 className={filtersOpen ? "" : "mobile-filters-collapsed"}>
-                <Filters key={apiQuery} params={params} options={options.data}
+                <TransactionFilters key={apiQuery} params={params} options={options.data}
                   onApply={applyFilters} onClear={clearFilters} />
               </div>
             </>

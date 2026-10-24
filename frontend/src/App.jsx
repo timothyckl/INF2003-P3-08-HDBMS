@@ -1,8 +1,11 @@
+import { lazy, Suspense } from "react";
 import { Link, NavLink, Route, Routes } from "react-router";
 import Explore from "./pages/Explore";
 import SaleDetail from "./pages/SaleDetail";
 import Compare from "./pages/Compare";
 import { SelectionBar, SelectionProvider, useSelection } from "./selection";
+
+const Trends = lazy(() => import("./pages/Trends"));
 
 function AppContent() {
   const { ids } = useSelection();
@@ -22,6 +25,9 @@ function AppContent() {
             <NavLink to="/compare" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Compare{ids.length > 0 ? ` (${ids.length})` : ""}
             </NavLink>
+            <NavLink to="/trends" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
+              Trends
+            </NavLink>
           </nav>
           <span className="header-note">Resale data explorer</span>
         </div>
@@ -32,6 +38,7 @@ function AppContent() {
           <Route path="/" element={<Explore />} />
           <Route path="/sales/:saleId" element={<SaleDetail />} />
           <Route path="/compare" element={<Compare />} />
+          <Route path="/trends" element={<Suspense fallback={<div className="feedback" role="status">Opening trends…</div>}><Trends /></Suspense>} />
           <Route path="*" element={
             <div className="not-found panel">
               <h1>Page not found</h1>
