@@ -1,1 +1,3 @@
 datasets/ResaleflatpricesbasedonregistrationdatefromJan2017onwards.csv text eol=crlf
+datasets/hdb_existing_building_geocoding.geojson text eol=lf
+datasets/hdb_onemap_geocoding_candidates.json text eol=lf

@@ -4,6 +4,7 @@ import argparse
 import logging
 
 from pymongo.errors import PyMongoError
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 
 from hdbms.config import ROOT, Settings
@@ -16,6 +17,14 @@ from hdbms.database.setup import configure_databases
 from hdbms.models.records import AMENITIES
 from hdbms.services.audit import DataAuditService
 from hdbms.services.geocoding import Geocoder
+from hdbms.services.verified_geocoding import (
+    HdbFootprints,
+    PINNED_FOOTPRINT_SHA256,
+    PINNED_ONEMAP_SHA256,
+    PinnedOneMapCandidates,
+    VerifiedBlockResolver,
+    verify_review_manifest,
+)
 from hdbms.services.transaction_backfill import TransactionBackfill
 
 logger = logging.getLogger(__name__)
@@ -37,10 +46,26 @@ def main():
     geo.add_argument(
         "--kind", choices=["all", "blocks", "schools"], default="all"
     )
+    verified = sub.add_parser(
+        "geocode-verified",
+        help="Review cached ambiguous HDB blocks against pinned footprints.",
+    )
+    verified.add_argument("--apply", action="store_true")
+    verified.add_argument("--confirm-project-database", action="store_true")
     args = parser.parse_args()
     if args.command == "backfill-2022" and not args.confirm_project_database:
         parser.error("Backfill requires --confirm-project-database.")
+    if args.command == "geocode-verified":
+        if args.confirm_project_database and not args.apply:
+            parser.error("Project database confirmation requires --apply.")
     settings = Settings.load()
+    if (
+        args.command == "geocode-verified"
+        and args.apply
+        and make_url(settings.postgres_url).database == "hdbms"
+        and not args.confirm_project_database
+    ):
+        parser.error("Project database update requires confirmation.")
     db = None
     try:
         db = Database(settings)
@@ -66,6 +91,35 @@ def main():
                     kind=args.kind,
                 )
             )
+        elif args.command == "geocode-verified":
+            footprints = HdbFootprints(
+                ROOT / "datasets/hdb_existing_building_geocoding.geojson",
+                PINNED_FOOTPRINT_SHA256,
+            )
+            candidates = PinnedOneMapCandidates(
+                ROOT / "datasets/hdb_onemap_geocoding_candidates.json",
+                PINNED_ONEMAP_SHA256,
+            )
+            repository = LocationRepository(db)
+            resolver = VerifiedBlockResolver(candidates, footprints)
+            plan = resolver.plan(repository)
+            verify_review_manifest(
+                ROOT / "datasets/hdb_geocoding_review.json",
+                footprints,
+                candidates,
+                plan,
+            )
+            matched = sum(row["status"] == "matched" for row in plan)
+            print(
+                f"Reviewed {len(plan)} ambiguous sold blocks: "
+                f"{matched} supported, {len(plan) - matched} unresolved."
+            )
+            if args.apply:
+                print(
+                    "Applied",
+                    repository.apply_verified_block_matches(plan),
+                    "verified block coordinates.",
+                )
         elif args.command == "backfill-2022":
             print(
                 TransactionBackfill(

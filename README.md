@@ -61,8 +61,11 @@ and current project database each have 240,807 sales. The project database
 received the guarded 2022 backfill on 25 October 2026 and passed 48/48 audit
 checks. The setup and import commands below also work for a fresh, empty
 database. Imports skip an unchanged, completed snapshot.
-The [ambiguous block review](docs/ambiguous_blocks_review.md) records the
-remaining 24 sold blocks without confirmed map coordinates.
+The [initial ambiguous block review](docs/ambiguous_blocks_review.md) records
+24 sold blocks that needed coordinate verification.
+The [HDB geocoding correction review](docs/hdb_geocoding_correction.md)
+documents 23 verified coordinates, the isolated database test, and the
+guarded application procedure. Block 11297 remains unresolved.
 
 Requires Python 3.11+ and Docker Compose. From the project directory on
 Windows PowerShell:
@@ -108,6 +111,9 @@ python -m hdbms.cli audit
 Run the same commands in Windows PowerShell after you activate `.venv`.
 Run `python -m hdbms.cli geocode` separately if coordinates have not already
 been prepared and `ONEMAP_API_KEY` is configured.
+After coordinate preparation, run `python -m hdbms.cli geocode-verified` to
+review the pinned 24-block evidence without changing data. The correction
+review documents the guarded application command and its baseline checks.
 
 In another terminal with the project environment active, start Flask:
 

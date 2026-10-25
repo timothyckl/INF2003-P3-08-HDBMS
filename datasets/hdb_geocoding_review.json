@@ -1,0 +1,882 @@
+{
+  "source_dataset_id": "d_16b157c52ed637edd6ba1232e026258d",
+  "source_page": "https://data.gov.sg/datasets/d_16b157c52ed637edd6ba1232e026258d/view",
+  "source_last_updated": "2026-06-21",
+  "source_full_bytes": 57012074,
+  "source_full_sha256": "7c987511548de3a82da403cabca02702031e02ade8703a9e401417883dfeb702",
+  "footprint_file": "hdb_existing_building_geocoding.geojson",
+  "footprint_sha256": "c2d1a60950132cdd9cbf8fedaf840d3167eb144cdf0ce432c6b39e8e48fcc5db",
+  "coordinate_reference_system": "OGC:CRS84 (WGS84 longitude, latitude)",
+  "blocks": [
+    {
+      "block_id": 22,
+      "blk_no": "359B",
+      "street_name": "ADMIRALTY DR",
+      "lookup_address": "359B ADMIRALTY DR",
+      "sales": 33,
+      "cache_sha256": "88d513bc6834f1f0a6e6e784754c81b5a17d99b137043234f28050d9bb096f4c",
+      "status": "matched",
+      "proposed": {
+        "postal": "752359",
+        "hdb_object_id": 940725,
+        "latitude": "1.44939986",
+        "longitude": "103.81513196"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "752359",
+          "building": "NIL",
+          "latitude": "1.449632055067263",
+          "longitude": "103.8150841377414",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "752359",
+          "building": "SUN BLISS",
+          "latitude": "1.449399859011039",
+          "longitude": "103.815131957328",
+          "reason": "supported",
+          "hdb_object_id": 940725
+        }
+      ]
+    },
+    {
+      "block_id": 783,
+      "blk_no": "1",
+      "street_name": "BEACH RD",
+      "lookup_address": "1 BEACH RD",
+      "sales": 30,
+      "cache_sha256": "ac9893e1e60a1868fc54bdfba36c093f6dd2fcef613576f6fc6590d6cecfc313",
+      "status": "matched",
+      "proposed": {
+        "postal": "190001",
+        "hdb_object_id": 949049,
+        "latitude": "1.30367135",
+        "longitude": "103.86447866"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "190001",
+          "building": "BEACH ROAD GARDENS",
+          "latitude": "1.303671350608798",
+          "longitude": "103.8644786609251",
+          "reason": "supported",
+          "hdb_object_id": 949049
+        },
+        {
+          "index": 1,
+          "postal": "NIL",
+          "building": "RAFFLES HOTEL",
+          "latitude": "1.295097407893401",
+          "longitude": "103.8540683445701",
+          "reason": "no_postal_code"
+        },
+        {
+          "index": 2,
+          "postal": "189673",
+          "building": "RAFFLES HOTEL SINGAPORE",
+          "latitude": "1.294801401498009",
+          "longitude": "103.8544674879955",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 785,
+      "blk_no": "15",
+      "street_name": "BEACH RD",
+      "lookup_address": "15 BEACH RD",
+      "sales": 9,
+      "cache_sha256": "8e7f9a531fd7f2fc03c6af8531c507d2885c2dc3b2a6b7b36d2f81e3bd8eafb3",
+      "status": "matched",
+      "proposed": {
+        "postal": "190015",
+        "hdb_object_id": 940458,
+        "latitude": "1.30342540",
+        "longitude": "103.86315342"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "189677",
+          "building": "BEACH CENTRE",
+          "latitude": "1.295817407845121",
+          "longitude": "103.8555036319163",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "188594",
+          "building": "BEACH ROAD CONSERVATION AREA",
+          "latitude": "1.296505345818564",
+          "longitude": "103.8554510656202",
+          "reason": "different_block_or_street"
+        },
+        {
+          "index": 2,
+          "postal": "NIL",
+          "building": "CRAWFORD POST OFFICE",
+          "latitude": "1.303348233724418",
+          "longitude": "103.8631342724413",
+          "reason": "no_postal_code"
+        },
+        {
+          "index": 3,
+          "postal": "190015",
+          "building": "GOLDEN BEACH VISTA",
+          "latitude": "1.303425395529146",
+          "longitude": "103.8631534236979",
+          "reason": "supported",
+          "hdb_object_id": 940458
+        }
+      ]
+    },
+    {
+      "block_id": 788,
+      "blk_no": "3",
+      "street_name": "BEACH RD",
+      "lookup_address": "3 BEACH RD",
+      "sales": 29,
+      "cache_sha256": "2da9e486be79b0a6667b4b6b8af006c79b150db94275ada169f21b61eb1d6ed9",
+      "status": "matched",
+      "proposed": {
+        "postal": "190003",
+        "hdb_object_id": 940745,
+        "latitude": "1.30418713",
+        "longitude": "103.86519331"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "190003",
+          "building": "BEACH ROAD GARDENS",
+          "latitude": "1.304187129199378",
+          "longitude": "103.8651933144093",
+          "reason": "supported",
+          "hdb_object_id": 940745
+        },
+        {
+          "index": 1,
+          "postal": "189674",
+          "building": "RAFFLES HOTEL SINGAPORE",
+          "latitude": "1.294801401498009",
+          "longitude": "103.8544674879955",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 840,
+      "blk_no": "518",
+      "street_name": "BEDOK NTH AVE 2",
+      "lookup_address": "518 BEDOK NTH AVE 2",
+      "sales": 19,
+      "cache_sha256": "9856f3370dee2ac0ba896d39897aad496183498ee5920d586e1a153039d4157c",
+      "status": "matched",
+      "proposed": {
+        "postal": "460518",
+        "hdb_object_id": 936581,
+        "latitude": "1.33156151",
+        "longitude": "103.92911526"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "460518",
+          "building": "NIL",
+          "latitude": "1.331327598436611",
+          "longitude": "103.9284682189484",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "460518",
+          "building": "KAKI BUKIT GREEN",
+          "latitude": "1.331561511350347",
+          "longitude": "103.9291152634025",
+          "reason": "supported",
+          "hdb_object_id": 936581
+        }
+      ]
+    },
+    {
+      "block_id": 1262,
+      "blk_no": "18",
+      "street_name": "BEDOK STH RD",
+      "lookup_address": "18 BEDOK STH RD",
+      "sales": 63,
+      "cache_sha256": "5b85e16017f90b65564e6baafa52d45c99dfb7a368256d460b20edc173b04b93",
+      "status": "matched",
+      "proposed": {
+        "postal": "460018",
+        "hdb_object_id": 936908,
+        "latitude": "1.32062505",
+        "longitude": "103.93473422"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "460018",
+          "building": "NIL",
+          "latitude": "1.320625048712809",
+          "longitude": "103.9347342224278",
+          "reason": "supported",
+          "hdb_object_id": 936908
+        },
+        {
+          "index": 1,
+          "postal": "469276",
+          "building": "NIL",
+          "latitude": "1.317852023492861",
+          "longitude": "103.9308681046994",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 1265,
+      "blk_no": "20",
+      "street_name": "BEDOK STH RD",
+      "lookup_address": "20 BEDOK STH RD",
+      "sales": 23,
+      "cache_sha256": "2367f78ccf5d851a3519b0ed64bb18a4afaef702cb4dd6c1e353051b8871f5ec",
+      "status": "matched",
+      "proposed": {
+        "postal": "460020",
+        "hdb_object_id": 942903,
+        "latitude": "1.31995206",
+        "longitude": "103.93371816"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "460020",
+          "building": "NIL",
+          "latitude": "1.319952058583565",
+          "longitude": "103.9337181609978",
+          "reason": "supported",
+          "hdb_object_id": 942903
+        },
+        {
+          "index": 1,
+          "postal": "469277",
+          "building": "NIL",
+          "latitude": "1.318142424164779",
+          "longitude": "103.9318632347899",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 1302,
+      "blk_no": "46",
+      "street_name": "BENDEMEER RD",
+      "lookup_address": "46 BENDEMEER RD",
+      "sales": 18,
+      "cache_sha256": "a5d42ad9281b4c3ab0c4837543b3510702d37017d3960aa6418dcf1fb5c4beda",
+      "status": "matched",
+      "proposed": {
+        "postal": "330046",
+        "hdb_object_id": 947047,
+        "latitude": "1.32290623",
+        "longitude": "103.86602895"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "330046",
+          "building": "NIL",
+          "latitude": "1.322906233340547",
+          "longitude": "103.8660289453933",
+          "reason": "supported",
+          "hdb_object_id": 947047
+        },
+        {
+          "index": 1,
+          "postal": "339931",
+          "building": "BENDEMEER INDUSTRIAL ESTATE",
+          "latitude": "1.314981277226487",
+          "longitude": "103.8614347616295",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 1304,
+      "blk_no": "48",
+      "street_name": "BENDEMEER RD",
+      "lookup_address": "48 BENDEMEER RD",
+      "sales": 18,
+      "cache_sha256": "72bd6b0aef33a9a97c2d374560ce84fe1485f4e7b32468f702e48546465f1a5d",
+      "status": "matched",
+      "proposed": {
+        "postal": "330048",
+        "hdb_object_id": 946980,
+        "latitude": "1.32332271",
+        "longitude": "103.86639925"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "330048",
+          "building": "NIL",
+          "latitude": "1.323322706158549",
+          "longitude": "103.866399245801",
+          "reason": "supported",
+          "hdb_object_id": 946980
+        },
+        {
+          "index": 1,
+          "postal": "339932",
+          "building": "BENDEMEER INDUSTRIAL ESTATE",
+          "latitude": "1.315066963897585",
+          "longitude": "103.8615024430805",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 1615,
+      "blk_no": "186",
+      "street_name": "BOON LAY AVE",
+      "lookup_address": "186 BOON LAY AVE",
+      "sales": 103,
+      "cache_sha256": "09985361cc1446537e15b533547456ec11558551d20e5d377b4f30fbf649f2b0",
+      "status": "matched",
+      "proposed": {
+        "postal": "640186",
+        "hdb_object_id": 944647,
+        "latitude": "1.34561977",
+        "longitude": "103.71161305"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "640186",
+          "building": "NIL",
+          "latitude": "1.345727283207903",
+          "longitude": "103.7110273731647",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "640186",
+          "building": "BOON LAY VISTA",
+          "latitude": "1.345619769849274",
+          "longitude": "103.7116130479551",
+          "reason": "supported",
+          "hdb_object_id": 944647
+        }
+      ]
+    },
+    {
+      "block_id": 2795,
+      "blk_no": "204",
+      "street_name": "CHOA CHU KANG AVE 1",
+      "lookup_address": "204 CHOA CHU KANG AVE 1",
+      "sales": 31,
+      "cache_sha256": "100d31ba9634423ee9b391312b7f02f1eccf90ccde0f4751075bfb4a2e2fc9b6",
+      "status": "matched",
+      "proposed": {
+        "postal": "680204",
+        "hdb_object_id": 941641,
+        "latitude": "1.38079126",
+        "longitude": "103.74922666"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "680204",
+          "building": "NIL",
+          "latitude": "1.380791256562476",
+          "longitude": "103.7492266589656",
+          "reason": "supported",
+          "hdb_object_id": 941641
+        },
+        {
+          "index": 1,
+          "postal": "689471",
+          "building": "COMFORT GARDEN",
+          "latitude": "1.37664812345354",
+          "longitude": "103.7442063948683",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 2,
+          "postal": "NIL",
+          "building": "HDB PUBLIC SHELTERS",
+          "latitude": "1.380506334268513",
+          "longitude": "103.7491073809789",
+          "reason": "no_postal_code"
+        }
+      ]
+    },
+    {
+      "block_id": 3609,
+      "blk_no": "716",
+      "street_name": "CLEMENTI WEST ST 2",
+      "lookup_address": "716 CLEMENTI WEST ST 2",
+      "sales": 44,
+      "cache_sha256": "fcee7ed0083f28f02befe3b16445df8fd81374b31fcb1e996713edfc152c9f7e",
+      "status": "matched",
+      "proposed": {
+        "postal": "120716",
+        "hdb_object_id": 942766,
+        "latitude": "1.30191788",
+        "longitude": "103.76307337"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "120716",
+          "building": "NIL",
+          "latitude": "1.30240953060905",
+          "longitude": "103.7628047608511",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "120716",
+          "building": "VISTA 18",
+          "latitude": "1.301917877132812",
+          "longitude": "103.7630733743431",
+          "reason": "supported",
+          "hdb_object_id": 942766
+        }
+      ]
+    },
+    {
+      "block_id": 4233,
+      "blk_no": "7",
+      "street_name": "EVERTON PK",
+      "lookup_address": "7 EVERTON PK",
+      "sales": 21,
+      "cache_sha256": "a8ae6cc53d8e503e84a24782eaf07806f04687bbcc088dc3f6dc30a0ddf9e040",
+      "status": "matched",
+      "proposed": {
+        "postal": "080007",
+        "hdb_object_id": 935958,
+        "latitude": "1.27704241",
+        "longitude": "103.83926504"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "080007",
+          "building": "NIL",
+          "latitude": "1.276924351530037",
+          "longitude": "103.8386795044432",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "080007",
+          "building": "EVERTON PARK",
+          "latitude": "1.277042411571131",
+          "longitude": "103.8392650368581",
+          "reason": "supported",
+          "hdb_object_id": 935958
+        }
+      ]
+    },
+    {
+      "block_id": 4723,
+      "blk_no": "408",
+      "street_name": "HOUGANG AVE 10",
+      "lookup_address": "408 HOUGANG AVE 10",
+      "sales": 27,
+      "cache_sha256": "c7ffd21d0f78b46d74609ca0743d5895f228b6c8d7a2b802f979d1d4ead57905",
+      "status": "matched",
+      "proposed": {
+        "postal": "530408",
+        "hdb_object_id": 944626,
+        "latitude": "1.37332613",
+        "longitude": "103.89538623"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "530408",
+          "building": "NIL",
+          "latitude": "1.373180543515633",
+          "longitude": "103.8952615455459",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "530408",
+          "building": "HARMONY VIEW @ HOUGANG",
+          "latitude": "1.373326125254158",
+          "longitude": "103.8953862273538",
+          "reason": "supported",
+          "hdb_object_id": 944626
+        }
+      ]
+    },
+    {
+      "block_id": 6598,
+      "blk_no": "6",
+      "street_name": "KIM TIAN RD",
+      "lookup_address": "6 KIM TIAN RD",
+      "sales": 6,
+      "cache_sha256": "fe2415629a896223ae05967f34283ec6ea7416b482e717ab34c19f91b35cf22f",
+      "status": "matched",
+      "proposed": {
+        "postal": "163006",
+        "hdb_object_id": 946265,
+        "latitude": "1.28400968",
+        "longitude": "103.82742142"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "163006",
+          "building": "NIL",
+          "latitude": "1.284009680718867",
+          "longitude": "103.8274214213025",
+          "reason": "supported",
+          "hdb_object_id": 946265
+        },
+        {
+          "index": 1,
+          "postal": "169246",
+          "building": "KAI FOOK MANSION",
+          "latitude": "1.285144308570135",
+          "longitude": "103.8292803793102",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 8597,
+      "blk_no": "2",
+      "street_name": "QUEEN'S RD",
+      "lookup_address": "2 QUEEN'S RD",
+      "sales": 21,
+      "cache_sha256": "9ea9d63bc133e2ff063a7740c8609c2e42ac6b79f160eae15a65316d99345ba5",
+      "status": "matched",
+      "proposed": {
+        "postal": "260002",
+        "hdb_object_id": 938069,
+        "latitude": "1.31778631",
+        "longitude": "103.80726276"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "266733",
+          "building": "NIL",
+          "latitude": "1.322800863462679",
+          "longitude": "103.8110234926278",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "260002",
+          "building": "FARRER GARDENS",
+          "latitude": "1.317786314337136",
+          "longitude": "103.8072627575644",
+          "reason": "supported",
+          "hdb_object_id": 938069
+        }
+      ]
+    },
+    {
+      "block_id": 8598,
+      "blk_no": "3",
+      "street_name": "QUEEN'S RD",
+      "lookup_address": "3 QUEEN'S RD",
+      "sales": 44,
+      "cache_sha256": "c9db5cc851d2d61c64b150a1b204089e969a73fe06c50c8dc503dc20f8f08c92",
+      "status": "matched",
+      "proposed": {
+        "postal": "260003",
+        "hdb_object_id": 944397,
+        "latitude": "1.31833337",
+        "longitude": "103.80809718"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "266734",
+          "building": "NIL",
+          "latitude": "1.322877615256294",
+          "longitude": "103.8116476943622",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "260003",
+          "building": "FARRER GARDENS",
+          "latitude": "1.318333372213133",
+          "longitude": "103.8080971817889",
+          "reason": "supported",
+          "hdb_object_id": 944397
+        }
+      ]
+    },
+    {
+      "block_id": 9711,
+      "blk_no": "2",
+      "street_name": "ST. GEORGE'S RD",
+      "lookup_address": "2 ST. GEORGE'S RD",
+      "sales": 35,
+      "cache_sha256": "b846fe4935042602539469217d33a1d29af93266b4857fc743d2f5459d358210",
+      "status": "matched",
+      "proposed": {
+        "postal": "322002",
+        "hdb_object_id": 942298,
+        "latitude": "1.32342567",
+        "longitude": "103.86068661"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "322002",
+          "building": "NIL",
+          "latitude": "1.323425674559206",
+          "longitude": "103.8606866122284",
+          "reason": "supported",
+          "hdb_object_id": 942298
+        },
+        {
+          "index": 1,
+          "postal": "328023",
+          "building": "NIL",
+          "latitude": "1.322416771290543",
+          "longitude": "103.863267718898",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 11297,
+      "blk_no": "1",
+      "street_name": "TG PAGAR PLAZA",
+      "lookup_address": "1 TG PAGAR PLAZA",
+      "sales": 37,
+      "cache_sha256": "f06ab43ae6e009dcdf8d7522f7e4c0979a4eac59711d288f6b77b939c51ea74d",
+      "status": "ambiguous",
+      "proposed": null,
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "082001",
+          "building": "MULTI STOREY CAR PARK",
+          "latitude": "1.275688475114961",
+          "longitude": "103.8424334499832",
+          "reason": "supported",
+          "hdb_object_id": 944881
+        },
+        {
+          "index": 1,
+          "postal": "NIL",
+          "building": "STAR LEARNERS @ TANJONG PAGAR PTE. LTD.",
+          "latitude": "1.276278145639773",
+          "longitude": "103.8428068384847",
+          "reason": "no_postal_code"
+        },
+        {
+          "index": 2,
+          "postal": "082001",
+          "building": "TANJONG PAGAR PLAZA",
+          "latitude": "1.275154977226049",
+          "longitude": "103.8423931632715",
+          "reason": "supported",
+          "hdb_object_id": 944881
+        },
+        {
+          "index": 3,
+          "postal": "NIL",
+          "building": "TANJONG PAGAR POST OFFICE",
+          "latitude": "1.274870309605166",
+          "longitude": "103.8425573386854",
+          "reason": "no_postal_code"
+        }
+      ]
+    },
+    {
+      "block_id": 11421,
+      "blk_no": "102",
+      "street_name": "TOWNER RD",
+      "lookup_address": "102 TOWNER RD",
+      "sales": 6,
+      "cache_sha256": "b4d951df3223c6c3371946522f6828dcdd7c7e9b2a89c8418e0c3035155c9a15",
+      "status": "matched",
+      "proposed": {
+        "postal": "322102",
+        "hdb_object_id": 945814,
+        "latitude": "1.32058609",
+        "longitude": "103.86200202"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "322102",
+          "building": "NIL",
+          "latitude": "1.320586094569071",
+          "longitude": "103.8620020151442",
+          "reason": "supported",
+          "hdb_object_id": 945814
+        },
+        {
+          "index": 1,
+          "postal": "327826",
+          "building": "TOWNERVILLE",
+          "latitude": "1.3202493947576",
+          "longitude": "103.858548602691",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 11423,
+      "blk_no": "104",
+      "street_name": "TOWNER RD",
+      "lookup_address": "104 TOWNER RD",
+      "sales": 26,
+      "cache_sha256": "0490ff0581ecd493ddadbeb4b67a341d6f268292909b617e0db84f414a9250ef",
+      "status": "matched",
+      "proposed": {
+        "postal": "322104",
+        "hdb_object_id": 940214,
+        "latitude": "1.31982354",
+        "longitude": "103.86097975"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "322104",
+          "building": "NIL",
+          "latitude": "1.319823544626457",
+          "longitude": "103.8609797453633",
+          "reason": "supported",
+          "hdb_object_id": 940214
+        },
+        {
+          "index": 1,
+          "postal": "327827",
+          "building": "TOWNERVILLE",
+          "latitude": "1.320289306503818",
+          "longitude": "103.8585102096651",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 11425,
+      "blk_no": "106",
+      "street_name": "TOWNER RD",
+      "lookup_address": "106 TOWNER RD",
+      "sales": 17,
+      "cache_sha256": "51b738be15db940f07e781490bddb1f0ed6ccd1041c601262db950ce1a703c96",
+      "status": "matched",
+      "proposed": {
+        "postal": "322106",
+        "hdb_object_id": 947405,
+        "latitude": "1.32102001",
+        "longitude": "103.86099783"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "322106",
+          "building": "NIL",
+          "latitude": "1.321020009915332",
+          "longitude": "103.8609978331371",
+          "reason": "supported",
+          "hdb_object_id": 947405
+        },
+        {
+          "index": 1,
+          "postal": "NIL",
+          "building": "PCF SPARKLETOTS PRESCHOOL @ WHAMPOA BLK 106 (KN)",
+          "latitude": "1.321020012378879",
+          "longitude": "103.8609978374888",
+          "reason": "no_postal_code"
+        },
+        {
+          "index": 2,
+          "postal": "327828",
+          "building": "TOWNERVILLE",
+          "latitude": "1.320317021214578",
+          "longitude": "103.8584760829657",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 11533,
+      "blk_no": "34",
+      "street_name": "UPP CROSS ST",
+      "lookup_address": "34 UPP CROSS ST",
+      "sales": 50,
+      "cache_sha256": "5b4d2d29ab17ffdb1ba095fe020ab2e8a4139cd2a7e1fbeb89eaeca1638633d8",
+      "status": "matched",
+      "proposed": {
+        "postal": "050034",
+        "hdb_object_id": 940060,
+        "latitude": "1.28623521",
+        "longitude": "103.84230334"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "050034",
+          "building": "NIL",
+          "latitude": "1.286235214831497",
+          "longitude": "103.8423033408461",
+          "reason": "supported",
+          "hdb_object_id": 940060
+        },
+        {
+          "index": 1,
+          "postal": "058340",
+          "building": "NIL",
+          "latitude": "1.284066269336113",
+          "longitude": "103.8450018849535",
+          "reason": "no_footprint_match"
+        }
+      ]
+    },
+    {
+      "block_id": 11574,
+      "blk_no": "464",
+      "street_name": "UPP SERANGOON RD",
+      "lookup_address": "464 UPP SERANGOON RD",
+      "sales": 19,
+      "cache_sha256": "88b64babdc60727a19419a085d2edbdbab2d1933b1f18a2d7c0cc6c30545cc07",
+      "status": "matched",
+      "proposed": {
+        "postal": "530464",
+        "hdb_object_id": 944435,
+        "latitude": "1.37249607",
+        "longitude": "103.89612964"
+      },
+      "candidates": [
+        {
+          "index": 0,
+          "postal": "534794",
+          "building": "NIL",
+          "latitude": "1.343897691419459",
+          "longitude": "103.8710266781004",
+          "reason": "no_footprint_match"
+        },
+        {
+          "index": 1,
+          "postal": "530464",
+          "building": "HARMONY VIEW @ HOUGANG",
+          "latitude": "1.372496067258512",
+          "longitude": "103.896129636264",
+          "reason": "supported",
+          "hdb_object_id": 944435
+        }
+      ]
+    }
+  ],
+  "onemap_candidates_file": "hdb_onemap_geocoding_candidates.json",
+  "onemap_candidates_sha256": "519ff8ed10a2db1a598aa6951676ba416e6e0787dd0d2f7fdc0c83fe60130d8f"
+}

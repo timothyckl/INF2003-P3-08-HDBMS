@@ -1,5 +1,10 @@
 # Ambiguous HDB block locations: read-only review
 
+This is the initial OneMap-only review. The later
+[HDB footprint verification](hdb_geocoding_correction.md) supports a unique
+point for 23 blocks. Block 11297 still has two supported points. The project
+database had all 24 blocks unresolved at the time of this initial review.
+
 On 25 October 2026, a read-only query found 24 sold blocks with ambiguous
 coordinates and 729 resale transactions. Each block's stored lookup address
 had a cached OneMap response. The table combines those responses with the

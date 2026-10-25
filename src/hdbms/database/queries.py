@@ -143,25 +143,6 @@ class Queries:
         }
         return sorted(records, key=lambda row: order[row["resale_id"]])
 
-    def mapped_transactions(self, filters):
-        statement = (
-            self.joined(select(*self.columns()), filters)
-            .join(
-                BlockCoordinate, BlockCoordinate.block_id == HdbBlock.block_id
-            )
-            .where(BlockCoordinate.status == "matched")
-            .order_by(
-                ResaleTransaction.registration_month.desc(),
-                ResaleTransaction.resale_id.desc(),
-            )
-            .limit(200)
-        )
-        with self.db.session() as session:
-            return [
-                serialise(dict(row))
-                for row in session.execute(statement).mappings()
-            ]
-
     def map_blocks(self, filters, scope="matching"):
         """Group sales in SQL while retaining blocks without coordinates."""
         t, c = ResaleTransaction, BlockCoordinate

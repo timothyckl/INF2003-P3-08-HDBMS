@@ -70,10 +70,6 @@ class AnalysisService:
         validate_filters(filters)
         return self.queries.summaries(filters, by)
 
-    def mapped_transactions(self, filters):
-        validate_filters(filters)
-        return self.queries.mapped_transactions(filters)
-
     def map_points(self, filters, scope="matching"):
         validate_filters(filters)
         if scope not in {"matching", "all"}:
