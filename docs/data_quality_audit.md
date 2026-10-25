@@ -1,9 +1,10 @@
 # Data quality audit
 
 > This report records the original 214,087-row snapshot and its 47-check
-> audit. A later [2022 source correction](2022_transaction_correction.md)
-> prepared a 240,807-row CSV and passed 48/48 checks on an isolated database
-> copy. The imported project database has not received that backfill.
+> audit. The [2022 source correction](2022_transaction_correction.md) later
+> added the missing year to the CSV and project database. The current database
+> has 240,807 sales and passed 48/48 checks. Counts below describe the
+> original pre-correction audit.
 
 ## Result
 
@@ -89,10 +90,10 @@ required by MI-01 through MI-04.
 
 ## Import evidence
 
-All five import-ledger row counts matched their source files. All five stored
-SHA-256 file checksums matched the current files in `datasets/`. This confirms
-that the audit compared the database with the same snapshots used by the
-import process.
+At the time of this audit, all five import-ledger row counts matched their
+source files. Their stored SHA-256 checksums matched the files then supplied
+in `datasets/`. The 2022 correction later updated the transaction source and
+its ledger together.
 
 ## Coordinate status
 
@@ -115,9 +116,9 @@ coverage. This behavior satisfies MI-05, MI-06, and MI-08.
 
 ## Interpretation and limits
 
-The result proves that the current imported databases contain every canonical
-fact from the supplied snapshots. It also proves that the current databases
-contain no extra source-derived facts.
+This historical result proved that the imported databases contained every
+canonical fact from the original supplied snapshots and no extra source facts.
+The later 48-check audit proved the same for the corrected snapshot.
 
 Before-and-after checks during the coordinate retries found unchanged source
 record counts and fingerprints. Coordinate changes did not alter source facts.

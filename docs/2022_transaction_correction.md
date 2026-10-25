@@ -83,7 +83,7 @@ also checks month coverage from January 2017 through August 2026. September
 2026 is the latest potentially incomplete month and is not required by that
 coverage check.
 
-## Verification and approval boundary
+## Verification and live backfill
 
 On 25 October 2026, a fresh isolated PostgreSQL and MongoDB pair imported the
 corrected source directly: 240,807 sales, 657 streets, 13,358 blocks, all
@@ -108,29 +108,24 @@ after the backfill ledger was updated.
 
 Both isolated database pairs passed all 24 opt-in integration tests. Read-only
 HTTP checks for 2022 Explore search, Trends, Map, Sale Detail, Compare,
-nearby amenities, and block sales returned 200. The default Python suite
+nearby amenities, and block sales returned 200. At the correction commit, the default Python suite
 passed 290 tests with 24 opt-in tests skipped; the React suite passed 41
 tests. Black, Flake8, scoped mypy, and the frontend production build passed.
 The existing MapLibre bundle-size warning remains. A final read-only check
-confirmed that the imported project database still has 214,087 sales, zero
-2022 sales, and its original ledger checksum.
+confirmed that the project database still had 214,087 sales, zero 2022 sales,
+and its original ledger checksum before the live backfill.
 
-The imported project database remains at 214,087 transactions and retains
-its original import-ledger checksum. **Do not run** `backfill-2022` against it
-until the database update is explicitly approved. A future approved run must:
+The project owner then approved the live backfill. Flask was stopped to prevent
+administrator writes. The saved backup passed its size and SHA-256 checks.
+A new isolated restore matched the live baseline in all 15 tables and five
+sequences. The guarded command appended 26,720 sales to the project database;
+a second run skipped. Every original transaction row and ID, every block ID,
+and all other source and coordinate tables stayed unchanged. The project
+database now has 240,807 sales, including 26,720 in 2022 across all twelve
+months, and 240,078 mapped sales. Its foreign keys and import ledger are
+valid, and the audit passed 48/48 checks. Eight selected read-only integration
+tests and live React, Flask, and browser checks passed. No MongoDB document
+was changed by the backfill.
 
-1. Stop administrator writes. Confirm the project database still has 214,087
-   sales, no 2022 sales, and the original transaction ledger checksum recorded
-   in the manifest.
-2. Confirm the saved backup still represents the current database, or take a
-   new backup if anything has changed. Retain the original CSV prefix or
-   repository revision for rollback, and confirm a restore separately.
-3. Run `python -m hdbms.cli backfill-2022 --confirm-project-database` once.
-   The command refuses a changed source or baseline and never replaces the
-   old transaction table.
-4. Run `python -m hdbms.cli audit`; require 48/48 checks. Confirm the twelve
-   monthly counts, 240,807 total sales, and 318 duplicate occurrences.
-5. Run the read-only API/browser and automated checks listed in `README.md`.
-   Keep all CRUD write checks on disposable databases.
-
-No project-database update is included in this source correction.
+The backup is the pre-backfill snapshot. Keep it for rollback evidence. Do not
+use it as a current snapshot of the backfilled project database.

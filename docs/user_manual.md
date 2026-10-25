@@ -4,16 +4,14 @@ HDBMS helps you explore **recorded HDB resale transactions**. Its prices are
 past sale prices, not asking prices for homes currently on the market. It can
 compare up to four sales, show mapped blocks and nearby amenities, and summarize
 price trends. The React interface uses a Flask API backed by PostgreSQL and
-MongoDB. The original Streamlit interface remains available as a fallback.
+MongoDB.
 
 ## Start on a local computer
 
-The repository's resale CSV now includes the missing 2022 transactions. The
-existing imported project database still needs an approved backfill before
-its results include 2022. See the
-[correction record](2022_transaction_correction.md). The `setup` and `import`
-steps below are for a fresh, empty database; the importer intentionally
-rejects a changed snapshot in an already imported database.
+The repository's resale CSV and the project database include the restored
+2022 transactions. See the [correction record](2022_transaction_correction.md).
+The `setup` and `import` steps below load a fresh, empty database. An existing
+database skips an unchanged, completed import.
 
 Install Python 3.11 or newer, Node.js 22.12 or newer, and Docker Compose. Open a
 terminal in the repository directory. On Windows PowerShell:
@@ -64,9 +62,7 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173`. Keep Docker, Flask, and Vite running. The React
-development server forwards `/api` requests to Flask. To use the original
-interface, run `streamlit run src/hdbms/app.py --server.address 127.0.0.1` in
-another activated terminal and open `http://127.0.0.1:8501`.
+development server forwards `/api` requests to Flask.
 
 ## Explore past sales
 

@@ -120,7 +120,7 @@ Additional database work may include query-plan analysis, measured index compari
 - NFR-11: The source code will follow PEP 8 where it applies.
 - NFR-12: The implementation will use clear names and avoid unnecessary duplication.
 - NFR-13: The source package will include the required data, source code, and README.
-- NFR-14: Models will define data structures and constraints. The database layer will own connections, queries, and persistence. Services will own validation, authorisation, preparation, and analysis. Pages will own presentation and user input. Entry points will connect these layers. Pages will not access databases or dataset files directly, and database code will not depend on services or pages.
+- NFR-14: Models will define data structures and constraints. The database layer will own connections, queries, and persistence. Services will own validation, authorisation, preparation, and analysis. Flask endpoints will connect services to the React views, which own presentation and user input. React will not access databases or dataset files directly, and database code will not depend on services or interface code.
 
 ## Performance
 

@@ -280,20 +280,3 @@ def test_postgres_error_is_safe(caplog):
     assert response.json["error"]["code"] == "database_unavailable"
     assert "hidden" not in str(response.json)
     assert "hidden" not in caplog.text
-
-
-def test_default_comparison_result_retains_streamlit_shape(
-    db, auth, signed_in, transaction
-):
-    identifier = AdministrationService(RecordRepository(db), auth).save(
-        "transactions", transaction
-    )
-    analysis = AnalysisService(
-        Queries(db), SimpleNamespace(nearby=empty_nearby)
-    )
-    result = analysis.compare(analysis.selected([identifier]))[0]
-
-    assert "nearby" not in result
-    assert result["schools_within_radius"] == 0
-    assert result["stations_within_radius"] == 0
-    assert result["nearest_station_within_radius_m"] is None

@@ -40,8 +40,7 @@ def compare_sales():
             "sale_not_found", "A selected past sale was not found."
         )
     items = []
-    for record, comparison in selected:
-        nearby = comparison["nearby"]
+    for record, nearby in selected:
         items.append(
             dict(
                 **_sale_detail(record),

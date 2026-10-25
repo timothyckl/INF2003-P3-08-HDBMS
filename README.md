@@ -13,12 +13,13 @@ The project examines this question:
 ├── datasets/                 Source datasets from data.gov.sg
 ├── docs/                     Project documentation
 │   └── requirements.md       Functional and non-functional requirements
+├── frontend/                 React application and tests
 ├── src/
 │   ├── hdbms/                Application package
-│   │   ├── app.py            Streamlit entry point
+│   │   ├── api/              Flask endpoints
+│   │   ├── cli.py            Database commands
 │   │   ├── database/         Connections, sessions, queries, and data operations
 │   │   ├── models/           Data models and SQLAlchemy mappings
-│   │   ├── pages/            Streamlit pages
 │   │   └── services/         Application rules and analysis logic
 │   └── tests/                Automated tests
 ├── AGENTS.md                 Project rules and development commands
@@ -29,10 +30,10 @@ The `database/` package manages connections, sessions, queries, and data changes
 
 The `services/` package validates inputs, checks administrator access, prepares imports, and calculates proximity and comparison results. It calls database repositories for stored data.
 
-The `pages/` package has separate classes for search, comparisons, trends, maps, and administration, with shared filter and amenity controls. These classes render the Streamlit interface and call services. It contains no database queries or dataset-file access. The `app.py` module connects these layers and controls page navigation.
-
-The `frontend/` directory contains the React application, its styles, and
-frontend tests. Streamlit remains available as a fallback.
+The `api/` package exposes Flask endpoints that call the services. The
+`frontend/` directory contains the React views, shared controls, styles, and
+frontend tests. React calls the API; it does not access the databases or
+source files directly.
 
 ## Datasets
 
@@ -56,10 +57,12 @@ frontend tests. Streamlit remains available as a fallback.
 The [user manual](docs/user_manual.md) explains setup and the main workflows.
 The [2022 transaction correction](docs/2022_transaction_correction.md)
 documents the verified missing year and its safe backfill. The corrected CSV
-has 240,807 rows, but the imported project database has **not** been updated
-yet. For an existing project volume, do not rerun `import`: its snapshot guard
-will reject the changed file. The backfill requires separate approval. The
-setup and import commands below are for a fresh, empty database.
+and current project database each have 240,807 sales. The project database
+received the guarded 2022 backfill on 25 October 2026 and passed 48/48 audit
+checks. The setup and import commands below also work for a fresh, empty
+database. Imports skip an unchanged, completed snapshot.
+The [ambiguous block review](docs/ambiguous_blocks_review.md) records the
+remaining 24 sold blocks without confirmed map coordinates.
 
 Requires Python 3.11+ and Docker Compose. From the project directory on
 Windows PowerShell:
@@ -124,15 +127,6 @@ Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
 5000. Keep Docker and Flask running. Explore, Compare, Trends, and Admin are
 available in React. Viewing needs no login. Sign in under **Admin** with the
 username and password configured in `.env` when record maintenance is needed.
-
-The original Streamlit application remains a fallback. In another activated
-terminal, run:
-
-```powershell
-streamlit run src/hdbms/app.py --server.address 127.0.0.1
-```
-
-Open `http://127.0.0.1:8501` for Streamlit.
 
 For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
 returns filtered historical sales. The API uses the existing PostgreSQL data;
@@ -205,9 +199,7 @@ mypy src/hdbms
 
 For the React interface, run `npm test` and `npm run build` from `frontend/`.
 
-The default test run skips 17 opt-in integration tests. Fourteen tests ran
-without writes after the project import ledgers were confirmed complete.
-Three tests write records or create a schema and require isolated temporary
-databases. Do not run all 17 against the project databases.
-[Verification coverage](docs/verification.md) records the results and safe
-test commands.
+The default test run skips opt-in integration tests. Some integration tests
+write records or create schemas, so run them only against isolated databases.
+The [verification guide](docs/verification.md) lists read-only checks that
+can run against the project databases.

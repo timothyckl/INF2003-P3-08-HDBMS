@@ -1,13 +1,13 @@
 # Milestone 2G verification
 
 > This is the verification record before the missing 2022 data was found.
-> The [2022 correction](2022_transaction_correction.md) is prepared and
-> verified on isolated databases; the imported project database is still at
-> 214,087 sales. The results below describe that earlier snapshot.
+> The results below describe the earlier 214,087-sale snapshot. The
+> [2022 correction](2022_transaction_correction.md) later brought the project
+> database to 240,807 sales and passed 48/48 checks.
 
 This checklist describes the local React + Flask application on the imported
-project dataset. It records the checks used for the final migration review;
-the Streamlit application remains in the repository as a working fallback.
+project dataset. It records the checks used for the earlier migration review.
+Streamlit was still present when those checks ran and was later removed.
 The [user manual](user_manual.md) explains startup and use.
 No unmet required function was found in the checks below. Data and toolchain
 limits are stated after the checklist rather than repeated in each row.
@@ -99,10 +99,9 @@ record was changed.
   labelled comparison region on phones. Authenticated Admin CRUD was verified
   by automated UI tests and isolated API/database tests; it was not manually
   exercised in a browser against the imported project databases.
-- The original Streamlit search, selected-sale, comparison, map, trends, and
-  administration workflows remain present. React adds persistent Explore URLs,
-  ordered comparison selections, all-block map scope, and searchable Admin
-  records. Streamlit has not been removed or altered.
+- At this milestone, the original Streamlit workflows remained present. React
+  added persistent Explore URLs, ordered comparison selections, all-block map
+  scope, and searchable Admin records. Later cleanup removed Streamlit.
 - One local full-dataset measurement: matching map SQL 411 ms, API 614 ms,
   2,541,402 response bytes; all-block map SQL 402 ms, API 659 ms, 3,399,823
   response bytes. Browser clustering and zoom rendered without a visible stall.
@@ -133,5 +132,6 @@ record was changed.
 
 Remaining limits are the data's 30 unresolved block locations, the large but
 lazy map bundle, and the development-only dependency advisories. The app is
-ready for a local presentation with Docker, Flask, and React running; keep
-Streamlit available until the final migration is approved.
+ready for a local presentation with Docker, Flask, and React running. This was
+the readiness result for the earlier migration milestone; the current database
+state is documented in the [2022 correction](2022_transaction_correction.md).

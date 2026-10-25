@@ -25,11 +25,21 @@ class AnalysisService:
         return self.queries.selected(identifiers)
 
     def compare_selected(self, identifiers, radius=1000):
+        if len(identifiers) > 4:
+            raise ValueError("Select up to four transactions for comparison.")
         records = self.selected(identifiers)
         if len(records) != len(identifiers):
             return None
-        comparisons = self.compare(records, radius, include_nearby=True)
-        return list(zip(records, comparisons))
+        nearby_by_block = {}
+        selected = []
+        for record in records:
+            block_id = record["block_id"]
+            if block_id not in nearby_by_block:
+                nearby_by_block[block_id] = self.amenities.nearby(
+                    block_id, radius
+                )
+            selected.append((record, nearby_by_block[block_id]))
+        return selected
 
     def block_sales(self, block_id, filters, page=1, page_size=50):
         validate_filters(filters)
@@ -136,64 +146,3 @@ class AnalysisService:
                 ),
             ),
         )
-
-    def compare(self, records, radius=1000, include_nearby=False):
-        if len(records) > 4:
-            raise ValueError("Select up to four transactions for comparison.")
-        rows = []
-        nearby_by_block = {}
-        for record in records:
-            block_id = record["block_id"]
-            if block_id not in nearby_by_block:
-                nearby_by_block[block_id] = self.amenities.nearby(
-                    block_id, radius
-                )
-            nearby = nearby_by_block[block_id]
-            row = {
-                key: record[key]
-                for key in (
-                    "resale_id",
-                    "registration_month",
-                    "town",
-                    "blk_no",
-                    "street_name",
-                    "flat_type",
-                    "floor_area_sqm",
-                    "resale_price",
-                    "price_per_sqm",
-                    "remaining_lease_months",
-                    "year_completed",
-                )
-            }
-            for kind, label in [
-                ("School", "schools"),
-                ("Hawker centre", "hawker_centres"),
-            ]:
-                items = [a for a in nearby["amenities"] if a["kind"] == kind]
-                available = nearby["location"] is not None and (
-                    nearby["school_coordinates_available"]
-                    if kind == "School"
-                    else nearby["collection_available"]["hawker_centres"]
-                )
-                row[f"{label}_within_radius"] = (
-                    len(items) if available else None
-                )
-                row[f"nearest_{label}_within_radius_m"] = (
-                    round(items[0]["distance_metres"]) if items else None
-                )
-            row["stations_within_radius"] = (
-                len(nearby["stations"])
-                if nearby["location"]
-                and nearby["collection_available"]["mrt_exits"]
-                else None
-            )
-            row["nearest_station_within_radius_m"] = (
-                round(nearby["stations"][0]["distance_metres"])
-                if nearby["stations"]
-                else None
-            )
-            row["proximity_notes"] = "; ".join(nearby["notices"])
-            if include_nearby:
-                row["nearby"] = nearby
-            rows.append(row)
-        return rows

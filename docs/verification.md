@@ -2,6 +2,29 @@
 
 This record predates the [2022 transaction correction](2022_transaction_correction.md).
 Its database checks and timings describe the original imported snapshot.
+For the current React + Flask cleanup, the default Python suite passed 286
+tests with 20 opt-in tests skipped; 16 read-only integration tests passed.
+The frontend passed 41 tests and its production build succeeded. Black,
+Flake8, scoped mypy, and `git diff --check` passed. The current project data
+passed 48/48 read-only audit checks: 240,807 transactions, including all
+26,720 restored 2022 transactions. The [ambiguous block review](ambiguous_blocks_review.md)
+records the 24 sold blocks with unresolved coordinates. Integration tests
+that write records or schema remain restricted to isolated databases.
+Flask started without Streamlit and served a transaction request with HTTP
+200. The React development page also returned HTTP 200. Browser checks showed
+Explore's 240,807-sale count, a sale detail, a two-sale Compare view, Trends,
+the map's 240,078 mapped sales and 729 unmapped sales, and the Admin sign-in
+page. Admin record writes were not exercised against the project databases.
+
+The safe current integration command is:
+
+```powershell
+$env:HDBMS_INTEGRATION = "1"
+.\.venv\Scripts\python.exe -m pytest -q -m integration -k "not test_import_counts_and_rerun and not test_postgres_crud_rollback and not test_mongo_crud_only_generated_record and not test_initial_setup_in_rolled_back_schema"
+Remove-Item Env:HDBMS_INTEGRATION
+```
+
+The rest of this document is historical evidence from the original snapshot.
 
 The [bug audit](bug_audit.md) records the defects, fixes, regression tests,
 and full dataset timings from the final base application review.
