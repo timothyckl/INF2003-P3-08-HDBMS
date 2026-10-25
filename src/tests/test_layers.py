@@ -7,24 +7,13 @@ from hdbms.config import ROOT
 
 def test_layer_dependencies():
     boundaries = {
-        "api": ("streamlit", "pandas", "plotly", "pydeck"),
         "services": (
             "sqlalchemy",
             "pymongo",
             "hdbms.database",
             "hdbms.models.schema",
-            "streamlit",
-            "pandas",
-            "plotly",
-            "pydeck",
         ),
-        "database": (
-            "hdbms.services",
-            "streamlit",
-            "pandas",
-            "plotly",
-            "pydeck",
-        ),
+        "database": ("hdbms.services",),
         "models": ("hdbms.services", "hdbms.database"),
     }
     for layer, forbidden in boundaries.items():

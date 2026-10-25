@@ -1,5 +1,9 @@
 # 2022 resale transaction correction
 
+The coordinate counts in this record describe the database immediately after
+the 2022 backfill. The later [HDB geocoding correction](hdb_geocoding_correction.md)
+raised mapped sales to 240,770 without changing transaction records.
+
 ## Source and scope
 
 On 25 October 2026, the HDB resale dataset

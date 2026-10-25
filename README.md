@@ -56,16 +56,14 @@ source files directly.
 
 The [user manual](docs/user_manual.md) explains setup and the main workflows.
 The [2022 transaction correction](docs/2022_transaction_correction.md)
-documents the verified missing year and its safe backfill. The corrected CSV
-and current project database each have 240,807 sales. The project database
-received the guarded 2022 backfill on 25 October 2026 and passed 48/48 audit
-checks. The setup and import commands below also work for a fresh, empty
-database. Imports skip an unchanged, completed snapshot.
-The [initial ambiguous block review](docs/ambiguous_blocks_review.md) records
-24 sold blocks that needed coordinate verification.
-The [HDB geocoding correction review](docs/hdb_geocoding_correction.md)
-documents 23 verified coordinates, the isolated database test, and the
-guarded application procedure. Block 11297 remains unresolved.
+documents the restored year and its recovery procedure. The corrected CSV and
+project database each have 240,807 sales. The
+[HDB geocoding correction](docs/hdb_geocoding_correction.md) records 23
+verified coordinates and their pinned evidence. The project database maps
+240,770 sales; block 11297 remains unresolved. The
+[data-quality audit](docs/data_quality_audit.md) explains the 48 checks.
+The setup and import commands below also work for a fresh, empty database.
+Imports skip an unchanged, completed snapshot.
 
 Requires Python 3.11+ and Docker Compose. From the project directory on
 Windows PowerShell:
@@ -111,9 +109,11 @@ python -m hdbms.cli audit
 Run the same commands in Windows PowerShell after you activate `.venv`.
 Run `python -m hdbms.cli geocode` separately if coordinates have not already
 been prepared and `ONEMAP_API_KEY` is configured.
-After coordinate preparation, run `python -m hdbms.cli geocode-verified` to
-review the pinned 24-block evidence without changing data. The correction
-review documents the guarded application command and its baseline checks.
+After coordinate preparation on a fresh database, run
+`python -m hdbms.cli geocode-verified` to review the pinned 24-block evidence.
+The command expects the original 24 ambiguous sold blocks. It rejects a
+different baseline, including the project database after its successful
+correction. The correction record explains the guarded application command.
 
 In another terminal with the project environment active, start Flask:
 

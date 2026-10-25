@@ -27,6 +27,11 @@ without fetching fresh OneMap results. A future source update requires a new
 review and checksum; this pinned result does not claim to be a live address
 register.
 
+The initial OneMap-only review found eight blocks with a likely physical site,
+seven with multiple candidate points, and nine needing more evidence. The HDB
+footprints resolved the location for 23 of the 24 sold blocks. The manifest
+retains every original candidate and the reason for accepting or rejecting it.
+
 ## Matching rule
 
 For each ambiguous sold block, the resolver checks the normalized OneMap block
@@ -119,3 +124,15 @@ coordinates as described in the README, then check the read-only review.
 If new OneMap results produce a different ambiguous set, re-review the
 evidence; do not force this manifest onto a different baseline. Do not run
 the broad `geocode` command as part of this correction.
+
+On 25 October 2026, the project database received the 23-row update. Before
+the write, a new PostgreSQL backup was saved at
+`.cache/backups/hdbms_before_verified_geocoding_20261025_211726.dump` with
+SHA-256 `7b3d465b51d5129923c8a08bfa966132170c95c251191de0fd8a187c949e6711`.
+It restored into a separate database and matched the original transaction
+IDs, block IDs, coordinate rows, import ledger, and validated constraints.
+The restored copy passed the 48-check audit and the targeted update rehearsal.
+The live update changed exactly 23 coordinates. Its audit passed 48 of 48
+checks. The final map coverage is 240,770 of 240,807 transactions and 13,351
+of 13,358 HDB blocks. Block 11297 still accounts for all 37 unmapped sales.
+The backup retains the pre-update state. It is local and outside Git.

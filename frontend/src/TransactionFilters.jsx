@@ -1,5 +1,3 @@
-import React from "react";
-
 export const FILTER_NAMES = [
   "town", "flat_type", "month_from", "month_to", "price_min", "price_max",
   "street_name", "flat_model", "area_min", "area_max", "storey_min",

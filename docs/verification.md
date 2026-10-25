@@ -1,76 +1,35 @@
-# Base application verification
+# Application verification
 
-This record predates the [2022 transaction correction](2022_transaction_correction.md).
-Its database checks and timings describe the original imported snapshot.
-For the current React + Flask cleanup, the default Python suite passed 286
-tests with 20 opt-in tests skipped; 16 read-only integration tests passed.
-The frontend passed 41 tests and its production build succeeded. Black,
-Flake8, scoped mypy, and `git diff --check` passed. The current project data
-passed 48/48 read-only audit checks: 240,807 transactions, including all
-26,720 restored 2022 transactions. The [ambiguous block review](ambiguous_blocks_review.md)
-records the 24 sold blocks with unresolved coordinates. Integration tests
-that write records or schema remain restricted to isolated databases.
-Flask started without Streamlit and served a transaction request with HTTP
-200. The React development page also returned HTTP 200. Browser checks showed
-Explore's 240,807-sale count, a sale detail, a two-sale Compare view, Trends,
-the map's 240,078 mapped sales and 729 unmapped sales, and the Admin sign-in
-page. Admin record writes were not exercised against the project databases.
+This record describes the React and Flask application after the 2022 source
+correction and the verified HDB coordinate correction. The
+[requirements](requirements.md) define the required functions. The
+[user manual](user_manual.md) explains how to run and use them.
 
-The safe current integration command is:
+## Safe checks
+
+Run these commands from the repository root with the project environment
+active. The default Python suite uses isolated SQLite fixtures. It skips tests
+that require local PostgreSQL and MongoDB services.
 
 ```powershell
-$env:HDBMS_INTEGRATION = "1"
-.\.venv\Scripts\python.exe -m pytest -q -m integration -k "not test_import_counts_and_rerun and not test_postgres_crud_rollback and not test_mongo_crud_only_generated_record and not test_initial_setup_in_rolled_back_schema"
-Remove-Item Env:HDBMS_INTEGRATION
+python -m pytest -q
+python -m black --check --line-length 79 src
+python -m flake8 src
+python -m mypy src/hdbms
+git diff --check
+cd frontend
+npm test
+npm run build
 ```
 
-The rest of this document is historical evidence from the original snapshot.
+Run `python -m hdbms.cli audit` from the repository root when the local
+databases contain the supplied source data. This command reads the databases
+and source files. The [data-quality record](data_quality_audit.md) explains
+its 48 checks and the current coordinate coverage.
 
-The [bug audit](bug_audit.md) records the defects, fixes, regression tests,
-and full dataset timings from the final base application review.
-The [data quality audit](data_quality_audit.md) records the complete
-source-to-database reconciliation method and results.
-
-| Requirements | Implementation and verification |
-|---|---|
-| FR-01–05 | Paginated search, property outer joins, selected comparisons and monthly SQL summaries; database and Streamlit integration tests. |
-| FR-06–09 | PyDeck map layers, configurable radius, schools and MongoDB amenities, proximity columns in comparisons; geometry, distance and spatial-query tests. |
-| FR-10–13 | BCNF SQLAlchemy models, direct schema setup, MongoDB collections and indexes, joins, aggregates, integrity constraints, a correlated dwelling-stock subquery, derived totals and proximity queries. |
-| FR-14–20 | Source-record CRUD, one standard administrator account, session-based service checks, validation and atomic writes; CRUD, rollback, permissions and interface tests. |
-| FR-21 | Full snapshot parsers, dependency-ordered inserts, import checksums, safe reruns, and a read-only 47-check source reconciliation command. |
-| MI-01–04 | One feature per document, retained source identifiers and properties, Point validation and indexed proximity queries. |
-| MI-05–08 | Cached OneMap preparation, supplementary coordinate tables, unresolved statuses, service-layer integration and relational school coordinates. |
-| MI-09–10 | Geographical distance labels, exits retained separately, station grouping and nearest-exit distances. |
-| NFR-01–07 | Streamlit interface, full-dataset pagination and aggregation, role separation, constraints, rejected-write tests, and canonical content reconciliation. |
-| NFR-08–14 | Local Docker services, virtual-environment instructions, concise README setup, layer-boundary checks, formatter, lint and type checks. |
-
-Coordinate coverage is a preparation result. It does not prove that every
-matched point is geographically accurate. Each coordinate record stores its
-match status and lookup source. Unresolved records remain visible in searches
-that do not use coordinates. The [data quality audit](data_quality_audit.md)
-records the current coordinate counts and remaining gaps.
-
-Prediction, recommendations, neighbourhood scores, routing and deeper statistical modelling remain documented as optional project extensions. They are not yet implemented.
-
-## Recent verification
-
-The default test suite passed 151 tests and skipped 17 opt-in integration
-tests. All 17 integration tests passed in two separate runs. Fourteen
-read-only tests used the imported project databases. Three tests used separate
-temporary PostgreSQL and MongoDB containers with minimal test data. These
-three tests covered PostgreSQL changes and rollback, MongoDB changes and
-validation, and PostgreSQL schema setup. No application test failed.
-
-The 47-check, read-only source audit passed after integration testing. The
-source record counts and content digests matched the supplied files. The
-counts for blocks, transactions, schools, hawker centres, and MRT exits stayed
-unchanged. Black, Flake8, mypy, and `git diff --check` also passed.
-
-The existing integration fixture uses the project databases by default. The
-import rerun test is read-only only when the import ledgers match the source
-files and show complete imports. The verified run met that condition. Without
-that check, exclude it along with the three write tests. In PowerShell, run
-the remaining read-only tests with:
+Set `HDBMS_INTEGRATION=1` only for read-only integration tests against the
+imported project databases. The four excluded test names can write records
+or schema. Run those tests only against isolated databases.
 
 ```powershell
 $env:HDBMS_INTEGRATION = "1"
@@ -78,29 +37,44 @@ python -m pytest -q -m integration -k "not test_import_counts_and_rerun and not 
 Remove-Item Env:HDBMS_INTEGRATION
 ```
 
-Run the three write tests only with a fixture that points to separate test
-databases. The verified run used temporary containers and blocked access to
-the project database configuration. The repository does not include a
-reusable isolated test runner. Setting `HDBMS_INTEGRATION=1` alone does not
-isolate writes.
+The default test suite covers SQL and MongoDB repositories with isolated
+fixtures and mocks where a service boundary is the subject of the test.
+The opt-in integration suite covers imported data, combined PostgreSQL and
+MongoDB reads, indexed proximity searches, source reconciliation, and API
+responses. The administrator tests use isolated databases for write and
+rollback checks. Never run write-producing integration tests against the
+imported project databases.
 
-## Query plan evidence
+## Requirements and regression coverage
 
-PostgreSQL plans were measured against the complete imported snapshot with
-`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. The database ran in the local
-Docker environment. Times can differ between computers and repeated runs.
+| Requirement | Implementation and evidence |
+|---|---|
+| FR-01 to FR-05 | Explore search, filters, sale details, Compare, and Trends use joined SQL queries and aggregates. API and React tests cover navigation, ordering, pagination, missing property data, and summary values. |
+| FR-06 to FR-09 | The Map shows HDB, school, MRT-exit, and hawker layers. Nearby and Compare combine prices, property details, and geographical distances. Map, nearby, comparison, and React tests cover scope and partial-data states. |
+| FR-10 to FR-13 | PostgreSQL holds transactions, blocks, properties, and schools. MongoDB holds separate amenity documents. SQL joins, aggregates, constraints, and indexed geospatial queries support the workflows. Schema, integration, and audit tests cover these rules. |
+| FR-14 to FR-21 | Admin uses session login, CSRF protection, validation, and source-record CRUD. Isolated API, repository, rollback, import, and React tests cover authorized and rejected changes. |
+| MI-01 to MI-04 | Each amenity feature is a MongoDB document with its source ID and GeoJSON Point. The audit checks the unique and `2dsphere` indexes; isolated tests check validation and CRUD. |
+| MI-05 to MI-10 | Coordinate rows keep provenance and unresolved status. Services combine PostgreSQL and MongoDB results. Tests check geocoding, the verified correction, school and amenity distances, and distinct MRT stations. |
+| NFR-01 to NFR-14 | React provides the local web interface; Flask enforces API contracts and service authorization. Pagination, database queries, constraints, error handling, setup instructions, layer boundaries, and quality checks support the non-functional requirements. |
 
-| Workflow | Plan evidence | Result | Execution time |
-|---|---|---:|---:|
-| Filtered four-room search from $400,000 to $600,000 | `ix_resale_transaction_registration_month`, `hdb_block_pkey`, and `street_pkey` index scans | 50 rows | 2.070 ms |
-| Monthly trend for 2025 | `ix_resale_transaction_registration_month` index scan and grouped aggregation | 12 months | 8.312 ms |
-| Joined transaction and optional property details | Primary-key index scans on the transaction, block, street, and property tables | 1 row | 0.060 ms |
+The [2022 correction](2022_transaction_correction.md) records the restored
+transactions and import-ledger evidence. The
+[geocoding correction](hdb_geocoding_correction.md) records pinned coordinate
+evidence, the guarded update, and the remaining ambiguous block. Both
+corrections have focused regression tests. These documents retain the
+recovery procedure for databases created before each correction.
 
-The MongoDB plan used `GEO_NEAR_2DSPHERE` with the `geometry_2dsphere`
-index. A one-kilometre MRT-exit query returned three documents in 1 ms. It
-examined 71 index keys and only the three returned documents.
+## Performance and remaining limits
 
-These plans show that frequent joins, time filters, and geospatial searches
-use their intended indexes on the complete dataset. The application keeps
-pagination and grouped summaries in the database instead of loading complete
-query results into Streamlit.
+Search uses pagination and SQL-side filtering. Trends and map counts use SQL
+aggregation. MongoDB proximity queries use `2dsphere` indexes. Earlier local
+query plans on the original 214,087-sale snapshot measured about 2 ms for a
+filtered search, 8 ms for a monthly trend, and 0.06 ms for a joined sale
+detail. These are historical measurements, not response-time guarantees.
+Measure the current workload before adding an index or cache.
+
+The Map loads its MapLibre code only when opened. Its production chunk remains
+above Vite's 500 kB warning threshold. The local map and search workflows
+remain usable on the full dataset. `npm audit` reports three advisories in
+the development Vitest chain and no production dependency advisories. A
+major Vitest upgrade needs separate compatibility testing.

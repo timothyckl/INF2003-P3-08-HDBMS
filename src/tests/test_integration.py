@@ -1,7 +1,7 @@
-"""Opt-in checks against the imported local database.
+"""Opt-in integration tests; restrict write tests to isolated databases.
 
-Run with HDBMS_INTEGRATION=1. SQL writes are rolled back; MongoDB writes
-use a fresh high source identifier and remove only that generated record.
+HDBMS_INTEGRATION enables these tests but does not redirect database writes.
+The documented project-database command excludes every write-capable test.
 """
 
 import os
