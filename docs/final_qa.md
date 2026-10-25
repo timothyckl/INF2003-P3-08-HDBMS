@@ -1,5 +1,10 @@
 # Milestone 2G verification
 
+> This is the verification record before the missing 2022 data was found.
+> The [2022 correction](2022_transaction_correction.md) is prepared and
+> verified on isolated databases; the imported project database is still at
+> 214,087 sales. The results below describe that earlier snapshot.
+
 This checklist describes the local React + Flask application on the imported
 project dataset. It records the checks used for the final migration review;
 the Streamlit application remains in the repository as a working fallback.

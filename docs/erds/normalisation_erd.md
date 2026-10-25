@@ -7,7 +7,7 @@ These diagrams use only columns from the three supplied CSV files or values deri
 - The school file has 337 rows. `school_name` is unique. After trimming whitespace and normalising address case, there are 335 postal-code/address pairs; the two shared postal codes map to the same addresses and geographic codes.
 - The property file has 13,357 rows. `(blk_no, street)` is unique, and every observed `street` maps to one `bldg_contract_town` value.
 - For every property row, `total_dwelling_units` equals the sum of the 12 supplied sold and rental count columns.
-- The resale file has 214,087 rows. It contains 300 duplicate occurrences beyond the first matching source row, so its supplied columns do not form a reliable transaction key.
+- The corrected resale file has 240,807 rows. It contains 318 duplicate occurrences beyond the first matching source row, so its supplied columns do not form a reliable transaction key. The [2022 correction](../2022_transaction_correction.md) preserves the original 214,087 rows and adds the missing year.
 - Every observed resale `street_name` maps to one `town`. All 579 resale street names also occur in the property file.
 - For matching streets, each of the 26 resale town names maps to one `bldg_contract_town` code. The property-only code `TG` has no town-name value in the resale file, so the diagrams do not invent one.
 - One resale block, `82 MACPHERSON LANE`, is absent from the property file. The final design therefore separates a block identity from its optional property-information row.

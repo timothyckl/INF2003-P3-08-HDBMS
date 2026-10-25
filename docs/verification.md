@@ -1,5 +1,8 @@
 # Base application verification
 
+This record predates the [2022 transaction correction](2022_transaction_correction.md).
+Its database checks and timings describe the original imported snapshot.
+
 The [bug audit](bug_audit.md) records the defects, fixes, regression tests,
 and full dataset timings from the final base application review.
 The [data quality audit](data_quality_audit.md) records the complete

@@ -14,7 +14,12 @@ from hdbms.models.records import (
     SCHOOL_TEXT,
 )
 from hdbms.services.imports import prepare_amenities, prepare_relational
-from hdbms.services.source_data import checksum, read_csv
+from hdbms.services.source_data import (
+    checksum,
+    missing_months,
+    read_csv,
+    read_json,
+)
 
 
 def canonical(value):
@@ -79,7 +84,7 @@ def _expected_property_relations(prepared):
     }
 
 
-def _expected_transactions(prepared):
+def expected_transactions(prepared):
     fields = (
         "registration_month",
         "flat_type",
@@ -168,6 +173,21 @@ class DataAuditService:
             name: read_csv(self.directory / FILES[name])
             for name in ("properties", "schools", "transactions")
         }
+        coverage = read_json(
+            self.directory / "transactions_2022_correction.json"
+        )
+        checks.append(
+            AuditCheck(
+                "transactions",
+                "complete month coverage",
+                [],
+                missing_months(
+                    source_rows["transactions"],
+                    coverage["first_month"],
+                    coverage["complete_through"],
+                ),
+            )
+        )
         prepared = prepare_relational(source_rows)
         notes.extend(self._source_notes(prepared))
         expected = self._expected_relations(prepared)
@@ -344,6 +364,6 @@ class DataAuditService:
             "hdb_block": list(prepared["block_keys"]),
         }
         relations.update(_expected_property_relations(prepared))
-        relations["transaction"] = _expected_transactions(prepared)
+        relations["transaction"] = expected_transactions(prepared)
         relations.update(_expected_school_relations(prepared))
         return relations

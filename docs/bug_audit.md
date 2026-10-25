@@ -1,5 +1,9 @@
 # Bug audit
 
+> The counts and timings below describe the original snapshot before the
+> [2022 transaction correction](2022_transaction_correction.md). They are
+> retained as historical measurements.
+
 This audit covers the base application with all five supplied datasets. The
 review tested viewer pages, administrator operations, imports, geocoding,
 PostgreSQL, MongoDB, and failure states.

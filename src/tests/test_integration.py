@@ -20,6 +20,7 @@ from hdbms.database.connections import Database
 from hdbms.database.imports import ImportRepository
 from hdbms.services.imports import Importer
 from hdbms.services.audit import DataAuditService
+from hdbms.services.source_data import read_json
 from hdbms.database.queries import Queries, SearchFilters
 from hdbms.database.locations import LocationRepository
 from hdbms.api import create_app
@@ -45,6 +46,10 @@ pytestmark = [
     ),
 ]
 
+TRANSACTION_COUNT = read_json(
+    ROOT / "datasets/transactions_2022_correction.json"
+)["corrected_rows"]
+
 
 @pytest.fixture(scope="module")
 def database():
@@ -57,7 +62,7 @@ def database():
 def test_import_counts_and_rerun(database):
     with database.session() as session:
         for model, expected in [
-            (ResaleTransaction, 214087),
+            (ResaleTransaction, TRANSACTION_COUNT),
             (PropertyInformation, 13357),
             (School, 337),
         ]:
@@ -78,7 +83,7 @@ def test_full_source_snapshot_reconciles(database):
         AuditRepository(database), ROOT / "datasets"
     ).run()
     assert report.passed, "\n".join(report.lines())
-    assert len(report.checks) == 47
+    assert len(report.checks) == 48
     assert any("required source values" in note for note in report.notes)
     assert any("Optional source null counts" in note for note in report.notes)
 
@@ -88,7 +93,7 @@ def test_queries_and_source_exceptions(database):
     start = time.monotonic()
     count = queries.count(SearchFilters())
     rows = queries.search(SearchFilters())
-    assert count == 214087 and len(rows) == 50
+    assert count == TRANSACTION_COUNT and len(rows) == 50
     assert rows[0]["registration_month"] == "2026-09"
     missing = queries.search(
         SearchFilters(street_name="MACPHERSON LANE"), page_size=200
@@ -413,7 +418,7 @@ def test_initial_setup_in_rolled_back_schema(database):
 @pytest.mark.parametrize(
     "kind,total",
     [
-        ("transactions", 214087),
+        ("transactions", TRANSACTION_COUNT),
         ("properties", 13357),
         ("schools", 337),
         ("hawker_centres", 129),

@@ -27,7 +27,7 @@ class AuditRepository:
         self.db = db
 
     def relational_rows(self):
-        p, t = PropertyInformation, ResaleTransaction
+        p = PropertyInformation
         with self.db.session() as session:
             return {
                 "contract_town": session.execute(
@@ -68,30 +68,7 @@ class AuditRepository:
                     .join(HdbBlock)
                     .join(Street)
                 ).all(),
-                "transaction": session.execute(
-                    select(
-                        Street.street_name,
-                        HdbBlock.blk_no,
-                        ResaleTown.town,
-                        t.registration_month,
-                        t.flat_type,
-                        t.storey_lower,
-                        t.storey_upper,
-                        t.floor_area_sqm,
-                        t.flat_model,
-                        t.lease_commence_year,
-                        t.remaining_lease_months,
-                        t.resale_price,
-                    )
-                    .select_from(t)
-                    .join(HdbBlock)
-                    .join(Street)
-                    .join(
-                        ResaleTown,
-                        Street.bldg_contract_town
-                        == ResaleTown.bldg_contract_town,
-                    )
-                ).all(),
+                "transaction": self._transaction_rows(session),
                 "school_location": session.execute(
                     select(
                         SchoolLocation.postal_code,
@@ -139,6 +116,37 @@ class AuditRepository:
                     .join(School)
                 ).all(),
             }
+
+    @staticmethod
+    def _transaction_rows(session):
+        t = ResaleTransaction
+        return session.execute(
+            select(
+                Street.street_name,
+                HdbBlock.blk_no,
+                ResaleTown.town,
+                t.registration_month,
+                t.flat_type,
+                t.storey_lower,
+                t.storey_upper,
+                t.floor_area_sqm,
+                t.flat_model,
+                t.lease_commence_year,
+                t.remaining_lease_months,
+                t.resale_price,
+            )
+            .select_from(t)
+            .join(HdbBlock)
+            .join(Street)
+            .join(
+                ResaleTown,
+                Street.bldg_contract_town == ResaleTown.bldg_contract_town,
+            )
+        ).all()
+
+    def transaction_rows(self):
+        with self.db.session() as session:
+            return self._transaction_rows(session)
 
     def relational_imports(self):
         with self.db.session() as session:

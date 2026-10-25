@@ -1,5 +1,10 @@
 # Data quality audit
 
+> This report records the original 214,087-row snapshot and its 47-check
+> audit. A later [2022 source correction](2022_transaction_correction.md)
+> prepared a 240,807-row CSV and passed 48/48 checks on an isolated database
+> copy. The imported project database has not received that backfill.
+
 ## Result
 
 The read-only audit passed all 47 checks against the five supplied source

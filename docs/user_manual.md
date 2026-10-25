@@ -8,6 +8,13 @@ MongoDB. The original Streamlit interface remains available as a fallback.
 
 ## Start on a local computer
 
+The repository's resale CSV now includes the missing 2022 transactions. The
+existing imported project database still needs an approved backfill before
+its results include 2022. See the
+[correction record](2022_transaction_correction.md). The `setup` and `import`
+steps below are for a fresh, empty database; the importer intentionally
+rejects a changed snapshot in an already imported database.
+
 Install Python 3.11 or newer, Node.js 22.12 or newer, and Docker Compose. Open a
 terminal in the repository directory. On Windows PowerShell:
 

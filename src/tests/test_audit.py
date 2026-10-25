@@ -1,5 +1,6 @@
 from hdbms.models.audit import AuditCheck, AuditReport
 from hdbms.services.audit import DataAuditService, multiset_digest
+from hdbms.services.source_data import missing_months
 
 
 def test_multiset_digest_is_order_independent_and_duplicate_sensitive():
@@ -30,3 +31,9 @@ def test_audit_report_has_clear_summary():
     assert not report.passed
     assert report.lines()[-1] == "[FAIL] 1/2 checks passed."
     assert any(line.startswith("[INFO]") for line in report.lines())
+
+
+def test_month_coverage_detects_gap_but_allows_partial_latest_month():
+    rows = [{"month": "2022-01"}, {"month": "2022-03"}]
+    assert missing_months(rows, "2022-01", "2022-03") == ["2022-02"]
+    assert missing_months(rows[:1], "2022-01", "2022-01") == []

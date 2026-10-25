@@ -16,6 +16,7 @@ from hdbms.database.setup import configure_databases
 from hdbms.models.records import AMENITIES
 from hdbms.services.audit import DataAuditService
 from hdbms.services.geocoding import Geocoder
+from hdbms.services.transaction_backfill import TransactionBackfill
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,10 @@ def main():
     sub.add_parser("setup", help="Create local database tables and indexes.")
     sub.add_parser("import", help="Import all five supplied datasets.")
     sub.add_parser("audit", help="Reconcile source files and databases.")
+    backfill = sub.add_parser(
+        "backfill-2022", help="Append verified missing 2022 transactions."
+    )
+    backfill.add_argument("--confirm-project-database", action="store_true")
     geo = sub.add_parser("geocode", help="Prepare and cache coordinates.")
     geo.add_argument("--limit", type=int)
     geo.add_argument("--retry-unresolved", action="store_true")
@@ -33,6 +38,8 @@ def main():
         "--kind", choices=["all", "blocks", "schools"], default="all"
     )
     args = parser.parse_args()
+    if args.command == "backfill-2022" and not args.confirm_project_database:
+        parser.error("Backfill requires --confirm-project-database.")
     settings = Settings.load()
     db = None
     try:
@@ -58,6 +65,14 @@ def main():
                     args.retry_unresolved,
                     kind=args.kind,
                 )
+            )
+        elif args.command == "backfill-2022":
+            print(
+                TransactionBackfill(
+                    ImportRepository(db),
+                    AuditRepository(db),
+                    ROOT / "datasets",
+                ).run()
             )
         else:
             report = DataAuditService(

@@ -54,6 +54,12 @@ frontend tests. Streamlit remains available as a fallback.
 ## Run locally
 
 The [user manual](docs/user_manual.md) explains setup and the main workflows.
+The [2022 transaction correction](docs/2022_transaction_correction.md)
+documents the verified missing year and its safe backfill. The corrected CSV
+has 240,807 rows, but the imported project database has **not** been updated
+yet. For an existing project volume, do not rerun `import`: its snapshot guard
+will reject the changed file. The backfill requires separate approval. The
+setup and import commands below are for a fresh, empty database.
 
 Requires Python 3.11+ and Docker Compose. From the project directory on
 Windows PowerShell:

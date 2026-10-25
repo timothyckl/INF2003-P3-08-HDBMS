@@ -1,0 +1,31 @@
+{
+  "dataset_id": "d_8b84c4ee58e3cfc0ece0d773c8ca6abc",
+  "source_url": "https://data.gov.sg/datasets/d_8b84c4ee58e3cfc0ece0d773c8ca6abc/view",
+  "download_api_url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_8b84c4ee58e3cfc0ece0d773c8ca6abc/poll-download",
+  "retrieved_date": "2026-10-25",
+  "official_download_sha256": "b477eaf8798a2b0a35144846408ea2a25f6b394f6e92755b39b14ba98d150a98",
+  "baseline_sha256": "b2585eef13de52ddfc955e74238a3e42f01532858f53c7333c9fa2540811a8f9",
+  "baseline_bytes": 21350593,
+  "baseline_rows": 214087,
+  "corrected_sha256": "eb5da93279958fe959ff304a86cf0808a01514f7b020a986dc47624ad929c433",
+  "corrected_rows": 240807,
+  "added_2022_rows": 26720,
+  "added_2022_content_digest": "67442605703a7abd71e25efce25409145b9579d63afb7a9ee6ef52833dce857c",
+  "monthly_2022_counts": {
+    "2022-01": 2442,
+    "2022-02": 1895,
+    "2022-03": 2262,
+    "2022-04": 2262,
+    "2022-05": 2154,
+    "2022-06": 2135,
+    "2022-07": 2361,
+    "2022-08": 2309,
+    "2022-09": 2578,
+    "2022-10": 1958,
+    "2022-11": 2130,
+    "2022-12": 2234
+  },
+  "first_month": "2017-01",
+  "complete_through": "2026-08",
+  "latest_month": "2026-09"
+}
