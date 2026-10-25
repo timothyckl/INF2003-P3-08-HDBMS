@@ -63,6 +63,16 @@ test("admin records remain hidden before sign-in and credentials are not retaine
   expect(await screen.findByText(/Jan 2025 · S\$232,000/)).toBeTruthy();
 });
 
+test("admin keeps comparison selections without showing the selection bar", async () => {
+  sessionStorage.setItem("hdbms:comparison-ids", "[3,2]");
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  expect(await screen.findByRole("region", { name: "Administrator sign in" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Compare (2)" })).toBeTruthy();
+  expect(screen.queryByLabelText("Selected past sales")).toBeNull();
+  expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[3,2]");
+});
+
 test("browse selection edits without typed ids and requires delete confirmation", async () => {
   const fetcher = mockAdmin();
   render(<BrowserRouter><App /></BrowserRouter>);

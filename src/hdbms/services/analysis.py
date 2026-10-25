@@ -93,12 +93,20 @@ class AnalysisService:
                     f"{collection.replace('_', ' ')} data is unavailable."
                 )
         if len(mapped) < len(rows):
-            notices.append(
-                "Mapped coordinates are unavailable for "
-                f"{len(rows) - len(mapped)} of {len(rows)} HDB blocks and "
-                f"{transactions - mapped_transactions} of {transactions} "
-                "transactions in this scope."
+            unmapped_blocks = len(rows) - len(mapped)
+            unmapped_sales = transactions - mapped_transactions
+            notice = (
+                f"{unmapped_blocks} HDB block"
+                f"{'s' if unmapped_blocks != 1 else ''} cannot appear on "
+                "the map because their locations could not be confirmed."
             )
+            if unmapped_sales:
+                notice += (
+                    f" Their {unmapped_sales} past sale"
+                    f"{'s' if unmapped_sales != 1 else ''} remain available "
+                    "in Explore search."
+                )
+            notices.append(notice)
         if len(schools) < total_schools:
             notices.append(
                 f"{total_schools - len(schools)} schools lack mapped "

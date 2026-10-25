@@ -36,7 +36,7 @@ function json(body, status = 200) {
   return { ok: status < 400, status, json: async () => body };
 }
 
-function mockApi({ nearbyFailure = false, relatedFailure = false } = {}) {
+function mockApi({ nearbyFailure = false, relatedFailure = false, nearbyData = nearby } = {}) {
   const fetcher = vi.fn((url) => {
     if (url === "/api/filter-options") return Promise.resolve(json(options));
     if (url.startsWith("/api/transactions?")) return Promise.resolve(json({
@@ -44,7 +44,7 @@ function mockApi({ nearbyFailure = false, relatedFailure = false } = {}) {
     }));
     if (url === "/api/transactions/7") return Promise.resolve(json(saleDetail));
     if (url.includes("/nearby")) return Promise.resolve(nearbyFailure
-      ? json({ error: { message: "Unavailable" } }, 503) : json(nearby));
+      ? json({ error: { message: "Unavailable" } }, 503) : json(nearbyData));
     if (url.includes("/sales?")) return Promise.resolve(relatedFailure
       ? json({ error: { message: "Unavailable" } }, 503)
       : json({ items: [listSale], total: 1, page: 1, page_size: 5 }));
@@ -151,7 +151,21 @@ test("missing property, zero and unavailable amenities remain distinct", async (
   expect(within(school).getByText("0 within radius")).toBeTruthy();
   expect(within(school).getByText(/Partial data/)).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "MRT exits" })).getByText("Unavailable")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "MRT stations" })).queryByText(/Nearest recorded exit/)).toBeNull();
   expect(screen.getByText(/Distances are geographical, not walking distances/)).toBeTruthy();
+});
+
+test("station distance names the nearest recorded exit", async () => {
+  mockApi({ nearbyData: {
+    ...nearby,
+    summary: {
+      ...nearby.summary,
+      mrt_stations: { status: "complete", count: 1, nearest_distance_metres: 350 },
+    },
+  } });
+  openApp("/sales/7");
+  const stations = await screen.findByRole("region", { name: "MRT stations" });
+  expect(within(stations).getByText("Nearest recorded exit: 350 m")).toBeTruthy();
 });
 
 test("nearby and related failures do not hide the sale", async () => {

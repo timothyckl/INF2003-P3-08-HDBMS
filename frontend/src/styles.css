@@ -188,10 +188,10 @@ h2 { margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: -.035em; }
 .sale-card-main p { margin: 0; color: #52665b; font-size: 13px; line-height: 1.4; }
 .sale-card-main p span + span::before { content: " · "; }
 .sale-price { display: grid; gap: 2px; margin: 12px 0; }
-.sale-price span { color: #63776b; font-size: 11px; }
+.sale-price span { color: #52665b; font-size: 12px; }
 .sale-price strong { color: #175b4a; font-size: 23px; line-height: 1.18; letter-spacing: -.035em; }
 .sale-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding-top: 11px; border-top: 1px solid #edf0ea; }
-.sale-facts dt { margin-bottom: 4px; color: #718177; font-size: 11px; }
+.sale-facts dt { margin-bottom: 4px; color: #52665b; font-size: 12px; }
 .sale-facts dd { margin: 0; color: #283d34; font-size: 13px; font-weight: 650; line-height: 1.35; }
 .sale-notice { margin: 11px 0 0; color: #966229; font-size: 12px; line-height: 1.4; }
 .sale-card { transition: border-color .15s, box-shadow .15s; }
@@ -213,6 +213,7 @@ h2 { margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: -.035em; }
 .back-link { display: inline-block; margin-bottom: 22px; }
 .detail-overview, .detail-section { padding: 26px 30px; margin-bottom: 18px; }
 .detail-overview h1 { max-width: none; margin-bottom: 6px; font-size: clamp(28px, 3vw, 40px); }
+.detail-overview h1:focus { outline: none; }
 .detail-subtitle, .section-help { color: #52665b; line-height: 1.5; }
 .detail-price { display: grid; gap: 3px; margin: 21px 0 12px; }
 .detail-price span { color: #52665b; font-size: 13px; }
@@ -344,7 +345,8 @@ h2 { margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: -.035em; }
   .pagination > button { flex: 1; }
   .selection-inner { padding: 9px 15px; }
   .selection-compare { margin-left: 0; }
-  .app-shell:has(.selection-bar) .results-panel { scroll-margin-top: 155px; }
+  .selection-bar { position: static; }
+  .app-shell:has(.selection-bar) .results-panel { scroll-margin-top: 20px; }
   .detail-overview, .detail-section { padding: 20px 17px; }
   .detail-facts, .amenity-grid { grid-template-columns: 1fr; }
   .section-heading { align-items: flex-start; flex-direction: column; }

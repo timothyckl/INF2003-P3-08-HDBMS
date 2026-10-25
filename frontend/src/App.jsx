@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Link, NavLink, Route, Routes } from "react-router";
+import { Link, NavLink, Route, Routes, useLocation } from "react-router";
 import Explore from "./pages/Explore";
 import SaleDetail from "./pages/SaleDetail";
 import Compare from "./pages/Compare";
@@ -10,6 +10,7 @@ const Admin = lazy(() => import("./pages/Admin"));
 
 function AppContent() {
   const { ids } = useSelection();
+  const { pathname } = useLocation();
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -36,7 +37,7 @@ function AppContent() {
           <span className="header-note">Resale data explorer</span>
         </div>
       </header>
-      <SelectionBar />
+      {pathname !== "/admin" && <SelectionBar />}
       <main id="main-content">
         <Routes>
           <Route path="/" element={<Explore />} />

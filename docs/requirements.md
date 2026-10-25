@@ -11,7 +11,7 @@ The application will support two user roles:
 - Viewer: Searches, compares, and analyses flats and locations.
 - Administrator: Manages imported source records through one standard local account.
 
-Viewers need no account. The standard administrator username and password are both `admin`, configured through `.env`. This local demonstration uses a plain password comparison and session login state; password hashing, account registration, account-management screens, and token infrastructure are outside the base scope.
+Viewers need no account. The standard administrator username is `admin`; a private password must be set through `.env`. This local demonstration uses a plain password comparison and session login state; password hashing, account registration, account-management screens, and token infrastructure are outside the base scope.
 
 ## Scope
 
@@ -112,7 +112,7 @@ Additional database work may include query-plan analysis, measured index compari
 ### Deployment and documentation
 
 - NFR-08: The application will run on a local computer.
-- NFR-09: The README will contain concise instructions for environment setup, database startup, imports, coordinate preparation, application startup, and the standard administrator login. A separate user manual is not required.
+- NFR-09: The README will contain concise setup and startup instructions. A separate user manual will explain configuration, use of the main workflows, and administrator operation as required by the project brief.
 - NFR-10: A reader will be able to run the application by following the README. `.env.example` will contain only the settings needed for the local database connection, standard administrator account, and OneMap API key.
 
 ### Maintainability

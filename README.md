@@ -31,8 +31,8 @@ The `services/` package validates inputs, checks administrator access, prepares 
 
 The `pages/` package has separate classes for search, comparisons, trends, maps, and administration, with shared filter and amenity controls. These classes render the Streamlit interface and call services. It contains no database queries or dataset-file access. The `app.py` module connects these layers and controls page navigation.
 
-The `frontend/` directory contains the React Explore interface, its styles,
-and frontend tests. Streamlit remains available during the migration.
+The `frontend/` directory contains the React application, its styles, and
+frontend tests. Streamlit remains available as a fallback.
 
 ## Datasets
 
@@ -52,6 +52,8 @@ and frontend tests. Streamlit remains available during the migration.
 | `LTAMRTStationExitGEOJSON.geojson` | [LTA MRT Station Exit (GEOJSON), LTA](https://data.gov.sg/datasets/d_b39d3a0871985372d7e1637193335da5/view) |
 
 ## Run locally
+
+The [user manual](docs/user_manual.md) explains setup and the main workflows.
 
 Requires Python 3.11+ and Docker Compose. From the project directory on
 Windows PowerShell:
@@ -73,8 +75,8 @@ python -m pip install -e .
 If `.env` does not exist, copy `.env.example` to `.env`. Set a private
 `ADMIN_PASSWORD` before using Administration. Set `ONEMAP_API_KEY` to your
 OneMap API key when preparing coordinates. The database values use local defaults.
-You can start the application without this key. Maps remain unavailable until
-you add the key and run coordinate preparation.
+You can start the application without this key. HDB and school locations need
+coordinate preparation before they appear on maps and in proximity results.
 
 ### Configuration
 
@@ -92,17 +94,13 @@ docker compose up -d --wait
 python -m hdbms.cli setup
 python -m hdbms.cli import
 python -m hdbms.cli audit
-python -m hdbms.cli geocode
-streamlit run src/hdbms/app.py --server.address 127.0.0.1
 ```
 
 Run the same commands in Windows PowerShell after you activate `.venv`.
+Run `python -m hdbms.cli geocode` separately if coordinates have not already
+been prepared and `ONEMAP_API_KEY` is configured.
 
-Open `http://localhost:8501`. Viewing needs no login. Under **Administration**,
-sign in with the username and password configured in `.env`.
-
-The Flask API can run alongside Streamlit. In another
-terminal with the project environment active, start it with:
+In another terminal with the project environment active, start Flask:
 
 ```powershell
 flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000
@@ -118,8 +116,17 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
 5000. Keep Docker and Flask running. Explore, Compare, Trends, and Admin are
-available in React. Streamlit remains available at `http://localhost:8501`
-as a fallback during the migration review.
+available in React. Viewing needs no login. Sign in under **Admin** with the
+username and password configured in `.env` when record maintenance is needed.
+
+The original Streamlit application remains a fallback. In another activated
+terminal, run:
+
+```powershell
+streamlit run src/hdbms/app.py --server.address 127.0.0.1
+```
+
+Open `http://127.0.0.1:8501` for Streamlit.
 
 For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
 returns filtered historical sales. The API uses the existing PostgreSQL data;

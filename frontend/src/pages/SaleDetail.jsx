@@ -48,7 +48,7 @@ function Nearby({ data }) {
                 ? "Unavailable" : `${recorded(summary.count)} within radius`}</p>
               {summary.status === "partial" && <p className="sale-notice">Partial data. The count may be incomplete.</p>}
               {summary.status !== "unavailable" && (
-                <p className="section-help">Nearest: {summary.nearest_distance_metres === null
+                <p className="section-help">{key === "mrt_stations" ? "Nearest recorded exit" : "Nearest"}: {summary.nearest_distance_metres === null
                   ? "None within radius" : recorded(Math.round(summary.nearest_distance_metres), " m")}</p>
               )}
               {rows.length > 0 && summary.status !== "unavailable" && (
