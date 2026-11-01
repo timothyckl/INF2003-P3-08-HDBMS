@@ -1,9 +1,24 @@
 """SQL queries shared by searches, comparisons and trend charts."""
 
+import math
 from decimal import Decimal
 
-from sqlalchemy import distinct, func, select
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    case,
+    distinct,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    true,
+    union_all,
+)
+from sqlalchemy.orm import aliased
 
+from hdbms.models.keywords import AREA_TOLERANCE, NEAR_PLACE_METRES
 from hdbms.models.records import SearchFilters
 from hdbms.models.schema import (
     BlockCoordinate,
@@ -55,6 +70,10 @@ class Queries:
         for value, predicate in conditions:
             if value is not None and value != "":
                 statement = statement.where(predicate(value))
+        if filters.terms:
+            statement = statement.where(
+                *KeywordSearch.of(filters).conditions()
+            )
         return statement
 
     @staticmethod
@@ -89,14 +108,23 @@ class Queries:
         with self.db.session() as session:
             return session.scalar(statement)
 
+    def any(self, filters):
+        statement = select(exists(self.joined(select(literal(1)), filters)))
+        with self.db.session() as session:
+            return bool(session.scalar(statement))
+
     def search(self, filters, page=1, page_size=50, block_id=None):
         if page < 1 or not 1 <= page_size <= 200:
             raise ValueError("Invalid pagination.")
         base = self.joined(select(*self.columns()), filters, block_id)
+        relevance = (
+            KeywordSearch.of(filters).relevance() if filters.terms else []
+        )
         with self.db.session() as session:
             records = (
                 session.execute(
                     base.order_by(
+                        *relevance,
                         ResaleTransaction.registration_month.desc(),
                         ResaleTransaction.resale_id.desc(),
                     )
@@ -226,6 +254,152 @@ class Queries:
                     "street_name": Street.street_name,
                 }.items()
             }
+
+
+METRES_PER_DEGREE = 111320
+
+
+def searchable(parts):
+    """Upper-case text padded with spaces so words match by prefix."""
+    text: ColumnElement[str] = literal(" ")
+    for part in parts:
+        text = text.concat(part).concat(" ")
+    for old, new in (("'", ""), ("-", " "), (".", " ")):
+        text = func.replace(text, old, new)
+    return func.upper(text)
+
+
+def word_match(text, alternatives, whole=False):
+    end = " %" if whole else "%"
+    return or_(*(text.like(f"% {alt}{end}") for alt in alternatives))
+
+
+class KeywordSearch:
+    """Translate keywords into SQL shared by PostgreSQL and SQLite."""
+
+    def __init__(self, keywords, near=()):
+        self.keywords = keywords
+        self.near = near
+        t = ResaleTransaction
+        address = (
+            HdbBlock.blk_no,
+            Street.street_name,
+            func.coalesce(ResaleTown.town, ""),
+        )
+        self.address = searchable(address)
+        self.text = searchable((*address, t.flat_type, t.flat_model))
+
+    @classmethod
+    def of(cls, filters):
+        return cls(filters.terms, filters.near)
+
+    def _word(self, alternatives, whole=False):
+        return word_match(self.text, alternatives, whole)
+
+    def _distances(self):
+        """Each block's flat-earth squared metres to each place point.
+
+        A station's exits stay separate points, so the smallest value is the
+        distance to its nearest recorded exit. The approximation is accurate
+        over the few kilometres searched.
+        """
+        coordinate = aliased(BlockCoordinate)
+        points = union_all(
+            *(
+                select(
+                    literal(latitude).label("latitude"),
+                    literal(longitude).label("longitude"),
+                )
+                for latitude, longitude in self.near
+            )
+        ).subquery()
+        scale = math.cos(math.radians(self.near[0][0]))
+        north = (coordinate.latitude - points.c.latitude) * METRES_PER_DEGREE
+        east = (
+            (coordinate.longitude - points.c.longitude)
+            * METRES_PER_DEGREE
+            * scale
+        )
+        return coordinate, points, north * north + east * east
+
+    def _nearby_blocks(self):
+        coordinate, points, distance = self._distances()
+        return (
+            select(coordinate.block_id)
+            .select_from(coordinate)
+            .join(points, true())
+            .where(distance <= NEAR_PLACE_METRES**2)
+        )
+
+    def _block_distance(self):
+        coordinate, points, distance = self._distances()
+        return (
+            select(func.min(distance))
+            .select_from(coordinate)
+            .join(points, true())
+            .where(coordinate.block_id == HdbBlock.block_id)
+            .correlate(HdbBlock)
+            .scalar_subquery()
+        )
+
+    def _place(self, number):
+        """Match a block number, with any letter suffix, or street number."""
+        if not number.is_integer():
+            return None
+        digits = str(int(number))
+        block = func.upper(HdbBlock.blk_no)
+        return or_(
+            self.address.like(f"% {digits} %"),
+            and_(
+                func.length(block) == len(digits) + 1,
+                func.substr(block, 1, len(digits)) == digits,
+                func.substr(block, len(digits) + 1, 1).between("A", "Z"),
+            ),
+        )
+
+    @staticmethod
+    def _area_gap(number):
+        return func.abs(ResaleTransaction.floor_area_sqm - number) / max(
+            number, 1
+        )
+
+    def conditions(self):
+        conditions: list[ColumnElement[bool]]
+        if self.near:
+            # The words named the place, so they no longer match addresses.
+            conditions = [HdbBlock.block_id.in_(self._nearby_blocks())]
+        else:
+            conditions = [self._word(word) for word in self.keywords.words]
+        conditions += [
+            ResaleTransaction.flat_type == flat_type
+            for flat_type in self.keywords.flat_types
+        ]
+        for number, may_be_place in self.keywords.numbers:
+            near = self._area_gap(number) <= AREA_TOLERANCE
+            place = self._place(number) if may_be_place else None
+            conditions.append(near if place is None else or_(near, place))
+        return conditions
+
+    def relevance(self):
+        """Nearest or whole-word matches first, then places and areas."""
+        order = []
+        if self.near:
+            order.append(self._block_distance())
+        elif self.keywords.words:
+            order.append(
+                sum(
+                    case((self._word(word, whole=True), 0), else_=1)
+                    for word in self.keywords.words
+                )
+            )
+        gaps = []
+        for number, may_be_place in self.keywords.numbers:
+            place = self._place(number) if may_be_place else None
+            gap = self._area_gap(number)
+            gaps.append(gap if place is None else case((place, 0), else_=gap))
+        if gaps:
+            order.append(sum(gaps))
+        return order
 
 
 def serialise(row):

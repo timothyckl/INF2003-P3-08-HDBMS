@@ -2,59 +2,89 @@ import { createContext, useContext, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 const KEY = "hdbms:comparison-ids";
+const LABELS_KEY = "hdbms:comparison-labels";
+const LIMIT = 4;
 const SelectionContext = createContext(null);
 
 function validId(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
-function readSelection() {
+function readStored(key, fallback) {
   try {
-    const value = JSON.parse(sessionStorage.getItem(KEY) || "[]");
-    if (!Array.isArray(value)) return [];
-    return [...new Set(value.filter(validId))].slice(0, 4);
+    return JSON.parse(sessionStorage.getItem(key) || "null") ?? fallback;
   } catch {
-    return [];
+    return fallback;
   }
+}
+
+function readSelection() {
+  const value = readStored(KEY, []);
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(validId))].slice(0, LIMIT);
+}
+
+function readLabels() {
+  const value = readStored(LABELS_KEY, {});
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+// Sales selected before labels were stored fall back to their ID.
+function saleName(labels, id) {
+  const label = labels[id];
+  return label ? `${label.address}, ${label.month}` : `sale #${id}`;
+}
+
+function capitalised(text) {
+  return text[0].toUpperCase() + text.slice(1);
 }
 
 export function SelectionProvider({ children }) {
   const [ids, setIds] = useState(readSelection);
+  const [labels, setLabels] = useState(readLabels);
   const [notice, setNotice] = useState("");
 
-  function update(next) {
+  function update(next, nextLabels) {
+    const kept = Object.fromEntries(next.filter((id) => nextLabels[id]).map((id) => [id, nextLabels[id]]));
     setIds(next);
+    setLabels(kept);
     try {
       sessionStorage.setItem(KEY, JSON.stringify(next));
+      sessionStorage.setItem(LABELS_KEY, JSON.stringify(kept));
     } catch {
       setNotice("Selection cannot be saved for this session.");
     }
   }
 
-  function add(id) {
+  function add(id, label) {
     if (!validId(id)) return;
+    const nextLabels = label ? { ...labels, [id]: label } : labels;
+    const name = capitalised(saleName(nextLabels, id));
     if (ids.includes(id)) {
-      setNotice(`Sale #${id} is already selected.`);
-    } else if (ids.length === 4) {
+      setNotice(`${name} is already selected.`);
+    } else if (ids.length === LIMIT) {
       setNotice("Select up to four past sales. Remove one to add another.");
     } else {
-      update([...ids, id]);
-      setNotice(`Sale #${id} added to your selection.`);
+      update([...ids, id], nextLabels);
+      setNotice(`${name} added to your selection.`);
     }
   }
 
   function remove(id) {
-    update(ids.filter((selected) => selected !== id));
-    setNotice(`Sale #${id} removed from your selection.`);
+    const name = capitalised(saleName(labels, id));
+    update(ids.filter((selected) => selected !== id), labels);
+    setNotice(`${name} removed from your selection.`);
   }
 
   function clear() {
-    update([]);
+    update([], {});
     setNotice("Comparison selection cleared.");
   }
 
+  const full = ids.length >= LIMIT;
+
   return (
-    <SelectionContext.Provider value={{ ids, notice, add, remove, clear }}>
+    <SelectionContext.Provider value={{ ids, labels, full, notice, add, remove, clear }}>
       {children}
     </SelectionContext.Provider>
   );
@@ -65,7 +95,7 @@ export function useSelection() {
 }
 
 export function SelectionBar() {
-  const { ids, notice, remove } = useSelection();
+  const { ids, labels, notice, remove, clear } = useSelection();
   const location = useLocation();
   if (!ids.length || location.pathname === "/compare") {
     return <span className="visually-hidden" role="status">{notice}</span>;
@@ -77,14 +107,19 @@ export function SelectionBar() {
         <ol>
           {ids.map((id) => (
             <li key={id}>
-              <span>Sale #{id}</span>
-              <button type="button" onClick={() => remove(id)} aria-label={`Remove sale #${id}`}>
+              {labels[id]
+                ? <span>{labels[id].address} <small>{labels[id].month}</small></span>
+                : <span>Sale #{id}</span>}
+              <button type="button" onClick={() => remove(id)} aria-label={`Remove ${saleName(labels, id)}`}>
                 Remove
               </button>
             </li>
           ))}
         </ol>
-        <Link className="selection-compare" to="/compare">Compare selected</Link>
+        <div className="selection-actions">
+          <button className="selection-clear" type="button" onClick={clear}>Remove all</button>
+          <Link className="selection-compare" to="/compare">Compare selected</Link>
+        </div>
         <span className="visually-hidden" role="status">{notice}</span>
       </div>
     </aside>

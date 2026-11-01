@@ -1,7 +1,19 @@
+import { RiArrowDownSLine } from "react-icons/ri";
+
+export function FilterToggle({ open, count, controls, onToggle }) {
+  return (
+    <button className="mobile-filter-button" type="button"
+      aria-controls={controls} aria-expanded={open} onClick={onToggle}>
+      Edit filters
+      <span>{count} applied<RiArrowDownSLine aria-hidden="true" /></span>
+    </button>
+  );
+}
+
 export const FILTER_NAMES = [
   "town", "flat_type", "month_from", "month_to", "price_min", "price_max",
   "street_name", "flat_model", "area_min", "area_max", "storey_min",
-  "storey_max", "lease_min_months", "completed_from", "residential",
+  "storey_max", "lease_min_months", "completed_from", "residential", "q",
 ];
 
 function FilterSelect({ name, label, values, current, allLabel }) {
@@ -34,6 +46,7 @@ export default function TransactionFilters({ params, options, onApply, onClear }
       const value = data.get(name);
       if (typeof value === "string" && value !== "") next.set(name, value);
     }
+    if (params.has("q")) next.set("q", params.get("q"));
     onApply(next);
   }
 

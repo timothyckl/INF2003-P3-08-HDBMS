@@ -1,23 +1,45 @@
 import { useEffect, useRef, useState } from "react";
-import { Map, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { LngLatBounds, Map, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { MARKERS } from "../mapMarkers";
 
 setWorkerUrl(workerUrl);
 
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
-const COLORS = {
-  hdb_blocks: "#146758",
-  schools: "#2479a7",
-  mrt_exits: "#8a55ae",
-  hawker_centres: "#c27b2d",
-};
+const MARKER_SIZE = { hdb_blocks: 26, schools: 22, mrt_exits: 22, hawker_centres: 22 };
+const PIXEL_RATIO = 2;
 const LAYERS = {
   hdb_blocks: ["hdb-clusters", "hdb-cluster-count", "hdb-points"],
   schools: ["schools-points"],
   mrt_exits: ["mrt-exits-points"],
   hawker_centres: ["hawker-centres-points"],
 };
+
+function svgMarkup(element) {
+  const holder = document.createElement("div");
+  const root = createRoot(holder);
+  flushSync(() => root.render(element));
+  const markup = holder.innerHTML;
+  root.unmount();
+  return markup;
+}
+
+// MapLibre draws images, not React components, so each marker becomes one SVG image.
+function addMarkerImage(map, name) {
+  const { color, Icon } = MARKERS[name];
+  const size = MARKER_SIZE[name];
+  const iconSize = Math.round(size * 0.6);
+  const offset = (size - iconSize) / 2;
+  const icon = svgMarkup(<Icon size={iconSize} color="#ffffff" x={offset} y={offset} />);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size * PIXEL_RATIO}" height="${size * PIXEL_RATIO}" viewBox="0 0 ${size} ${size}">`
+    + `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 1}" fill="${color}" stroke="#ffffff" stroke-width="1.5"/>${icon}</svg>`;
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return image.decode().then(() => map.addImage(`marker-${name}`, image, { pixelRatio: PIXEL_RATIO }));
+}
 
 function addPoints(map, name, collection) {
   map.addSource(name, {
@@ -29,7 +51,7 @@ function addPoints(map, name, collection) {
     map.addLayer({
       id: "hdb-clusters", type: "circle", source: name,
       filter: ["has", "point_count"],
-      paint: { "circle-color": COLORS[name], "circle-radius": ["step", ["get", "point_count"], 17, 50, 21, 300, 26], "circle-opacity": 0.85 },
+      paint: { "circle-color": MARKERS[name].color, "circle-radius": ["step", ["get", "point_count"], 17, 50, 21, 300, 26], "circle-opacity": 0.85 },
     });
     map.addLayer({
       id: "hdb-cluster-count", type: "symbol", source: name,
@@ -40,22 +62,31 @@ function addPoints(map, name, collection) {
   }
   const id = name === "hdb_blocks" ? "hdb-points" : `${name.replaceAll("_", "-")}-points`;
   map.addLayer({
-    id, type: "circle", source: name,
+    id, type: "symbol", source: name,
     ...(name === "hdb_blocks" ? { filter: ["!", ["has", "point_count"]] } : {}),
-    paint: {
-      "circle-color": COLORS[name], "circle-radius": name === "hdb_blocks" ? 7 : 5,
-      "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5,
-    },
+    layout: { "icon-image": `marker-${name}`, "icon-allow-overlap": true, "icon-ignore-placement": true },
   });
+}
+
+function fitToPoints(map, layers, visible) {
+  const bounds = new LngLatBounds();
+  for (const name of Object.keys(LAYERS)) {
+    if (!visible[name]) continue;
+    for (const feature of layers[name].geojson.features) bounds.extend(feature.geometry.coordinates);
+  }
+  if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 40, maxZoom: 16, duration: 0 });
 }
 
 export default function MapCanvas({ layers, visible, selected, onSelect }) {
   const container = useRef(null);
   const mapRef = useRef(null);
   const onSelectRef = useRef(onSelect);
+  const visibleRef = useRef(visible);
+  const shownData = useRef({});
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   onSelectRef.current = onSelect;
+  visibleRef.current = visible;
 
   useEffect(() => {
     if (!container.current) return;
@@ -67,7 +98,11 @@ export default function MapCanvas({ layers, visible, selected, onSelect }) {
       });
       mapRef.current = map;
       map.addControl(new NavigationControl({ showCompass: false }), "top-right");
-      map.on("load", () => setReady(true));
+      map.on("load", () => {
+        Promise.all(Object.keys(MARKERS).map((name) => addMarkerImage(map, name)))
+          .then(() => setReady(true))
+          .catch(() => { if (mapRef.current === map) setFailed(true); });
+      });
     } catch {
       setFailed(true);
     }
@@ -80,11 +115,17 @@ export default function MapCanvas({ layers, visible, selected, onSelect }) {
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
+    // New block data means a new search; amenity-only changes come from the radius slider.
+    const newSearch = shownData.current.hdb_blocks !== layers.hdb_blocks.geojson;
     for (const name of Object.keys(LAYERS)) {
+      const data = layers[name].geojson;
+      if (shownData.current[name] === data) continue;
+      shownData.current[name] = data;
       const source = map.getSource(name);
-      if (source) source.setData(layers[name].geojson);
-      else addPoints(map, name, layers[name].geojson);
+      if (source) source.setData(data);
+      else addPoints(map, name, data);
     }
+    if (newSearch) fitToPoints(map, layers, visibleRef.current);
     if (!map.__hdbmsHandlers) {
       map.__hdbmsHandlers = true;
       map.on("click", "hdb-clusters", async (event) => {

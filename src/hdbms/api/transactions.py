@@ -6,11 +6,12 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, current_app, request
 
+from hdbms.models.keywords import NEAR_PLACE_METRES
 from hdbms.models.records import SearchFilters
 
 transactions = Blueprint("transactions", __name__)
 
-TEXT_FILTERS = {"town", "flat_type", "flat_model", "street_name"}
+TEXT_FILTERS = {"town", "flat_type", "flat_model", "street_name", "q"}
 DECIMAL_FILTERS = {"price_min", "price_max", "area_min", "area_max"}
 INTEGER_FILTERS = {
     "storey_min",
@@ -140,6 +141,8 @@ def _filters_and_page(args):
     page_size = values.pop("page_size", 50)
     if "lease_min_months" in values:
         values["lease_min"] = values.pop("lease_min_months")
+    if "q" in values:
+        values["keywords"] = values.pop("q")
     return SearchFilters(**values), page, page_size
 
 
@@ -172,13 +175,19 @@ def _not_found(code, message):
 def search_transactions():
     filters, page, page_size = _filters_and_page(request.args)
     analysis = current_app.extensions["hdbms_analysis"]()
-    total = analysis.count(filters)
-    rows = analysis.search(filters, page, page_size) if total else []
+    result = analysis.search_page(filters, page, page_size)
+    place = result["place"]
     return {
-        "items": [_sale_item(row) for row in rows],
-        "total": total,
+        "items": [_sale_item(row) for row in result["items"]],
+        "total": result["total"],
         "page": page,
         "page_size": page_size,
+        "place": place
+        and {
+            "name": place.name,
+            "kind": place.kind,
+            "radius_metres": NEAR_PLACE_METRES,
+        },
     }
 
 

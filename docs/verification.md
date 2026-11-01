@@ -73,6 +73,16 @@ filtered search, 8 ms for a monthly trend, and 0.06 ms for a joined sale
 detail. These are historical measurements, not response-time guarantees.
 Measure the current workload before adding an index or cache.
 
+Keyword search matches word prefixes across a combined address expression, so
+it reads every sale rather than an index. On the 240,807-sale database
+(November 2026, local Docker, median of five runs through `AnalysisService`),
+one Explore results page took about 26 ms without keywords, 120–260 ms for
+address searches such as `yishun ring road`, and 500–670 ms for place-name
+searches such as `Yishun Secondary School` or `Yishun MRT`. A search that
+matches nothing took about 350 ms, because it first checks addresses and then
+place names. Map points for the same searches took 80–350 ms. These times are
+acceptable for interactive use; an index or cache is not yet justified.
+
 The Map loads its MapLibre code only when opened. Its production chunk remains
 above Vite's 500 kB warning threshold. The local map and search workflows
 remain usable on the full dataset. `npm audit` reports three advisories in

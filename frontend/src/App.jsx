@@ -1,5 +1,6 @@
-import { lazy, Suspense } from "react";
-import { Link, NavLink, Route, Routes, useLocation } from "react-router";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { RiCloseLine, RiMenuLine } from "react-icons/ri";
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import Explore from "./pages/Explore";
 import SaleDetail from "./pages/SaleDetail";
 import Compare from "./pages/Compare";
@@ -8,9 +9,74 @@ import { SelectionBar, SelectionProvider, useSelection } from "./selection";
 const Trends = lazy(() => import("./pages/Trends"));
 const Admin = lazy(() => import("./pages/Admin"));
 
+const phoneWidth = window.matchMedia?.("(max-width: 560px)");
+
+function subscribeToPhoneWidth(onChange) {
+  phoneWidth?.addEventListener("change", onChange);
+  return () => phoneWidth?.removeEventListener("change", onChange);
+}
+
+function HeaderSearch() {
+  const narrow = useSyncExternalStore(subscribeToPhoneWidth, () => phoneWidth?.matches ?? false);
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const onExplore = pathname === "/";
+  const current = onExplore ? new URLSearchParams(search).get("q") || "" : "";
+  const [text, setText] = useState(current);
+
+  useEffect(() => setText(current), [current]);
+
+  function submit(event) {
+    event.preventDefault();
+    const next = new URLSearchParams(onExplore ? search : "");
+    const keywords = text.trim();
+    if (keywords) next.set("q", keywords);
+    else next.delete("q");
+    next.delete("page");
+    next.delete("map_block");
+    const query = next.toString();
+    navigate(query ? `/?${query}` : "/");
+  }
+
+  return (
+    <form className="header-search" role="search" onSubmit={submit}>
+      <input type="search" name="q" value={text} maxLength={100}
+        onChange={(event) => setText(event.target.value)}
+        aria-label="Search past sales" placeholder={narrow ? "Search" : "Search address, flat type or floor area"} />
+      <button type="submit" aria-label="Search">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+      </button>
+    </form>
+  );
+}
+
 function AppContent() {
   const { ids } = useSelection();
   const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
+
+  useEffect(() => setMenuOpen(false), [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    closeButtonRef.current?.focus();
+    function closeOnEscape(event) {
+      if (event.key === "Escape") closeMenu();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    menuButtonRef.current?.focus();
+  }
+
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -20,7 +86,18 @@ function AppContent() {
             <span className="brand-mark" aria-hidden="true">H</span>
             <span>HDBMS</span>
           </Link>
-          <nav aria-label="Main navigation">
+          <button className="menu-button" type="button" ref={menuButtonRef}
+            aria-label="Open menu" aria-controls="main-navigation" aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}>
+            <RiMenuLine aria-hidden="true" />
+          </button>
+          <div className={menuOpen ? "nav-backdrop open" : "nav-backdrop"}
+            aria-hidden="true" onClick={closeMenu} />
+          <nav id="main-navigation" className={menuOpen ? "open" : ""} aria-label="Main navigation">
+            <button className="menu-close" type="button" ref={closeButtonRef}
+              aria-label="Close menu" onClick={closeMenu}>
+              <RiCloseLine aria-hidden="true" />
+            </button>
             <NavLink to="/" end className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Explore
             </NavLink>
@@ -34,7 +111,7 @@ function AppContent() {
               Admin
             </NavLink>
           </nav>
-          <span className="header-note">Resale data explorer</span>
+          <HeaderSearch />
         </div>
       </header>
       {pathname !== "/admin" && <SelectionBar />}

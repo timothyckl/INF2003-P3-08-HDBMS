@@ -1,11 +1,13 @@
 """Coordinate storage and geographical database queries."""
 
+import re
 from decimal import Decimal
 from itertools import groupby
 
 from pymongo.errors import PyMongoError
 from sqlalchemy import func, select
 
+from hdbms.database.queries import searchable, word_match
 from hdbms.models.schema import (
     BlockCoordinate,
     HdbBlock,
@@ -54,6 +56,78 @@ class LocationRepository:
                 select(func.count()).select_from(School)
             )
         return schools, total_schools
+
+    @staticmethod
+    def _name_filter(field, words):
+        """Every word must start a word in the name; apostrophes optional."""
+
+        def pattern(word):
+            return "'?".join(re.escape(letter) for letter in word)
+
+        return {
+            "$and": [
+                {
+                    field: {
+                        "$regex": "(^|[^A-Za-z0-9'])("
+                        + "|".join(pattern(alt) for alt in alternatives)
+                        + ")",
+                        "$options": "i",
+                    }
+                }
+                for alternatives in words
+            ]
+        }
+
+    def schools_named(self, words):
+        """Mapped schools whose names contain every word."""
+        name = searchable((School.school_name,))
+        with self.db.session() as session:
+            rows = session.execute(
+                select(
+                    School.school_name,
+                    SchoolCoordinate.latitude,
+                    SchoolCoordinate.longitude,
+                )
+                .join(
+                    SchoolCoordinate,
+                    School.location_id == SchoolCoordinate.location_id,
+                )
+                .where(
+                    SchoolCoordinate.status == "matched",
+                    *(word_match(name, word) for word in words),
+                )
+            ).all()
+        return [
+            dict(
+                name=row.school_name,
+                latitude=float(row.latitude),
+                longitude=float(row.longitude),
+            )
+            for row in rows
+        ]
+
+    def amenities_named(self, collection, words):
+        """MRT exits by station name, or hawker centres by name."""
+        field = {"mrt_exits": "STATION_NA", "hawker_centres": "NAME"}[
+            collection
+        ]
+        try:
+            documents = list(
+                self.db.mongo[collection].find(
+                    self._name_filter(f"properties.{field}", words),
+                    {"_id": 0, f"properties.{field}": 1, "geometry": 1},
+                )
+            )
+        except PyMongoError as exc:
+            raise RuntimeError("Amenity data is unavailable.") from exc
+        return [
+            dict(
+                name=document["properties"][field],
+                latitude=document["geometry"]["coordinates"][1],
+                longitude=document["geometry"]["coordinates"][0],
+            )
+            for document in documents
+        ]
 
     def nearby_documents(self, collection, lon, lat, radius):
         try:

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
 import { getJson } from "../api";
-import { address, money, recorded, saleMonth } from "../format";
+import { address, displayName, formatRadius, money, recorded, saleMonth } from "../format";
 import { useSelection } from "../selection";
-import TransactionFilters, { FILTER_NAMES } from "../TransactionFilters";
+import TransactionFilters, { FILTER_NAMES, FilterToggle } from "../TransactionFilters";
 import ExploreMap from "./ExploreMap";
 
 const PAGE_SIZE = 20;
@@ -11,8 +11,9 @@ const PAGE_SIZE = 20;
 const numberFormat = new Intl.NumberFormat("en-SG", { maximumFractionDigits: 2 });
 
 function SaleCard({ sale, returnTo, onOpen }) {
-  const { ids, add, remove } = useSelection();
+  const { ids, full, add, remove } = useSelection();
   const selected = ids.includes(sale.resale_id);
+  const label = { address: address(sale), month: saleMonth(sale.registration_month) };
   const detailParams = new URLSearchParams({ from: returnTo });
   return (
     <li className="sale-card">
@@ -22,7 +23,11 @@ function SaleCard({ sale, returnTo, onOpen }) {
           <span className="sale-id">Sale #{sale.resale_id}</span>
         </div>
         <div className="sale-card-main">
-          <h3>{address(sale)}</h3>
+          <h3>
+            <Link className="sale-card-link" to={`/sales/${sale.resale_id}?${detailParams}`} onClick={onOpen}>
+              {address(sale)}
+            </Link>
+          </h3>
           <p><span>{sale.town || "Town not recorded"}</span>
             <span>{sale.block_id == null ? "Block ID not recorded" : `Block #${recorded(sale.block_id)}`}</span>
           </p>
@@ -40,16 +45,24 @@ function SaleCard({ sale, returnTo, onOpen }) {
           <p className="sale-notice">Block property details are not recorded.</p>
         )}
         <div className="sale-actions">
-          <Link to={`/sales/${sale.resale_id}?${detailParams}`} onClick={onOpen}>
-            View sale details
-          </Link>
-          <button type="button" aria-pressed={selected}
-            onClick={() => selected ? remove(sale.resale_id) : add(sale.resale_id)}>
+          <button type="button" aria-pressed={selected} disabled={!selected && full}
+            title={!selected && full ? "Four sales are selected. Remove one to add another." : undefined}
+            onClick={() => selected ? remove(sale.resale_id) : add(sale.resale_id, label)}>
             {selected ? "Remove from comparison" : "Add to comparison"}
           </button>
         </div>
       </article>
     </li>
+  );
+}
+
+function MatchedPlace({ place, nearestFirst }) {
+  return (
+    <p className="section-help results-place">
+      Sales within {formatRadius(place.radius_metres)} of <strong>{displayName(place.name)}</strong> ({place.kind})
+      {place.kind === "MRT station" ? ", measured to its nearest exit" : ""}
+      {nearestFirst ? ", nearest first" : ""}. Distances are geographical, not walking distances.
+    </p>
   );
 }
 
@@ -226,13 +239,8 @@ export default function Explore() {
     <div className="page-wrap">
       <section className="page-intro">
         <div>
-          <p className="eyebrow">Explore the resale market</p>
-          <h1>Past HDB sales, clearly presented.</h1>
+          <h1>Past HDB sales</h1>
           <p>Search recorded resale transactions by place, price, time and property details.</p>
-        </div>
-        <div className="historical-note">
-          <span aria-hidden="true">↗</span>
-          <p>These are historical transactions, not homes currently for sale.</p>
         </div>
       </section>
 
@@ -249,13 +257,8 @@ export default function Explore() {
           )}
           {options.kind === "ready" && (
             <>
-              {!filtersOpen && (
-                <button className="mobile-filter-button" type="button"
-                  aria-controls="explore-filters" aria-expanded="false"
-                  onClick={openFilters}>
-                  Edit filters <span>{activeFilters} applied</span>
-                </button>
-              )}
+              <FilterToggle open={filtersOpen} count={activeFilters} controls="explore-filters"
+                onToggle={filtersOpen ? () => setFiltersOpen(false) : openFilters} />
               <div id="explore-filters" ref={filterControlsRef}
                 className={filtersOpen ? "" : "mobile-filters-collapsed"}>
                 <TransactionFilters key={apiQuery} params={params} options={options.data}
@@ -268,7 +271,6 @@ export default function Explore() {
         <section className="results-panel" aria-label="Historical sale results" ref={resultsRef}>
           <div className="results-header">
             <div>
-              <p className="eyebrow">Transaction records</p>
               <h2 tabIndex={-1} ref={resultsHeadingRef}>{view === "map" ? "Map locations" : "Search results"}</h2>
             </div>
             {results.kind === "ready" && (
@@ -281,6 +283,10 @@ export default function Explore() {
               </p>
             )}
           </div>
+
+          {results.kind === "ready" && results.data.place && (
+            <MatchedPlace place={results.data.place} nearestFirst={view === "list"} />
+          )}
 
           <div className="explore-view-switch" role="group" aria-label="Explore view">
             <button type="button" aria-pressed={view === "list"} onClick={() => changeView("list")}>Results</button>

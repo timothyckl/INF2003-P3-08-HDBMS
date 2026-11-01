@@ -4,7 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getJson } from "../api";
 import { money, recorded, saleMonth } from "../format";
-import TransactionFilters, { FILTER_NAMES } from "../TransactionFilters";
+import TransactionFilters, { FILTER_NAMES, FilterToggle } from "../TransactionFilters";
 
 const METRICS = [
   ["prices", "Mean and median resale prices", "S$"],
@@ -170,10 +170,8 @@ export default function Trends() {
         {options.kind === "error" && <div role="alert"><p>Filters are unavailable.</p>
           <button type="button" onClick={() => setOptionsRetry((n) => n + 1)}>Try again</button></div>}
         {options.kind === "ready" && <>
-          {!filtersOpen && <button className="mobile-filter-button" type="button"
-            aria-controls="trends-filters" aria-expanded="false" onClick={() => setFiltersOpen(true)}>
-            Edit filters <span>{activeFilters} applied</span>
-          </button>}
+          <FilterToggle open={filtersOpen} count={activeFilters} controls="trends-filters"
+            onToggle={() => setFiltersOpen((open) => !open)} />
           <div id="trends-filters" className={filtersOpen ? "" : "mobile-filters-collapsed"}>
             <TransactionFilters key={filters} params={filterParams}
               options={options.data} onApply={applyFilters} onClear={clearFilters} />

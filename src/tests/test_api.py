@@ -15,6 +15,14 @@ from hdbms.services.administration import AdministrationService
 from hdbms.services.analysis import AnalysisService
 
 
+def recording_service(seen):
+    """A service stub that records the filters it is given."""
+    return SimpleNamespace(
+        search_page=lambda filters, page, page_size: seen.append(filters)
+        or dict(total=0, items=[], place=None)
+    )
+
+
 def test_factory_is_lazy_and_accepts_injected_service(monkeypatch):
     def unexpected_database(_settings):
         raise AssertionError("The factory should not open a database.")
@@ -26,12 +34,8 @@ def test_factory_is_lazy_and_accepts_injected_service(monkeypatch):
     assert app.test_client().get("/api/missing").status_code == 404
 
     seen = []
-    service = SimpleNamespace(
-        count=lambda filters: seen.append(filters) or 0,
-        search=lambda *_: pytest.fail("Empty results should not be queried."),
-    )
     response = (
-        create_app(service)
+        create_app(recording_service(seen))
         .test_client()
         .get(
             "/api/transactions?flat_type=4%20ROOM&lease_min_months=600"
@@ -45,6 +49,7 @@ def test_factory_is_lazy_and_accepts_injected_service(monkeypatch):
         "total": 0,
         "page": 2,
         "page_size": 25,
+        "place": None,
     }
     assert seen[0].flat_type == "4 ROOM"
     assert seen[0].lease_min == 600
@@ -53,9 +58,8 @@ def test_factory_is_lazy_and_accepts_injected_service(monkeypatch):
 
 def test_explicit_filter_types_are_forwarded():
     seen = []
-    service = SimpleNamespace(count=lambda filters: seen.append(filters) or 0)
     response = (
-        create_app(service)
+        create_app(recording_service(seen))
         .test_client()
         .get(
             "/api/transactions?month_from=2025-01&month_to=2025-12"
@@ -110,6 +114,7 @@ def test_search_paginates_and_retains_missing_property(
         "total": 3,
         "page": 3,
         "page_size": 2,
+        "place": None,
     }
 
 
@@ -368,7 +373,9 @@ def test_search_does_not_access_mongo_when_it_is_unavailable(
 )
 def test_malformed_parameters_are_rejected_before_service(query):
     service = SimpleNamespace(
-        count=lambda _: pytest.fail("Invalid input reached the service."),
+        search_page=lambda *_: pytest.fail(
+            "Invalid input reached the service."
+        ),
     )
     response = (
         create_app(service).test_client().get(f"/api/transactions?{query}")
@@ -392,10 +399,10 @@ def test_reversed_filter_bounds_return_safe_validation_error():
 
 
 def test_database_failure_has_no_sensitive_details(caplog):
-    def fail(_filters):
+    def fail(*_):
         raise SQLAlchemyError("password=hidden-value")
 
-    client = create_app(SimpleNamespace(count=fail)).test_client()
+    client = create_app(SimpleNamespace(search_page=fail)).test_client()
     response = client.get("/api/transactions")
     assert response.status_code == 503
     assert response.json["error"]["code"] == "database_unavailable"

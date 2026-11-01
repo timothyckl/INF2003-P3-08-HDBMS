@@ -47,7 +47,6 @@ test("shows historical sales and labels every available filter", async () => {
   const fetcher = mockApi();
   openApp();
 
-  expect(screen.getByText(/not homes currently for sale/i)).toBeTruthy();
   expect(await screen.findByText("406 ANG MO KIO AVE 10")).toBeTruthy();
   expect(screen.getByText("S$500,000")).toBeTruthy();
   expect(screen.getByText("S$5,263.16")).toBeTruthy();
@@ -104,6 +103,61 @@ test("applies all search filters using API names and resets the page", async () 
   await waitFor(() => expect(document.activeElement).toBe(
     screen.getByRole("heading", { name: "Search results" }),
   ));
+});
+
+test("header search keeps filters and survives applying more filters", async () => {
+  const fetcher = mockApi();
+  openApp("/?town=BEDOK&page=3");
+  await screen.findByText("406 ANG MO KIO AVE 10");
+
+  const search = screen.getByRole("searchbox", { name: "Search past sales" });
+  fireEvent.change(search, { target: { value: "  bedok 4 room 90  " } });
+  fireEvent.submit(screen.getByRole("search"));
+
+  await waitFor(() => expect(window.location.search).toBe("?town=BEDOK&q=bedok+4+room+90"));
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
+    url === "/api/transactions?town=BEDOK&q=bedok+4+room+90&page_size=20",
+  )).toBe(true));
+
+  fireEvent.change(screen.getByLabelText("Flat type"), { target: { value: "4 ROOM" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() => expect(window.location.search).toContain("flat_type=4+ROOM"));
+  expect(new URLSearchParams(window.location.search).get("q")).toBe("bedok 4 room 90");
+
+  fireEvent.change(search, { target: { value: " " } });
+  fireEvent.submit(screen.getByRole("search"));
+  await waitFor(() => expect(window.location.search).not.toContain("q="));
+});
+
+test("a place-name search says which place the sales are near", async () => {
+  mockApi({
+    items: [sale], total: 1, page: 1, page_size: 20,
+    place: { name: "YISHUN MRT STATION", kind: "MRT station", radius_metres: 1000 },
+  });
+  openApp("/?q=yishun+mrt");
+
+  expect(await screen.findByText((_, element) => element?.className === "section-help results-place"
+    && element.textContent === "Sales within 1 km of Yishun MRT Station (MRT station), measured to "
+      + "its nearest exit, nearest first. Distances are geographical, not walking distances.")).toBeTruthy();
+});
+
+test("an address search does not name a place", async () => {
+  mockApi({ items: [sale], total: 1, page: 1, page_size: 20, place: null });
+  openApp("/?q=ang+mo+kio");
+
+  await screen.findByRole("article", { name: "Past sale 7" });
+  expect(document.querySelector(".results-place")).toBeNull();
+});
+
+test("header search starts a new Explore search from other pages", async () => {
+  mockApi();
+  openApp("/compare");
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search past sales" }),
+    { target: { value: "yishun" } });
+  fireEvent.submit(screen.getByRole("search"));
+
+  await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/?q=yishun"));
 });
 
 test("pagination, reload, back and forward follow the URL", async () => {
@@ -173,11 +227,41 @@ test("applied filters can be reopened from the compact mobile control", async ()
 
   const edit = screen.getByRole("button", { name: "Edit filters 1 applied" });
   expect(edit.getAttribute("aria-controls")).toBe("explore-filters");
+  expect(edit.getAttribute("aria-expanded")).toBe("false");
   expect(document.getElementById("explore-filters").className).toBe("mobile-filters-collapsed");
   fireEvent.click(edit);
+  expect(edit.getAttribute("aria-expanded")).toBe("true");
   expect(document.getElementById("explore-filters").className).toBe("");
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Town")));
   expect(screen.getByLabelText("Town").value).toBe("ANG MO KIO");
+  fireEvent.click(edit);
+  expect(edit.getAttribute("aria-expanded")).toBe("false");
+  expect(document.getElementById("explore-filters").className).toBe("mobile-filters-collapsed");
+});
+
+test("the menu button opens and closes the main navigation", async () => {
+  mockApi();
+  openApp();
+  await screen.findByRole("article", { name: "Past sale 7" });
+
+  const menu = screen.getByRole("button", { name: "Open menu" });
+  const nav = screen.getByRole("navigation", { name: "Main navigation" });
+  expect(menu.getAttribute("aria-controls")).toBe("main-navigation");
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(menu);
+  expect(menu.getAttribute("aria-expanded")).toBe("true");
+  expect(nav.className).toBe("open");
+  await waitFor(() => expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Close menu" }),
+  ));
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(nav.className).toBe("");
+  expect(document.activeElement).toBe(menu);
+
+  fireEvent.click(menu);
+  fireEvent.click(within(nav).getByRole("link", { name: "Trends" }));
+  await waitFor(() => expect(nav.className).toBe(""));
 });
 
 test("clear filters removes the page and all active criteria", async () => {

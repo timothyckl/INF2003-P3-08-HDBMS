@@ -1,13 +1,19 @@
 import React from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserRouter } from "react-router";
 import App from "../App";
+import { displayName } from "../format";
 
 vi.mock("./MapCanvas", () => ({ default: ({ layers, onSelect }) => <div data-testid="map-canvas">
   <button type="button" onClick={() => onSelect({ kind: "hdb_blocks", feature: layers.hdb_blocks.geojson.features[0] })}>
     Select mapped block
   </button>
+  <button type="button" onClick={() => onSelect({ kind: "schools", feature: layers.schools.geojson.features[0] })}>
+    Select mapped school
+  </button>
+  <ul aria-label="Drawn layers">{Object.entries(layers).map(([name, layer]) =>
+    <li key={name}>{name}: {layer.geojson.features.length}</li>)}</ul>
 </div> }));
 
 const block = {
@@ -35,7 +41,16 @@ function mapData(scope = "matching") {
       hdb_blocks: layer([block], "partial"),
       schools: layer([{ ...block, properties: { school_id: 2, label: "TEST SCHOOL" } }], "partial"),
       mrt_exits: layer([], "unavailable"),
-      hawker_centres: layer([{ ...block, properties: { source_id: "h1", label: "TEST HAWKER" } }]),
+      hawker_centres: layer([
+        {
+          type: "Feature", geometry: { type: "Point", coordinates: [103.8, 1.30225] },
+          properties: { source_id: "h0", label: "NEAR HAWKER" },
+        },
+        {
+          type: "Feature", geometry: { type: "Point", coordinates: [103.8, 1.48] },
+          properties: { source_id: "h1", label: "TEST HAWKER" },
+        },
+      ]),
     },
   };
 }
@@ -62,6 +77,10 @@ function mockApi() {
   return fetcher;
 }
 
+function findMapLayers() {
+  return screen.findByRole("group", { name: "Map layers" });
+}
+
 beforeEach(() => { sessionStorage.clear(); window.history.replaceState({}, "", "/"); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -69,21 +88,76 @@ test("matching map uses all transaction filters without search pagination", asyn
   const fetcher = mockApi();
   window.history.replaceState({}, "", "/?town=YISHUN&page=3&view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
-  expect(await screen.findByText(/1 of 2 HDB blocks mapped/)).toBeTruthy();
+  expect(await findMapLayers()).toBeTruthy();
   const urls = fetcher.mock.calls.map(([url]) => url);
   expect(urls.some((url) => url.includes("/api/transactions?") && url.includes("page=3") && !url.includes("view="))).toBe(true);
   expect(urls.some((url) => url.includes("/api/map/points?") && url.includes("town=YISHUN") && url.includes("scope=matching") && !url.includes("page="))).toBe(true);
-  expect(screen.getByText(/2 of 3 matching past sales mapped/)).toBeTruthy();
+  expect(screen.queryByText(/HDB blocks mapped/)).toBeNull();
   expect(screen.getByText("mrt exits data is unavailable.")).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: /MRT exits unavailable/ }).disabled).toBe(true);
   expect(screen.getByRole("checkbox", { name: "Hawker centres" }).disabled).toBe(false);
+  for (const name of ["HDB blocks", "Schools", "Hawker centres"]) {
+    expect(screen.getByRole("checkbox", { name }).checked).toBe(true);
+  }
+});
+
+test("amenities are limited to the radius slider around shown blocks", async () => {
+  mockApi();
+  window.history.replaceState({}, "", "/?view=map");
+  render(<BrowserRouter><App /></BrowserRouter>);
+
+  const slider = await screen.findByRole("slider", { name: /Show amenities within 2 km/ });
+  expect(slider.getAttribute("aria-valuetext")).toBe("2 km");
+  expect(slider.max).toBe("16");
+  expect(screen.getByText("1 school · 1 hawker centre")).toBeTruthy();
+  expect(await screen.findByText("hdb_blocks: 1")).toBeTruthy();
+  expect(screen.getByText("schools: 1")).toBeTruthy();
+  expect(screen.getByText("hawker_centres: 1")).toBeTruthy();
+
+  fireEvent.change(slider, { target: { value: "15" } });
+  expect(slider.getAttribute("aria-valuetext")).toBe("30 km");
+  expect(screen.getByText("hawker_centres: 2")).toBeTruthy();
+
+  fireEvent.change(slider, { target: { value: "16" } });
+  expect(slider.getAttribute("aria-valuetext")).toBe("50 km");
+
+  fireEvent.change(slider, { target: { value: "0" } });
+  expect(slider.getAttribute("aria-valuetext")).toBe("100 m");
+  expect(screen.getByText("1 school · 0 hawker centres")).toBeTruthy();
+});
+
+test("amenity details show the nearest amenities", async () => {
+  mockApi();
+  window.history.replaceState({}, "", "/?view=map");
+  render(<BrowserRouter><App /></BrowserRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "Select mapped school" }));
+
+  const panel = await screen.findByRole("region", { name: "Selected map location" });
+  expect(within(panel).getByRole("heading", { name: "Test School" })).toBeTruthy();
+  expect(within(panel).queryByText(/source record|Address/)).toBeNull();
+  expect(within(panel).getByText("None within 1 km")).toBeTruthy();
+  expect(within(panel).getByText("Unavailable")).toBeTruthy();
+  expect(within(panel).getByText("250 m away")).toBeTruthy();
+  expect(within(panel).queryByText("Test Hawker")).toBeNull();
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Near Hawker" }));
+  const hawker = await screen.findByRole("region", { name: "Selected map location" });
+  expect(within(hawker).getByRole("heading", { name: "Near Hawker" })).toBeTruthy();
+  expect(within(hawker).getByRole("button", { name: "Test School" })).toBeTruthy();
+});
+
+test("all-caps source names are title-cased without breaking acronyms", () => {
+  expect(displayName("CHIJ ST. NICHOLAS GIRLS' SCHOOL")).toBe("CHIJ St. Nicholas Girls' School");
+  expect(displayName("SCHOOL OF THE ARTS, SINGAPORE")).toBe("School of the Arts, Singapore");
+  expect(displayName("YISHUN MRT STATION")).toBe("Yishun MRT Station");
+  expect(displayName("Yishun Park Hawker Centre")).toBe("Yishun Park Hawker Centre");
 });
 
 test("all-block scope ignores filters and keeps zero-sale blocks honest", async () => {
   const fetcher = mockApi();
   window.history.replaceState({}, "", "/?town=YISHUN&view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
-  await screen.findByText(/1 of 2 HDB blocks mapped/);
+  await findMapLayers();
   fireEvent.click(screen.getByRole("button", { name: "All HDB blocks" }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
     url === "/api/map/points?scope=all")).toBe(true));
@@ -96,15 +170,18 @@ test("all-block scope ignores filters and keeps zero-sale blocks honest", async 
   expect(window.location.search).toContain("map_block=7");
 });
 
-test("map search is keyboard usable and returning from detail preserves the map URL", async () => {
-  mockApi();
-  window.history.replaceState({}, "", "/?view=map&map_scope=all");
+test("the header search narrows the map instead of a separate map search", async () => {
+  const fetcher = mockApi();
+  window.history.replaceState({}, "", "/?view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
-  await screen.findByText(/1 of 2 HDB blocks mapped/);
-  fireEvent.change(screen.getByRole("searchbox", { name: /Find a mapped block/ }), { target: { value: "YISHUN" } });
-  fireEvent.click(screen.getByRole("button", { name: /123 YISHUN AVE/ }));
-  expect(await screen.findByRole("region", { name: "Selected HDB block" })).toBeTruthy();
-  expect(window.location.search).toContain("map_block=7");
+  await findMapLayers();
+  expect(screen.queryByRole("searchbox", { name: /Find a mapped block/ })).toBeNull();
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search past sales" }), { target: { value: "yishun ave 4" } });
+  fireEvent.submit(screen.getByRole("search"));
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
+    url === "/api/map/points?q=yishun+ave+4&scope=matching")).toBe(true));
+  expect(new URLSearchParams(window.location.search).get("view")).toBe("map");
 });
 
 test("the list remains available when map data fails", async () => {

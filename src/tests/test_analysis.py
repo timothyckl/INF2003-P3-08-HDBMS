@@ -24,21 +24,22 @@ def test_invalid_filters_rejected_before_query():
         SearchFilters(price_min=500000, price_max=100000),
     ):
         with pytest.raises(ValueError):
-            analysis.search(filters)
+            analysis.search_page(filters)
 
 
 def test_search_forwards_page_size_without_changing_default():
     calls = []
     queries = SimpleNamespace(
+        count=lambda filters: 1,
         search=lambda filters, page, page_size: calls.append(
             (filters, page, page_size)
-        )
+        ),
     )
     analysis = AnalysisService(queries, None)
     filters = SearchFilters(flat_type="4 ROOM")
 
-    analysis.search(filters, page=2, page_size=25)
-    analysis.search(filters, page=1)
+    analysis.search_page(filters, page=2, page_size=25)
+    analysis.search_page(filters, page=1)
 
     assert calls == [(filters, 2, 25), (filters, 1, 50)]
 

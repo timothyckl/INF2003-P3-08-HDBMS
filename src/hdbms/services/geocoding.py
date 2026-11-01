@@ -9,36 +9,9 @@ from pathlib import Path
 
 import requests
 
-logger = logging.getLogger(__name__)
+from hdbms.models.records import ROAD_WORDS
 
-ROAD_WORDS = {
-    "AVE": "AVENUE",
-    "RD": "ROAD",
-    "ST": "STREET",
-    "DR": "DRIVE",
-    "CRES": "CRESCENT",
-    "CTRL": "CENTRAL",
-    "CTR": "CENTRE",
-    "CL": "CLOSE",
-    "PL": "PLACE",
-    "TER": "TERRACE",
-    "GDN": "GARDEN",
-    "GDNS": "GARDENS",
-    "HTS": "HEIGHTS",
-    "BT": "BUKIT",
-    "JLN": "JALAN",
-    "LOR": "LORONG",
-    "UPP": "UPPER",
-    "NTH": "NORTH",
-    "STH": "SOUTH",
-    "KG": "KAMPONG",
-    "PK": "PARK",
-    "IND": "INDUSTRIAL",
-    "MKT": "MARKET",
-    "SQ": "SQUARE",
-    "TG": "TANJONG",
-    "CWEALTH": "COMMONWEALTH",
-}
+logger = logging.getLogger(__name__)
 
 
 def normalise_address(value):

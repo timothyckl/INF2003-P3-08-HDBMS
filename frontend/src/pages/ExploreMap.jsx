@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { getJson } from "../api";
-import { money, recorded, saleMonth } from "../format";
+import { displayName, formatRadius, money, recorded, saleMonth } from "../format";
+import { MARKERS } from "../mapMarkers";
 
 const MapCanvas = lazy(() => import("./MapCanvas"));
 const LAYERS = [
@@ -10,6 +11,65 @@ const LAYERS = [
   ["mrt_exits", "MRT exits"],
   ["hawker_centres", "Hawker centres"],
 ];
+const AMENITIES = [
+  ["schools", "school", "schools"],
+  ["mrt_exits", "MRT exit", "MRT exits"],
+  ["hawker_centres", "hawker centre", "hawker centres"],
+];
+const RADII = [
+  100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 7500,
+  10000, 15000, 20000, 30000, 50000,
+];
+const DEFAULT_RADIUS = RADII.indexOf(2000);
+const METRES_PER_DEGREE = 111320;
+
+function distance([lng1, lat1], [lng2, lat2]) {
+  const rad = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * rad / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin((lng2 - lng1) * rad / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(a));
+}
+
+// Blocks are sorted by latitude so each amenity only checks blocks in its band.
+function nearbyFeatures(features, blocks, radius) {
+  const centres = blocks.map((block) => block.geometry.coordinates).sort((a, b) => a[1] - b[1]);
+  const band = radius / METRES_PER_DEGREE;
+  return features.filter(({ geometry: { coordinates } }) => {
+    let low = 0;
+    let high = centres.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (centres[middle][1] < coordinates[1] - band) low = middle + 1;
+      else high = middle;
+    }
+    for (let index = low; index < centres.length && centres[index][1] <= coordinates[1] + band; index += 1) {
+      if (distance(coordinates, centres[index]) <= radius) return true;
+    }
+    return false;
+  });
+}
+
+function RadiusControl({ index, setIndex, layers, blockCount }) {
+  const radius = formatRadius(RADII[index]);
+  const counts = AMENITIES.filter(([key]) => layers[key].status !== "unavailable").map(([key, one, many]) => {
+    const count = layers[key].geojson.features.length;
+    return `${recorded(count)} ${count === 1 ? one : many}`;
+  });
+  return <div className="map-radius">
+    <label htmlFor="map-radius">Show amenities within <strong>{radius}</strong> of the shown HDB blocks</label>
+    <input id="map-radius" type="range" min="0" max={RADII.length - 1} step="1" value={index}
+      aria-valuetext={radius} onChange={(event) => setIndex(Number(event.target.value))} />
+    <div className="map-radius-scale" aria-hidden="true">
+      <span>{formatRadius(RADII[0])}</span><span>{formatRadius(RADII.at(-1))}</span>
+    </div>
+    <p>{blockCount === 0 ? "No HDB blocks are shown, so no amenities are nearby." : counts.join(" · ")}</p>
+  </div>;
+}
+
+function MapKey({ name }) {
+  const { color, Icon } = MARKERS[name];
+  return <span className="map-key" style={{ background: color }} aria-hidden="true"><Icon /></span>;
+}
 
 function LayerControls({ layers, visible, setVisible }) {
   return <fieldset className="map-layers">
@@ -19,21 +79,78 @@ function LayerControls({ layers, visible, setVisible }) {
       return <label key={key}>
         <input type="checkbox" checked={visible[key] && !unavailable} disabled={unavailable}
           onChange={(event) => setVisible((previous) => ({ ...previous, [key]: event.target.checked }))} />
-        <span className={`map-key map-key-${key}`} aria-hidden="true" />
+        <MapKey name={key} />
         {label}{unavailable && <span className="map-layer-note">unavailable</span>}
       </label>;
     })}
   </fieldset>;
 }
 
-function AmenitySelection({ selected }) {
-  const { kind, feature } = selected;
+const NEARBY_RADIUS = 1000;
+const NEARBY_LIMIT = 3;
+const NEARBY_TITLES = { schools: "Schools", mrt_exits: "MRT stations", hawker_centres: "Hawker centres" };
+
+function featureId(properties) {
+  return properties.school_id ?? properties.source_id;
+}
+
+function formatDistance(metres) {
+  if (metres < 10) return "Same site";
+  return metres < 1000 ? `${Math.round(metres / 10) * 10} m away` : `${(metres / 1000).toFixed(1)} km away`;
+}
+
+// The nearest few of each amenity type, with MRT exits grouped by station.
+function nearbyAmenities(kind, feature, layers) {
+  const origin = feature.geometry.coordinates;
+  return AMENITIES.map(([key]) => {
+    if (layers[key].status === "unavailable") return [key, null];
+    const stations = new Set();
+    const items = layers[key].geojson.features
+      .filter((other) => key !== kind || featureId(other.properties) !== featureId(feature.properties))
+      .map((other) => ({ feature: other, metres: distance(origin, other.geometry.coordinates) }))
+      .filter(({ metres }) => metres <= NEARBY_RADIUS)
+      .sort((a, b) => a.metres - b.metres)
+      .filter(({ feature: other }) => {
+        if (key !== "mrt_exits") return true;
+        if (stations.has(other.properties.station_name)) return false;
+        stations.add(other.properties.station_name);
+        return true;
+      })
+      .slice(0, NEARBY_LIMIT);
+    return [key, items];
+  });
+}
+
+function amenityName(kind, properties) {
+  return kind === "mrt_exits"
+    ? `${displayName(properties.station_name)} · ${properties.exit_code}`
+    : displayName(properties.label);
+}
+
+function AmenitySelection({ selected, layers, onSelect }) {
+  const { kind } = selected;
+  // Map clicks return MapLibre's copy of a feature; use the original record.
+  const feature = layers[kind].geojson.features.find((item) =>
+    featureId(item.properties) === featureId(selected.feature.properties)) || selected.feature;
   const labels = { schools: "School", mrt_exits: "MRT exit", hawker_centres: "Hawker centre" };
   return <section className="map-detail panel" aria-label="Selected map location">
     <p className="eyebrow">{labels[kind]}</p>
-    <h3>{feature.properties.label}</h3>
-    {kind === "mrt_exits" && <p>{feature.properties.station_name} · Exit {feature.properties.exit_code}</p>}
-    <p className="section-help">This marker represents a source record, not a resale listing.</p>
+    <h3>{kind === "mrt_exits" ? displayName(feature.properties.station_name) : displayName(feature.properties.label)}</h3>
+    {kind === "mrt_exits" && <p>{feature.properties.exit_code}</p>}
+    <div className="map-detail-group map-detail-group-plain">
+      <h4>Nearby amenities</h4>
+      {nearbyAmenities(kind, feature, layers).map(([key, items]) => <div className="map-nearby-list" key={key}>
+        <h5><MapKey name={key} />{NEARBY_TITLES[key]}</h5>
+        {items === null ? <p>Unavailable</p> : items.length === 0 ? <p>None within 1 km</p> : <ul>
+          {items.map(({ feature: other, metres }) => <li key={featureId(other.properties)}>
+            <button type="button" onClick={() => onSelect({ kind: key, feature: other })}>
+              {amenityName(key, other.properties)}
+            </button>
+            <span>{formatDistance(metres)}</span>
+          </li>)}
+        </ul>}
+      </div>)}
+    </div>
   </section>;
 }
 
@@ -136,9 +253,9 @@ function BlockSelection({ selected, scope, filters, returnTo, onOpen }) {
 export default function ExploreMap({ filters, scope, setScope, selectedBlockId, onSelectBlock, returnTo, onOpen }) {
   const [request, setRequest] = useState({ kind: "loading" });
   const [retry, setRetry] = useState(0);
-  const [visible, setVisible] = useState({ hdb_blocks: true, schools: false, mrt_exits: false, hawker_centres: false });
+  const [visible, setVisible] = useState({ hdb_blocks: true, schools: true, mrt_exits: true, hawker_centres: true });
   const [selected, setSelected] = useState(null);
-  const [search, setSearch] = useState("");
+  const [radiusIndex, setRadiusIndex] = useState(DEFAULT_RADIUS);
   const detailRef = useRef(null);
   const effectiveFilters = scope === "matching" ? filters : "";
 
@@ -155,6 +272,16 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
   }, [effectiveFilters, scope, retry]);
 
   const blocks = request.kind === "ready" ? request.data.layers.hdb_blocks.geojson.features : [];
+  const layers = useMemo(() => {
+    if (request.kind !== "ready") return null;
+    const shown = { ...request.data.layers };
+    for (const [key] of AMENITIES) {
+      const layer = shown[key];
+      shown[key] = { ...layer, geojson: { ...layer.geojson,
+        features: nearbyFeatures(layer.geojson.features, blocks, RADII[radiusIndex]) } };
+    }
+    return shown;
+  }, [request, blocks, radiusIndex]);
   useEffect(() => {
     if (request.kind !== "ready" || !selectedBlockId) return;
     const feature = blocks.find((item) => String(item.properties.block_id) === selectedBlockId);
@@ -165,18 +292,8 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
   function chooseLocation(value) {
     setSelected(value);
     onSelectBlock(value.kind === "hdb_blocks" ? value.feature.properties.block_id : null);
-    window.setTimeout(() => {
-      if (window.innerWidth <= 860) detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      detailRef.current?.focus({ preventScroll: true });
-    }, 0);
+    window.setTimeout(() => detailRef.current?.focus({ preventScroll: true }), 0);
   }
-  const matches = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (term.length < 2) return [];
-    return blocks.filter((feature) =>
-      `${feature.properties.label} ${feature.properties.town || ""}`.toLowerCase().includes(term)
-    ).slice(0, 8);
-  }, [blocks, search]);
 
   return <div className="explore-map">
     <div className="map-scope panel" role="group" aria-label="Map scope">
@@ -194,35 +311,21 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
       <button type="button" onClick={() => setRetry((n) => n + 1)}>Try again</button>
     </div>}
     {request.kind === "ready" && <>
-      <p className="map-coverage">
-        {recorded(request.data.coverage.hdb_blocks.mapped)} of {recorded(request.data.coverage.hdb_blocks.total)} HDB blocks mapped
-        {scope === "matching" && <> · {recorded(request.data.coverage.transactions.mapped)} of {recorded(request.data.coverage.transactions.total)} matching past sales mapped</>}
-      </p>
       {request.data.notices.length > 0 && <div className="map-notices" role="status">
         {request.data.notices.map((notice) => <p key={notice}>{notice}</p>)}
       </div>}
       <LayerControls layers={request.data.layers} visible={visible} setVisible={setVisible} />
-      <div className="map-search">
-        <label htmlFor="map-block-search">Find a mapped block by address or town</label>
-        <input id="map-block-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)}
-          placeholder="For example, Yishun Ave 4" />
-        {search.trim().length >= 2 && <div className="map-search-results">
-          {matches.length === 0 ? <p>No mapped blocks found in this view.</p> : <ul>{matches.map((feature) => <li key={feature.properties.block_id}>
-            <button type="button" onClick={() => { chooseLocation({ kind: "hdb_blocks", feature }); setSearch(""); }}>
-              {feature.properties.label} · {feature.properties.town || "Town not recorded"}
-            </button>
-          </li>)}</ul>}
-        </div>}
-      </div>
+      <RadiusControl index={radiusIndex} setIndex={setRadiusIndex} layers={layers} blockCount={blocks.length} />
       {blocks.length === 0 && <p className="map-empty">No HDB blocks with mapped coordinates are available in this scope.</p>}
       <div className={`map-stage${selected ? " has-selection" : ""}`}>
         <Suspense fallback={<div className="feedback" role="status">Starting map…</div>}>
-          <MapCanvas layers={request.data.layers} visible={visible} selected={selected} onSelect={chooseLocation} />
+          <MapCanvas layers={layers} visible={visible} selected={selected} onSelect={chooseLocation} />
         </Suspense>
         {selected && <div className="map-selection" ref={detailRef} tabIndex={-1}>
           {selected.kind === "hdb_blocks" ? <BlockSelection key={selected.feature.properties.block_id}
             selected={selected} scope={scope} filters={filters} returnTo={returnTo} onOpen={onOpen} />
-            : <AmenitySelection selected={selected} />}
+            : <AmenitySelection key={`${selected.kind}-${featureId(selected.feature.properties)}`}
+              selected={selected} layers={request.data.layers} onSelect={chooseLocation} />}
         </div>}
       </div>
     </>}

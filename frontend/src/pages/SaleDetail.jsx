@@ -76,7 +76,7 @@ export default function SaleDetail() {
   const { saleId } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { ids, add, remove } = useSelection();
+  const { ids, full, add, remove } = useSelection();
   const [detail, setDetail] = useState({ kind: "loading" });
   const [nearby, setNearby] = useState({ kind: "loading" });
   const [related, setRelated] = useState({ kind: "loading" });
@@ -157,8 +157,11 @@ export default function SaleDetail() {
           <p className="detail-subtitle">{detail.data.block.town || "Town not recorded"} · {saleMonth(detail.data.sale.registration_month)}</p>
           <p className="detail-price"><span>Resale price</span><strong>{money(detail.data.sale.resale_price)}</strong></p>
           <p className="section-help">This is a recorded past sale, not a home currently for sale.</p>
-          <button className="secondary-button" type="button" aria-pressed={selected}
-            onClick={() => selected ? remove(Number(saleId)) : add(Number(saleId))}>
+          <button className="secondary-button" type="button" aria-pressed={selected} disabled={!selected && full}
+            title={!selected && full ? "Four sales are selected. Remove one to add another." : undefined}
+            onClick={() => selected ? remove(Number(saleId)) : add(Number(saleId), {
+              address: address(detail.data.block), month: saleMonth(detail.data.sale.registration_month),
+            })}>
             {selected ? "Remove from comparison" : "Add to comparison"}
           </button>
         </header>

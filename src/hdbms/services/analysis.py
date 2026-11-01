@@ -1,7 +1,18 @@
 """Application search and comparison workflows."""
 
+from dataclasses import replace
+from itertools import groupby
+from operator import itemgetter
+
+from hdbms.models.keywords import Place
 from hdbms.models.records import SearchFilters
+from hdbms.services.keywords import parse_keywords
 from hdbms.services.validation import validate_filters
+
+NAMED_AMENITIES = {
+    "mrt_exits": "MRT station",
+    "hawker_centres": "hawker centre",
+}
 
 
 class AnalysisService:
@@ -13,13 +24,56 @@ class AnalysisService:
     def choices(self):
         return self.queries.choices()
 
-    def count(self, filters):
+    def _prepare(self, filters):
+        """Validate and parse once; use a named place if no address matches."""
         validate_filters(filters)
-        return self.queries.count(filters)
+        if not filters.keywords:
+            return filters, None
+        filters = replace(filters, terms=parse_keywords(filters.keywords))
+        place = self._named_place(filters)
+        if place is not None:
+            filters = replace(filters, near=place.points)
+        return filters, place
 
-    def search(self, filters, page=1, page_size=50):
-        validate_filters(filters)
-        return self.queries.search(filters, page, page_size)
+    def _named_place(self, filters):
+        words = filters.terms.words
+        if not words or self.locations is None or self.queries.any(filters):
+            return None
+        places = [
+            Place(
+                row["name"], "school", ((row["latitude"], row["longitude"]),)
+            )
+            for row in self.locations.schools_named(words)
+        ]
+        for collection, kind in NAMED_AMENITIES.items():
+            try:
+                rows = self.locations.amenities_named(collection, words)
+            except RuntimeError:
+                continue  # PostgreSQL schools still resolve without MongoDB.
+            # MRT exits stay separate points so distance uses the nearest one.
+            rows.sort(key=itemgetter("name"))
+            places += [
+                Place(
+                    name,
+                    kind,
+                    tuple(
+                        (row["latitude"], row["longitude"]) for row in group
+                    ),
+                )
+                for name, group in groupby(rows, key=itemgetter("name"))
+            ]
+        # The name with the fewest extra words is the closest match.
+        return min(
+            places,
+            key=lambda place: (len(place.name.split()), place.name),
+            default=None,
+        )
+
+    def search_page(self, filters, page=1, page_size=50):
+        filters, place = self._prepare(filters)
+        total = self.queries.count(filters)
+        items = self.queries.search(filters, page, page_size) if total else []
+        return dict(total=total, items=items, place=place)
 
     def selected(self, identifiers):
         return self.queries.selected(identifiers)
@@ -42,7 +96,7 @@ class AnalysisService:
         return selected
 
     def block_sales(self, block_id, filters, page=1, page_size=50):
-        validate_filters(filters)
+        filters, _ = self._prepare(filters)
         block = self.queries.block(block_id)
         if block is None:
             return None
@@ -67,15 +121,15 @@ class AnalysisService:
         return dict(block=block, **self.amenities.nearby(block_id, radius))
 
     def summaries(self, filters, by="month"):
-        validate_filters(filters)
+        filters, _ = self._prepare(filters)
         return self.queries.summaries(filters, by)
 
     def map_points(self, filters, scope="matching"):
-        validate_filters(filters)
         if scope not in {"matching", "all"}:
             raise ValueError("Unknown map scope.")
         if scope == "all" and filters != SearchFilters():
             raise ValueError("All HDB blocks cannot use sale filters.")
+        filters, _ = self._prepare(filters)
         rows = self.queries.map_blocks(filters, scope)
         mapped = [row for row in rows if row["coordinate_status"] == "matched"]
         transactions = sum(row["transactions_in_scope"] for row in rows)

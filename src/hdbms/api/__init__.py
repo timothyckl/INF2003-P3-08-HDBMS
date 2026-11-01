@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
 from hdbms.api.transactions import InvalidQuery, transactions
+from hdbms.services.keywords import InvalidSearch
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +106,7 @@ def create_app(
     app.register_blueprint(admin, url_prefix="/api/admin")
 
     @app.errorhandler(InvalidQuery)
+    @app.errorhandler(InvalidSearch)
     def invalid_query(exc):
         return _error("invalid_request", str(exc), 400)
 

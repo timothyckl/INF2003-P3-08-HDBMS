@@ -76,23 +76,54 @@ a time. A card shows the recorded sale month, address, price, flat type, floor
 area, and price per square metre. **Not recorded** means the source data lacks
 that field; it is different from a recorded zero.
 
-Choose **View sale details** for a sale's property, block, nearby amenities,
+Choose a sale's address for its property, block, nearby amenities,
 and other recorded sales at the same block. **Back to results** returns to the
 filtered Explore search and its previous position. A direct detail link falls
 back to Explore.
 
+## Search past sales
+
+Type in the search bar at the top of any page and press Enter. Explore opens
+with the matching sales and keeps any filters you have applied. Search again
+with an empty box, or choose **Clear all**, to remove the search. Closer
+matches come first, then the most recent sales. The search understands:
+
+- **Addresses:** block number, street, and town, such as
+  `406 Ang Mo Kio Ave 10`. Full road words match their abbreviations, so
+  `Avenue` finds `AVE`. `Blk` and `Block` are ignored.
+- **Flat types:** such as `4 room`, `4-room`, or `5rm`.
+- **Numbers:** a plain number matches a block or street number, or a floor
+  area within 10 percent. Exact block and street numbers come first, then the
+  closest floor areas. Add a unit, such as `90 sqm` or `90 m2`, to match floor
+  area only.
+- **Place names:** when the words match no address, the search looks for a
+  school, MRT station, or hawker centre with every word in its name. It shows
+  sales at HDB blocks within 1 km of that place, nearest first. Distance to an
+  MRT station is to its nearest recorded exit. Distances are straight-line,
+  not walking distances. Explore names the matched place above the results.
+
+Every word must match. A search can have up to 100 characters and eight terms;
+a longer one shows an error. The map and Trends use the same search.
+
 ## Use the map
 
 Choose **Map** in Explore. **Matching past sales** shows distinct mapped HDB
-blocks with sales matching the current filters, across all result pages.
-**All HDB blocks** shows every block with a confirmed map location, including
-blocks without recorded sales; sale filters do not apply in that scope. The
-scope changes only when you choose it. Turn HDB, school, MRT-exit, and
-hawker-centre layers on or off. Use the address/town search or select a marker
-to inspect a place. Clusters group nearby markers until you zoom in.
+blocks with sales matching the current filters and search, across all result
+pages. **All HDB blocks** shows every block with a confirmed map location,
+including blocks without recorded sales; sale filters do not apply in that
+scope. The scope changes only when you choose it. The map opens zoomed to fit
+the shown blocks and their nearby amenities. HDB, school, MRT-exit, and
+hawker-centre layers start on; turn any of them off. School, MRT-exit, and
+hawker-centre markers appear only within the distance chosen with
+**Show amenities within**, from 100 m to 50 km (2 km at first), of a shown
+block. Use the search bar to find a particular block. Select a block marker
+for its past sales and nearby amenities. Select a school, MRT exit, or hawker
+centre to list the nearest of each within 1 km. Clusters group nearby blocks
+until you zoom in.
 
-The coverage message shows how many blocks and sales have confirmed map
-locations. A sale at an unmapped block remains in Explore search even though
+A notice lists any blocks that cannot appear on the map because their
+locations could not be confirmed. A sale at an unmapped block remains in
+Explore search even though
 it cannot have a map marker. A block without recorded sales does not offer a
 sale-detail action. A missing amenity collection is labelled unavailable;
 an available collection with no nearby result shows zero.
@@ -137,13 +168,15 @@ checks for changes even when requests bypass the page.
 
 ## If something is unavailable
 
-- **No results:** Clear or widen filters. An out-of-range page can be reset to
-  page 1.
+- **No results:** Clear or widen filters, or use fewer search words. An
+  out-of-range page can be reset to page 1.
 - **Search or chart error:** Confirm Docker and Flask are running, then retry.
-  MongoDB is not required for PostgreSQL transaction search or trends.
-- **Map or nearby data unavailable:** Check the displayed coverage and source
-  status. Unresolved block coordinates and failed amenity collections do not
-  delete sale records.
+  MongoDB is not required for PostgreSQL transaction search or trends. While
+  MongoDB is unavailable, place-name search still finds schools but not MRT
+  stations or hawker centres.
+- **Map or nearby data unavailable:** Check the map notices and source status.
+  Unresolved block coordinates and failed amenity collections do not delete
+  sale records.
 - **Admin sign-in fails:** Check the configured username and password in the
   local `.env`; no default password is supplied.
 

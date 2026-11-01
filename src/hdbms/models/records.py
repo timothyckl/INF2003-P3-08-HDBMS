@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from hdbms.models.keywords import Keywords
+
 PROPERTY_FLAGS = (
     "residential",
     "commercial",
@@ -35,7 +37,34 @@ STOCK_COLUMNS = (
     "3room_rental",
     "other_room_rental",
 )
-
+ROAD_WORDS = {
+    "AVE": "AVENUE",
+    "RD": "ROAD",
+    "ST": "STREET",
+    "DR": "DRIVE",
+    "CRES": "CRESCENT",
+    "CTRL": "CENTRAL",
+    "CTR": "CENTRE",
+    "CL": "CLOSE",
+    "PL": "PLACE",
+    "TER": "TERRACE",
+    "GDN": "GARDEN",
+    "GDNS": "GARDENS",
+    "HTS": "HEIGHTS",
+    "BT": "BUKIT",
+    "JLN": "JALAN",
+    "LOR": "LORONG",
+    "UPP": "UPPER",
+    "NTH": "NORTH",
+    "STH": "SOUTH",
+    "KG": "KAMPONG",
+    "PK": "PARK",
+    "IND": "INDUSTRIAL",
+    "MKT": "MARKET",
+    "SQ": "SQUARE",
+    "TG": "TANJONG",
+    "CWEALTH": "COMMONWEALTH",
+}
 
 AMENITIES = ("hawker_centres", "mrt_exits")
 
@@ -67,3 +96,8 @@ class SearchFilters:
     lease_min: Optional[int] = None
     completed_from: Optional[int] = None
     residential: Optional[bool] = None
+    keywords: Optional[str] = None
+    # Prepared by the search service: parsed keywords and, when they name a
+    # place rather than an address, that place's points (latitude, longitude).
+    terms: Optional[Keywords] = None
+    near: tuple[tuple[float, float], ...] = ()
