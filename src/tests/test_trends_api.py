@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
+from hdbms.errors import DatabaseUnavailable
 from hdbms.api import create_app
 from hdbms.models.records import SearchFilters
 from hdbms.services.analysis import AnalysisService
@@ -128,6 +129,7 @@ def test_no_matching_sales_returns_empty_items():
         "price_min=NaN",
         "page=1",
         "page_size=50",
+        "q=green%20secondary",
     ],
 )
 def test_invalid_parameters_are_400(query):
@@ -155,7 +157,9 @@ def test_inconsistent_filter_bounds_are_422():
 
 def test_postgresql_failure_has_safe_response(caplog):
     def fail(*_args, **_kwargs):
-        raise SQLAlchemyError("password=hidden")
+        raise DatabaseUnavailable("PostgreSQL") from SQLAlchemyError(
+            "password=hidden"
+        )
 
     response = (
         create_app(SimpleNamespace(summaries=fail))

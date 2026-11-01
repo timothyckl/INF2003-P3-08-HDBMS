@@ -13,6 +13,8 @@ const METRICS = [
   ["transactions", "Recorded sales", "sales"],
   ["mean_price_per_sqm", "Mean price per m²", "S$/m²"],
 ];
+// Trends has no keyword search, so a place search term is never applied.
+const TREND_FILTERS = FILTER_NAMES.filter((name) => name !== "q");
 
 function chartMonths(items) {
   if (items.length < 2) return items;
@@ -106,11 +108,13 @@ export default function Trends() {
   const [params, setParams] = useSearchParams();
   const by = params.get("by") || "month";
   const filterParams = new URLSearchParams();
-  for (const name of FILTER_NAMES) {
+  for (const name of TREND_FILTERS) {
     if (params.has(name)) filterParams.set(name, params.get(name));
   }
   const filters = filterParams.toString();
-  const query = new URLSearchParams(params).toString();
+  const trendParams = new URLSearchParams(filterParams);
+  if (params.has("by")) trendParams.set("by", params.get("by"));
+  const query = trendParams.toString();
   const [options, setOptions] = useState({ kind: "loading" });
   const [result, setResult] = useState({ kind: "loading" });
   const [optionsRetry, setOptionsRetry] = useState(0);
@@ -157,7 +161,7 @@ export default function Trends() {
   const invalid = result.error?.status === 400 || result.error?.status === 422;
   const items = result.kind === "ready" ? result.data.items : [];
   const total = items.reduce((sum, item) => sum + item.transactions, 0);
-  const activeFilters = FILTER_NAMES.filter((name) => params.has(name)).length;
+  const activeFilters = TREND_FILTERS.filter((name) => params.has(name)).length;
 
   return <div className="page-wrap">
     <header className="page-intro"><div><p className="eyebrow">Historical analysis</p>

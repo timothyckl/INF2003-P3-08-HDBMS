@@ -9,6 +9,7 @@ from pymongo.errors import PyMongoError
 from sqlalchemy.exc import SQLAlchemyError
 
 from hdbms import cli
+from hdbms.errors import DatabaseUnavailable
 
 
 def fail(error):
@@ -56,6 +57,31 @@ def test_database_operation_failure_is_safe(
     assert backend in caplog.text
     assert type(error).__name__ in caplog.text
     assert "setup" in caplog.text
+    assert "Database operation failed" in output.err
+    assert "hidden-value" not in caplog.text + output.err
+
+
+def test_translated_database_failure_is_not_reported_as_geocoding(
+    monkeypatch, cli_database, caplog, capsys
+):
+    def translated_failure(_db):
+        try:
+            raise SQLAlchemyError("password=hidden-value")
+        except SQLAlchemyError as exc:
+            raise DatabaseUnavailable("PostgreSQL") from exc
+
+    monkeypatch.setattr(sys, "argv", ["hdbms", "setup"])
+    monkeypatch.setattr(cli, "configure_databases", translated_failure)
+
+    with (
+        caplog.at_level(logging.ERROR),
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        cli.main()
+
+    output = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert "PostgreSQL (SQLAlchemyError)" in caplog.text
     assert "Database operation failed" in output.err
     assert "hidden-value" not in caplog.text + output.err
     assert all(record.exc_info is None for record in caplog.records)

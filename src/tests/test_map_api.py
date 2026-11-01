@@ -6,6 +6,7 @@ import pytest
 from pymongo.errors import ConnectionFailure
 from sqlalchemy.exc import SQLAlchemyError
 
+from hdbms.errors import DatabaseUnavailable
 from hdbms.api import create_app
 from hdbms.database.locations import LocationRepository
 from hdbms.database.queries import Queries
@@ -296,7 +297,9 @@ def test_map_rejects_reversed_filter_bounds(map_data):
 
 def test_map_hides_postgres_errors(caplog):
     def fail(*_args):
-        raise SQLAlchemyError("password=hidden")
+        raise DatabaseUnavailable("PostgreSQL") from SQLAlchemyError(
+            "password=hidden"
+        )
 
     response = (
         create_app(SimpleNamespace(map_points=fail))

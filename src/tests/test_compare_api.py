@@ -7,6 +7,7 @@ import pytest
 from pymongo.errors import ConnectionFailure
 from sqlalchemy.exc import SQLAlchemyError
 
+from hdbms.errors import DatabaseUnavailable
 from hdbms.api import create_app
 from hdbms.database.locations import LocationRepository
 from hdbms.database.queries import Queries
@@ -268,7 +269,9 @@ def test_invalid_comparison_request_is_400(query):
 
 def test_postgres_error_is_safe(caplog):
     def fail(*_args):
-        raise SQLAlchemyError("password=hidden")
+        raise DatabaseUnavailable("PostgreSQL") from SQLAlchemyError(
+            "password=hidden"
+        )
 
     response = (
         create_app(SimpleNamespace(compare_selected=fail))

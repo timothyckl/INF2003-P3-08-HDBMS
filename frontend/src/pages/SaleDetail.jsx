@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { getJson } from "../api";
-import { address, money, recorded, saleMonth } from "../format";
+import { address, formatRadius, money, recorded, saleMonth } from "../format";
 import { useSelection } from "../selection";
 
 const MAX_ID = 9223372036854775807n;
@@ -34,7 +34,7 @@ function SectionError({ title, retry }) {
 function Nearby({ data }) {
   return (
     <>
-      <p className="section-help">Within {recorded(data.radius_m, " m")}. Distances are geographical, not walking distances.</p>
+      <p className="section-help">Within {formatRadius(data.radius_m)}. Distances are geographical, not walking distances.</p>
       {data.location === null && <p className="sale-notice">Block coordinates are unavailable. Nearby results cannot be calculated.</p>}
       {data.notices?.map((notice) => <p className="sale-notice" key={notice}>{notice}</p>)}
       <div className="amenity-grid">
@@ -204,7 +204,7 @@ export default function SaleDetail() {
         <section className="detail-section panel" aria-labelledby="nearby-heading">
           <div className="section-heading"><h2 id="nearby-heading">Nearby amenities</h2>
             <label>Radius <select value={radius} onChange={(event) => setRadius(Number(event.target.value))}>
-              {[100, 500, 1000, 2000, 5000].map((value) => <option value={value} key={value}>{recorded(value, " m")}</option>)}
+              {[100, 500, 1000, 2000, 5000].map((value) => <option value={value} key={value}>{formatRadius(value)}</option>)}
             </select></label>
           </div>
           {blockId == null ? <p>Block information is unavailable.</p> : nearby.kind === "loading"

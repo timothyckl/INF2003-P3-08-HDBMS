@@ -108,7 +108,9 @@ export function SelectionBar() {
           {ids.map((id) => (
             <li key={id}>
               {labels[id]
-                ? <span>{labels[id].address} <small>{labels[id].month}</small></span>
+                ? <span className="selection-label">
+                  {labels[id].address} <small>{labels[id].month} · Sale #{id}</small>
+                </span>
                 : <span>Sale #{id}</span>}
               <button type="button" onClick={() => remove(id)} aria-label={`Remove ${saleName(labels, id)}`}>
                 Remove

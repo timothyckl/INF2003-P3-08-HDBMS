@@ -14,6 +14,7 @@ from hdbms.database.imports import ImportRepository
 from hdbms.database.locations import LocationRepository
 from hdbms.services.imports import Importer
 from hdbms.database.setup import configure_databases
+from hdbms.errors import DatabaseUnavailable, RecordConflict
 from hdbms.models.records import AMENITIES
 from hdbms.services.audit import DataAuditService
 from hdbms.services.geocoding import Geocoder
@@ -137,6 +138,29 @@ def main():
                 parser.exit(1, "Data reconciliation failed.\n")
     except (ValueError, PermissionError) as exc:
         parser.exit(1, f"{exc}\n")
+    except (
+        DatabaseUnavailable,
+        RecordConflict,
+        SQLAlchemyError,
+        PyMongoError,
+    ) as exc:
+        translated = isinstance(exc, (DatabaseUnavailable, RecordConflict))
+        backend = getattr(
+            exc,
+            "backend",
+            "MongoDB" if isinstance(exc, PyMongoError) else "PostgreSQL",
+        )
+        logger.error(
+            "The %s command failed in %s (%s).",
+            args.command,
+            backend,
+            type(exc.__cause__ if translated else exc).__name__,
+        )
+        parser.exit(
+            1,
+            "Database operation failed. Check configuration, service "
+            "health and data constraints.\n",
+        )
     except RuntimeError:
         logger.error("The %s command failed (RuntimeError).", args.command)
         message = (
@@ -145,19 +169,6 @@ def main():
             else "Operation failed. Check local services.\n"
         )
         parser.exit(1, message)
-    except (SQLAlchemyError, PyMongoError) as exc:
-        backend = "MongoDB" if isinstance(exc, PyMongoError) else "PostgreSQL"
-        logger.error(
-            "The %s command failed in %s (%s).",
-            args.command,
-            backend,
-            type(exc).__name__,
-        )
-        parser.exit(
-            1,
-            "Database operation failed. Check configuration, service "
-            "health and data constraints.\n",
-        )
     finally:
         if db is not None:
             db.close()

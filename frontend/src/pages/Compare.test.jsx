@@ -157,7 +157,7 @@ test("a selected sale opens in Detail and returns to Compare", async () => {
   mockCompare();
   openApp([1, 2]);
   const card = await screen.findByRole("article", { name: "Selected sale 1: 1" });
-  fireEvent.click(within(card).getByRole("link", { name: "View sale" }));
+  fireEvent.click(within(card).getByRole("link", { name: "1 TEST STREET" }));
   expect(await screen.findByRole("heading", { name: "1 TEST STREET" })).toBeTruthy();
   expect(window.location.pathname).toBe("/sales/1");
   fireEvent.click(screen.getByRole("link", { name: /Back to comparison/ }));

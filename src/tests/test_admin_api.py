@@ -1,12 +1,11 @@
 """Administrator HTTP contracts over isolated in-memory records."""
 
-from types import SimpleNamespace
-
 import pytest
 from pymongo.errors import ConnectionFailure, DuplicateKeyError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from hdbms.api import create_app
+from hdbms.database.connections import translate_errors
 from hdbms.database.records import RecordRepository
 from hdbms.services.source_data import example_record
 
@@ -215,9 +214,13 @@ def test_safe_database_and_conflict_errors(app):
         (DuplicateKeyError("password=hidden"), 409),
         (IntegrityError("statement", {}, Exception("password=hidden")), 409),
     ):
-        app.extensions["hdbms_admin_repository"] = lambda: SimpleNamespace(
-            browse=lambda *_args: (_ for _ in ()).throw(error)
-        )
+
+        @translate_errors
+        class FailingRepository:
+            def browse(self, *_args, failure=error):
+                raise failure
+
+        app.extensions["hdbms_admin_repository"] = FailingRepository
         response = client.get("/api/admin/records/transactions")
         assert response.status_code == expected
         assert "password=hidden" not in response.get_data(as_text=True)

@@ -66,6 +66,15 @@ test("town grouping, filters, reload state, and clearing follow the URL", async 
   await waitFor(() => expect(window.location.search).toBe("") );
 });
 
+test("a search term in the URL is not applied to trends", async () => {
+  const fetcher = mockApi();
+  window.history.replaceState({}, "", "/trends?q=green%20secondary&town=YISHUN");
+  render(<BrowserRouter><App /></BrowserRouter>);
+  expect(await screen.findByRole("table", {}, { timeout: 10000 })).toBeTruthy();
+  const trendCalls = fetcher.mock.calls.filter(([url]) => url.startsWith("/api/trends?"));
+  expect(trendCalls.map(([url]) => url)).toEqual(["/api/trends?town=YISHUN"]);
+});
+
 test("empty, invalid, and database errors have separate feedback", async () => {
   mockApi({ month: [], town: [] });
   render(<BrowserRouter><App /></BrowserRouter>);

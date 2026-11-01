@@ -240,7 +240,7 @@ function BlockSelection({ selected, scope, filters, returnTo, onOpen }) {
     <div className="map-detail-group">
       <div className="section-heading"><h4>Nearby amenities</h4>
         <label>Radius <select value={radius} onChange={(event) => setRadius(Number(event.target.value))}>
-          {[100, 500, 1000, 2000, 5000].map((value) => <option value={value} key={value}>{recorded(value, " m")}</option>)}
+          {[100, 500, 1000, 2000, 5000].map((value) => <option value={value} key={value}>{formatRadius(value)}</option>)}
         </select></label>
       </div>
       {nearby.kind === "loading" && <p role="status">Loading nearby amenities…</p>}

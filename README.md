@@ -19,6 +19,7 @@ The project examines this question:
 │   │   ├── api/              Flask endpoints
 │   │   ├── cli.py            Database commands
 │   │   ├── database/         Connections, sessions, queries, and data operations
+│   │   ├── errors.py         Database errors shared without driver details
 │   │   ├── models/           Data models and SQLAlchemy mappings
 │   │   └── services/         Application rules and analysis logic
 │   └── tests/                Automated tests

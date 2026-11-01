@@ -4,7 +4,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-ro
 import Explore from "./pages/Explore";
 import SaleDetail from "./pages/SaleDetail";
 import Compare from "./pages/Compare";
-import { SelectionBar, SelectionProvider, useSelection } from "./selection";
+import { SelectionBar, SelectionProvider } from "./selection";
 
 const Trends = lazy(() => import("./pages/Trends"));
 const Admin = lazy(() => import("./pages/Admin"));
@@ -54,7 +54,6 @@ function HeaderSearch() {
 }
 
 function AppContent() {
-  const { ids } = useSelection();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef(null);
@@ -102,7 +101,7 @@ function AppContent() {
               Explore
             </NavLink>
             <NavLink to="/compare" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
-              Compare{ids.length > 0 ? ` (${ids.length})` : ""}
+              Compare
             </NavLink>
             <NavLink to="/trends" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Trends

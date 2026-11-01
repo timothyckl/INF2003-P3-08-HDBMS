@@ -68,7 +68,7 @@ test("admin keeps comparison selections without showing the selection bar", asyn
   mockAdmin();
   render(<BrowserRouter><App /></BrowserRouter>);
   expect(await screen.findByRole("region", { name: "Administrator sign in" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Compare (2)" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Compare" })).toBeTruthy();
   expect(screen.queryByLabelText("Selected past sales")).toBeNull();
   expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[3,2]");
 });

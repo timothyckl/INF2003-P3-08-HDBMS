@@ -8,15 +8,23 @@ from datetime import timedelta
 from functools import lru_cache
 
 from flask import Flask
-from pymongo.errors import DuplicateKeyError
-from pymongo.errors import PyMongoError
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
 from hdbms.api.transactions import InvalidQuery, transactions
+from hdbms.errors import DatabaseUnavailable, RecordConflict
 from hdbms.services.keywords import InvalidSearch
 
 logger = logging.getLogger(__name__)
+UNAVAILABLE = {
+    "PostgreSQL": "The transaction database is unavailable. Try again "
+    "shortly.",
+    "MongoDB": "The amenity database is unavailable. Try again shortly.",
+}
+CONFLICTS = {
+    "PostgreSQL": "The change conflicts with an existing record or "
+    "constraint.",
+    "MongoDB": "A record with that source ID already exists.",
+}
 
 
 def create_app(
@@ -121,41 +129,23 @@ def create_app(
             message = "The filters are invalid."
         return _error("invalid_filter", message, 422)
 
-    @app.errorhandler(SQLAlchemyError)
+    @app.errorhandler(DatabaseUnavailable)
     def database_error(exc):
-        logger.error("PostgreSQL operation failed (%s).", type(exc).__name__)
-        return _error(
-            "database_unavailable",
-            "The transaction database is unavailable. Try again shortly.",
-            503,
-        )
-
-    @app.errorhandler(IntegrityError)
-    def integrity_error(exc):
         logger.error(
-            "Administrator change conflicted (%s).", type(exc).__name__
+            "%s operation failed (%s).",
+            exc.backend,
+            type(exc.__cause__).__name__,
         )
-        return _error(
-            "conflict",
-            "The change conflicts with an existing record or constraint.",
-            409,
-        )
+        return _error("database_unavailable", UNAVAILABLE[exc.backend], 503)
 
-    @app.errorhandler(PyMongoError)
-    def mongo_error(exc):
-        logger.error("MongoDB operation failed (%s).", type(exc).__name__)
-        return _error(
-            "database_unavailable",
-            "The amenity database is unavailable. Try again shortly.",
-            503,
+    @app.errorhandler(RecordConflict)
+    def conflict_error(exc):
+        logger.error(
+            "%s change conflicted (%s).",
+            exc.backend,
+            type(exc.__cause__).__name__,
         )
-
-    @app.errorhandler(DuplicateKeyError)
-    def mongo_conflict(exc):
-        logger.error("Amenity record conflicted (%s).", type(exc).__name__)
-        return _error(
-            "conflict", "A record with that source ID already exists.", 409
-        )
+        return _error("conflict", CONFLICTS[exc.backend], 409)
 
     @app.errorhandler(HTTPException)
     def http_error(exc):

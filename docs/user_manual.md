@@ -103,7 +103,8 @@ matches come first, then the most recent sales. The search understands:
   not walking distances. Explore names the matched place above the results.
 
 Every word must match. A search can have up to 100 characters and eight terms;
-a longer one shows an error. The map and Trends use the same search.
+a longer one shows an error. The map uses the same search. Trends uses the
+filters but not the search term.
 
 ## Use the map
 
@@ -142,7 +143,7 @@ exit. Distances are geographical straight-line distances, not walking routes.
 
 ## Review trends
 
-Open **Trends** to view monthly or town-level summaries. Apply the same search
+Open **Trends** to view monthly or town-level summaries. Apply the same
 filters used by Explore, then select **Month** or **Town**. The chart gives a
 visual summary; the figures table lists recorded sale counts, mean and median
 sale prices, and mean price per square metre. Months without recorded sales

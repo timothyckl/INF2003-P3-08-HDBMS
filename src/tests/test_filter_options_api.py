@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from hdbms.errors import DatabaseUnavailable
 from hdbms.api import create_app
 from hdbms.database.queries import Queries
 from hdbms.services.analysis import AnalysisService
@@ -58,7 +59,9 @@ def test_filter_options_work_without_mongo(db):
 
 def test_filter_options_database_error_is_safe(caplog):
     def unavailable():
-        raise SQLAlchemyError("password=hidden")
+        raise DatabaseUnavailable("PostgreSQL") from SQLAlchemyError(
+            "password=hidden"
+        )
 
     response = (
         create_app(SimpleNamespace(choices=unavailable))

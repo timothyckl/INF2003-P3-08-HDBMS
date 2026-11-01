@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
+from hdbms.database.connections import translate_errors
 from hdbms.models.schema import (
     ContractTown,
     DwellingStock,
@@ -40,6 +41,7 @@ def fields(record, names):
     return {name: getattr(record, name) for name in names}
 
 
+@translate_errors
 class RecordRepository:
     def __init__(self, db):
         self.db = db

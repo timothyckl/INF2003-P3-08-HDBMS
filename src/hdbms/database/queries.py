@@ -18,6 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import aliased
 
+from hdbms.database.connections import translate_errors
 from hdbms.models.keywords import AREA_TOLERANCE, NEAR_PLACE_METRES
 from hdbms.models.records import SearchFilters
 from hdbms.models.schema import (
@@ -31,6 +32,7 @@ from hdbms.models.schema import (
 )
 
 
+@translate_errors
 class Queries:
     def __init__(self, db):
         self.db = db

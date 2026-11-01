@@ -7,6 +7,7 @@ from hdbms.config import ROOT
 
 def test_layer_dependencies():
     boundaries = {
+        "api": ("sqlalchemy", "pymongo"),
         "services": (
             "sqlalchemy",
             "pymongo",

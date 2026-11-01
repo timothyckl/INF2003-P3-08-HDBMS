@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
+from hdbms.errors import DatabaseUnavailable
 from hdbms.api import create_app
 from hdbms.database.queries import Queries
 from hdbms.database.records import RecordRepository
@@ -291,7 +292,9 @@ def test_block_sales_rejects_invalid_scope_and_pagination(query):
 @pytest.mark.parametrize("path", ["transactions/1", "blocks/1/sales"])
 def test_detail_and_block_sales_hide_database_errors(path, caplog):
     def fail(*_args):
-        raise SQLAlchemyError("password=hidden-value")
+        raise DatabaseUnavailable("PostgreSQL") from SQLAlchemyError(
+            "password=hidden-value"
+        )
 
     service = SimpleNamespace(selected=fail, block_sales=fail)
     response = create_app(service).test_client().get(f"/api/{path}")
@@ -400,7 +403,9 @@ def test_reversed_filter_bounds_return_safe_validation_error():
 
 def test_database_failure_has_no_sensitive_details(caplog):
     def fail(*_):
-        raise SQLAlchemyError("password=hidden-value")
+        raise DatabaseUnavailable("PostgreSQL") from SQLAlchemyError(
+            "password=hidden-value"
+        )
 
     client = create_app(SimpleNamespace(search_page=fail)).test_client()
     response = client.get("/api/transactions")

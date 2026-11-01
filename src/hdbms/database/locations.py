@@ -4,9 +4,9 @@ import re
 from decimal import Decimal
 from itertools import groupby
 
-from pymongo.errors import PyMongoError
 from sqlalchemy import func, select
 
+from hdbms.database.connections import translate_errors
 from hdbms.database.queries import searchable, word_match
 from hdbms.models.schema import (
     BlockCoordinate,
@@ -19,6 +19,7 @@ from hdbms.models.schema import (
 )
 
 
+@translate_errors
 class LocationRepository:
     def __init__(self, db):
         self.db = db
@@ -111,15 +112,10 @@ class LocationRepository:
         field = {"mrt_exits": "STATION_NA", "hawker_centres": "NAME"}[
             collection
         ]
-        try:
-            documents = list(
-                self.db.mongo[collection].find(
-                    self._name_filter(f"properties.{field}", words),
-                    {"_id": 0, f"properties.{field}": 1, "geometry": 1},
-                )
-            )
-        except PyMongoError as exc:
-            raise RuntimeError("Amenity data is unavailable.") from exc
+        documents = self.db.mongo[collection].find(
+            self._name_filter(f"properties.{field}", words),
+            {"_id": 0, f"properties.{field}": 1, "geometry": 1},
+        )
         return [
             dict(
                 name=document["properties"][field],
@@ -130,27 +126,24 @@ class LocationRepository:
         ]
 
     def nearby_documents(self, collection, lon, lat, radius):
-        try:
-            return list(
-                self.db.mongo[collection].aggregate(
-                    [
-                        {
-                            "$geoNear": {
-                                "near": {
-                                    "type": "Point",
-                                    "coordinates": [lon, lat],
-                                },
-                                "key": "geometry",
-                                "distanceField": "distance_metres",
-                                "maxDistance": radius,
-                                "spherical": True,
-                            }
+        return list(
+            self.db.mongo[collection].aggregate(
+                [
+                    {
+                        "$geoNear": {
+                            "near": {
+                                "type": "Point",
+                                "coordinates": [lon, lat],
+                            },
+                            "key": "geometry",
+                            "distanceField": "distance_metres",
+                            "maxDistance": radius,
+                            "spherical": True,
                         }
-                    ]
-                )
+                    }
+                ]
             )
-        except PyMongoError as exc:
-            raise RuntimeError("Amenity data is unavailable.") from exc
+        )
 
     def map_documents(self, collection):
         fields = {
@@ -165,14 +158,9 @@ class LocationRepository:
             "geometry": 1,
             **{f"properties.{name}": 1 for name in fields[collection]},
         }
-        try:
-            return list(
-                self.db.mongo[collection]
-                .find({}, projection)
-                .sort("source_id", 1)
-            )
-        except PyMongoError as exc:
-            raise RuntimeError("Amenity data is unavailable.") from exc
+        return list(
+            self.db.mongo[collection].find({}, projection).sort("source_id", 1)
+        )
 
     def targets(self, kind="all"):
         if kind not in {"all", "blocks", "schools"}:

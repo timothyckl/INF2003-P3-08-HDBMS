@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getJson } from "../api";
-import { address, money, recorded, saleMonth } from "../format";
+import { address, formatRadius, money, recorded, saleMonth } from "../format";
 import { useSelection } from "../selection";
 
 const FEATURES = [
@@ -39,18 +39,21 @@ function CompareCard({ item, position, remove }) {
     <article className="compare-card" aria-label={`Selected sale ${position}: ${sale.resale_id}`}>
       <header className="compare-card-header">
         <p className="eyebrow">Sale {position} · #{sale.resale_id}</p>
-        <h2>{address(block)}</h2>
+        <h2>
+          <Link className="sale-card-link" to={`/sales/${sale.resale_id}?${new URLSearchParams({ from: "/compare" })}`}>
+            {address(block)}
+          </Link>
+        </h2>
         <p>{block.town || "Town not recorded"} · {saleMonth(sale.registration_month)}</p>
         <strong className="compare-price">{money(sale.resale_price)}</strong>
         <div className="compare-card-actions">
-          <Link to={`/sales/${sale.resale_id}?${new URLSearchParams({ from: "/compare" })}`}>View sale</Link>
           <button type="button" onClick={() => remove(sale.resale_id)}
             aria-label={`Remove sale #${sale.resale_id} from comparison`}>Remove</button>
         </div>
       </header>
 
       <section className="compare-card-section">
-        <div className="compare-section-heading"><h3>Sale facts</h3><span>Sale {position}</span></div>
+        <h3 className="compare-section-heading">Sale facts</h3>
         <dl className="compare-facts">
           <Fact label="Flat type" value={sale.flat_type || "Not recorded"} />
           <Fact label="Floor area" value={recorded(sale.floor_area_sqm, " m²")} />
@@ -63,7 +66,7 @@ function CompareCard({ item, position, remove }) {
       </section>
 
       <section className="compare-card-section">
-        <div className="compare-section-heading"><h3>Block and property</h3><span>Sale {position}</span></div>
+        <h3 className="compare-section-heading">Block and property</h3>
         <dl className="compare-facts">
           <Fact label="Block ID" value={recorded(block.block_id)} />
           <Fact label="Year completed" value={property?.year_completed ?? "Not recorded"} />
@@ -81,7 +84,7 @@ function CompareCard({ item, position, remove }) {
       </section>
 
       <section className="compare-card-section">
-        <div className="compare-section-heading"><h3>Nearby amenities</h3><span>Sale {position}</span></div>
+        <h3 className="compare-section-heading">Nearby amenities</h3>
         {proximity.location === null && <p className="sale-notice">Block coordinates are unavailable.</p>}
         <dl className="compare-proximity">
           {AMENITIES.map(([label, key]) => {
@@ -158,11 +161,10 @@ export default function Compare() {
     <div className="page-wrap compare-page">
       <header className="compare-intro">
         <div>
-          <p className="eyebrow">Your selected transactions</p>
           <h1>Compare past HDB sales</h1>
           <p>See recorded prices, property details and nearby amenities side by side. These are historical transactions, not homes currently for sale.</p>
         </div>
-        {ids.length > 0 && <button className="text-button" type="button" onClick={clear}>Clear selection</button>}
+        {ids.length > 0 && <button className="secondary-button" type="button" onClick={clear}>Clear selection</button>}
       </header>
 
       {ids.length === 0 ? (
@@ -178,8 +180,9 @@ export default function Compare() {
             {ids.length === 1 && <p>Add another sale to compare prices and amenities.</p>}
           </div>
           <label className="compare-radius">
-            <span>Nearby radius: {recorded(radiusDraft, " m")}{radiusDraft !== radius ? " · Updating…" : ""}</span>
+            <span>Nearby radius: {formatRadius(radiusDraft)}{radiusDraft !== radius ? " · Updating…" : ""}</span>
             <input type="range" min="100" max="5000" step="100" value={radiusDraft}
+              aria-valuetext={formatRadius(radiusDraft)}
               onChange={(event) => setRadiusDraft(Number(event.target.value))} />
           </label>
         </div>
