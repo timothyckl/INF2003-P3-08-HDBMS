@@ -151,11 +151,10 @@ def test_matching_map_groups_all_filtered_sales_and_matches_search(map_data):
     assert blocks[0]["properties"]["transactions_in_scope"] == 2
     assert blocks[0]["geometry"]["coordinates"] == [103.8, 1.3]
     assert data["layers"]["hdb_blocks"]["status"] == "partial"
-    assert any(
-        "1 HDB block cannot appear on the map" in note
-        and "Their 1 past sale" in note
-        and "remain available in Explore search" in note
-        for note in data["notices"]
+    assert (
+        "1 HDB block cannot appear on the map because its location could "
+        "not be confirmed. Its 1 past sale remains available in Explore "
+        "search." in data["notices"]
     )
 
 

@@ -155,16 +155,20 @@ class AnalysisService:
         if len(mapped) < len(rows):
             unmapped_blocks = len(rows) - len(mapped)
             unmapped_sales = transactions - mapped_transactions
+            one_block = unmapped_blocks == 1
             notice = (
-                f"{unmapped_blocks} HDB block"
-                f"{'s' if unmapped_blocks != 1 else ''} cannot appear on "
-                "the map because their locations could not be confirmed."
+                f"{unmapped_blocks} HDB block{'' if one_block else 's'} "
+                "cannot appear on the map because "
+                f"{'its location' if one_block else 'their locations'} "
+                "could not be confirmed."
             )
             if unmapped_sales:
+                one_sale = unmapped_sales == 1
                 notice += (
-                    f" Their {unmapped_sales} past sale"
-                    f"{'s' if unmapped_sales != 1 else ''} remain available "
-                    "in Explore search."
+                    f" {'Its' if one_block else 'Their'} {unmapped_sales} "
+                    f"past sale{'' if one_sale else 's'} "
+                    f"{'remains' if one_sale else 'remain'} available in "
+                    "Explore search."
                 )
             notices.append(notice)
         if len(schools) < total_schools:
