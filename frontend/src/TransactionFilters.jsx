@@ -1,4 +1,5 @@
 import { RiArrowDownSLine } from "react-icons/ri";
+import { parseMonth } from "./format";
 
 export function FilterToggle({ open, count, controls, onToggle }) {
   return (
@@ -32,6 +33,18 @@ function FilterInput({ name, label, current, type = "number", step = "any" }) {
   </label>;
 }
 
+const MONTH_FIELDS = ["month_from", "month_to"];
+const MONTH_HELP = "Enter a month such as Jan 2021, 01-21 or 2021-01.";
+
+// A text box, because month pickers do not accept typed months like "Jan 21".
+function MonthInput({ name, label, current, example }) {
+  return <label className="field"><span>{label}</span>
+    <input name={name} type="text" autoComplete="off" defaultValue={current || ""}
+      placeholder={`e.g. ${example}`}
+      onInput={(event) => event.currentTarget.setCustomValidity("")} />
+  </label>;
+}
+
 export default function TransactionFilters({ params, options, onApply, onClear }) {
   const current = (name) => params.get(name);
   const choices = (name) => (options[name] || []).filter(
@@ -43,8 +56,19 @@ export default function TransactionFilters({ params, options, onApply, onClear }
     const data = new FormData(event.currentTarget);
     const next = new URLSearchParams();
     for (const name of FILTER_NAMES) {
-      const value = data.get(name);
-      if (typeof value === "string" && value !== "") next.set(name, value);
+      let value = data.get(name);
+      if (typeof value !== "string" || value === "") continue;
+      if (MONTH_FIELDS.includes(name)) {
+        if (value.trim() === "") continue;
+        value = parseMonth(value);
+        if (!value) {
+          const input = event.currentTarget.elements.namedItem(name);
+          input.setCustomValidity(MONTH_HELP);
+          input.reportValidity();
+          return;
+        }
+      }
+      next.set(name, value);
     }
     if (params.has("q")) next.set("q", params.get("q"));
     onApply(next);
@@ -59,8 +83,10 @@ export default function TransactionFilters({ params, options, onApply, onClear }
         current={current("town")} allLabel="All towns" />
       <FilterSelect name="flat_type" label="Flat type" values={choices("flat_type")}
         current={current("flat_type")} allLabel="All flat types" />
-      <FilterInput name="month_from" label="From month" type="month" current={current("month_from")} />
-      <FilterInput name="month_to" label="To month" type="month" current={current("month_to")} />
+      <MonthInput name="month_from" label="From month" current={current("month_from")}
+        example="Jan 2017 or 2017-01" />
+      <MonthInput name="month_to" label="To month" current={current("month_to")}
+        example="Dec 2025 or 2025-12" />
       <FilterInput name="price_min" label="Minimum price (S$)" current={current("price_min")} />
       <FilterInput name="price_max" label="Maximum price (S$)" current={current("price_max")} />
     </div>

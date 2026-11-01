@@ -10,6 +10,33 @@ export function saleMonth(value) {
   return monthFormat.format(new Date(`${value}-01T00:00:00Z`));
 }
 
+const MONTH_NAMES = [
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december",
+];
+
+function monthNumber(name) {
+  if (name === "sept") return 9;
+  const index = MONTH_NAMES.findIndex((month) => name === month || name === month.slice(0, 3));
+  return index + 1;
+}
+
+// Reads YYYY-MM, MM-YY(YY), MON-YY(YY) or MONTH-YY(YY) in any letter case,
+// separated by a dash, spaces or nothing. Returns YYYY-MM, or null.
+export function parseMonth(text) {
+  const value = text.trim().toLowerCase();
+  const parts = value.match(/^(\d{4})\s*-\s*(\d{2})$/)?.slice(1, 3).reverse()
+    ?? value.match(/^(\d{1,2})(?:\s*-\s*|\s+)(\d{2}|\d{4})$/)?.slice(1, 3)
+    ?? value.match(/^(\d{2})(\d{2}|\d{4})$/)?.slice(1, 3)
+    ?? value.match(/^([a-z]+)\s*-?\s*(\d{2}|\d{4})$/)?.slice(1, 3);
+  if (!parts) return null;
+  const [monthText, yearText] = parts;
+  const month = /^\d+$/.test(monthText) ? Number(monthText) : monthNumber(monthText);
+  if (month < 1 || month > 12) return null;
+  const year = yearText.length === 2 ? `20${yearText}` : yearText;
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
 export function recorded(value, suffix = "") {
   return value === null || value === undefined
     ? "Not recorded"

@@ -164,8 +164,8 @@ export default function Trends() {
   const activeFilters = TREND_FILTERS.filter((name) => params.has(name)).length;
 
   return <div className="page-wrap">
-    <header className="page-intro"><div><p className="eyebrow">Historical analysis</p>
-      <h1>Explore resale trends.</h1>
+    <header className="page-intro"><div>
+      <h1>Explore resale trends</h1>
       <p>See how recorded HDB resale prices vary across months and towns. These are historical transactions, not homes for sale.</p>
     </div></header>
     <div className="trends-layout">

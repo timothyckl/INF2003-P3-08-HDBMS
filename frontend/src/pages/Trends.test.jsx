@@ -66,6 +66,24 @@ test("town grouping, filters, reload state, and clearing follow the URL", async 
   await waitFor(() => expect(window.location.search).toBe("") );
 });
 
+test("typed months are sent as YYYY-MM and unreadable months are held back", async () => {
+  const fetcher = mockApi();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  const from = await screen.findByLabelText("From month", {}, { timeout: 10000 });
+  const to = screen.getByLabelText("To month");
+  expect(from.placeholder).toBe("e.g. Jan 2017 or 2017-01");
+  fireEvent.change(from, { target: { value: "jun 2021" } });
+  fireEvent.change(to, { target: { value: "13-21" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  expect(to.validationMessage).toBe("Enter a month such as Jan 2021, 01-21 or 2021-01.");
+  expect(window.location.search).toBe("");
+  fireEvent.input(to, { target: { value: "DECEMBER-21" } });
+  expect(to.validationMessage).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() => expect(window.location.search).toBe("?month_from=2021-06&month_to=2021-12"));
+  expect(fetcher.mock.calls.some(([url]) => url === "/api/trends?month_from=2021-06&month_to=2021-12")).toBe(true);
+});
+
 test("a search term in the URL is not applied to trends", async () => {
   const fetcher = mockApi();
   window.history.replaceState({}, "", "/trends?q=green%20secondary&town=YISHUN");

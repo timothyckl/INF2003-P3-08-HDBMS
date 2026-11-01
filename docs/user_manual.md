@@ -70,6 +70,9 @@ Explore opens with the most recent recorded sales. Use the visible town, flat
 type, month, and price filters. **More filters** contains street, flat model,
 floor area, storey, remaining lease, completion year, and residential status.
 Choose **Apply filters** to update the results; **Clear all** starts over.
+Type a month as `2021-06`, `06-21`, `06-2021`, `Jun-21`, `Jun 2021` or
+`June 2021`, in any letter case, with a dash, spaces or no separator. A
+two-digit year means 20YY.
 The search address includes the filters and page, so reloading or sharing that
 address restores the same search. Use the page controls to browse 20 sales at
 a time. A card shows the recorded sale month, address, price, flat type, floor
