@@ -5,8 +5,13 @@ import secrets
 
 from flask import Blueprint, current_app, request, session
 
-from hdbms.api.transactions import InvalidQuery, MAX_ID, _whole_number
-from hdbms.models.records import FILES
+from hdbms.api.transactions import (
+    MAX_ID,
+    InvalidQuery,
+    _filters_and_page,
+    _whole_number,
+)
+from hdbms.models.records import FILES, SALE_SORTS, SORT_ORDERS
 from hdbms.services.administration import AdministrationService
 from hdbms.services.auth import AuthService
 
@@ -112,20 +117,30 @@ def logout():
 def browse(kind):
     service = _service()
     _kind(kind)
-    for name in request.args:
-        if (
-            name not in {"q", "page", "page_size"}
-            or len(request.args.getlist(name)) != 1
-        ):
-            raise InvalidQuery("Use one valid search or page parameter.")
-    text = request.args.get("q", "")
+    arguments = request.args.copy()
+    if any(len(values) != 1 for _name, values in arguments.lists()):
+        raise InvalidQuery("Use one value for each parameter.")
+    text = arguments.pop("q", "")
     if text != text.strip() or len(text) > 100:
         raise InvalidQuery("Search text must be at most 100 characters.")
-    page = _whole_number("page", request.args.get("page", "1"), minimum=1)
+    page = _whole_number("page", arguments.pop("page", "1"), minimum=1)
     page_size = _whole_number(
-        "page_size", request.args.get("page_size", "20"), minimum=1, maximum=50
+        "page_size", arguments.pop("page_size", "20"), minimum=1, maximum=50
     )
-    items, has_more = service.browse(kind, text, page, page_size)
+    sort = arguments.pop("sort", "id")
+    if sort not in SALE_SORTS:
+        raise InvalidQuery(f"sort must be one of {', '.join(SALE_SORTS)}.")
+    order = arguments.pop("order", "asc")
+    if order not in SORT_ORDERS:
+        raise InvalidQuery("order must be asc or desc.")
+    filters = None
+    if kind == "transactions":
+        filters = _filters_and_page(arguments)[0]
+    elif arguments or (sort, order) != ("id", "asc"):
+        raise InvalidQuery("Only resale transactions have filters or sorts.")
+    items, has_more = service.browse(
+        kind, text, page, page_size, filters, sort, order
+    )
     return {
         "kind": kind,
         "items": items,

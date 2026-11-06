@@ -1,12 +1,21 @@
 import React from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserRouter } from "react-router";
 import App from "../App";
 
 function response(body, status = 200) {
   return { ok: status < 400, status, json: async () => body };
 }
+
+const SALE = {
+  month: "2025-01", town: "ANG MO KIO", flat_type: "2 ROOM", block: "406",
+  street_name: "ANG MO KIO AVE 10", storey_range: "10 TO 12", floor_area_sqm: "44.00",
+  flat_model: "Improved", lease_commence_date: 1979, remaining_lease: "61 years 04 months",
+  resale_price: "232000.00",
+};
+
+const PROPERTY = { blk_no: "406", street: "ANG MO KIO AVE 10", residential: "Y", commercial: "N" };
 
 function mockAdmin() {
   let authenticated = false;
@@ -25,16 +34,26 @@ function mockAdmin() {
       authenticated = false;
       return Promise.resolve(response({ authenticated, csrf_token: csrf }));
     }
+    if (url === "/api/filter-options") return Promise.resolve(response({
+      town: ["ANG MO KIO"], flat_type: ["2 ROOM"], street_name: [], flat_model: [],
+    }));
     if (!authenticated) return Promise.resolve(response({ error: { message: "Sign in" } }, 401));
+    if (url.startsWith("/api/admin/records/properties?")) return Promise.resolve(response({
+      items: [{ id: 5, blk_no: "406", street_name: "ANG MO KIO AVE 10" }], page: 1, page_size: 20, has_more: false,
+    }));
+    if (url === "/api/admin/records/properties/5") return Promise.resolve(response({ record: PROPERTY }));
+    if (url.startsWith("/api/admin/records/schools?")) return Promise.resolve(response({
+      items: [], page: 1, page_size: 20, has_more: false,
+    }));
+    if (url.includes("month_from=2021-06&month_to=2017-01")) return Promise.resolve(response({
+      error: { message: "Minimum values must not exceed maximum values." } }, 422));
     if (url.startsWith("/api/admin/records/transactions?")) return Promise.resolve(response({
       items: rows, page: 1, page_size: 20, has_more: false,
     }));
-    if (url === "/api/admin/records/transactions/template") return Promise.resolve(response({
-      record: { block: "406", resale_price: "232000" },
-    }));
-    if (url === "/api/admin/records/transactions/1" && method === "GET") return Promise.resolve(response({
-      record: { block: "406", resale_price: "232000" },
-    }));
+    if (url === "/api/admin/records/transactions/template") return Promise.resolve(response({ record: SALE }));
+    if (url === "/api/admin/records/transactions" && method === "POST") return Promise.resolve(response({ id: 2 }, 201));
+    if (url === "/api/admin/records/transactions/2") return Promise.resolve(response({ record: SALE }));
+    if (url === "/api/admin/records/transactions/1" && method === "GET") return Promise.resolve(response({ record: SALE }));
     if (url === "/api/admin/records/transactions/1" && method === "PUT") return Promise.resolve(response({ id: 1 }));
     if (url === "/api/admin/records/transactions/1" && method === "DELETE") {
       rows = [];
@@ -81,20 +100,154 @@ test("browse selection edits without typed ids and requires delete confirmation"
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   fireEvent.click(await screen.findByRole("button", { name: "Open record" }));
-  expect(await screen.findByLabelText("Source record (JSON)")).toBeTruthy();
+  const price = await screen.findByLabelText("Resale price (S$)");
   expect(screen.getByRole("button", { name: "Delete record" }).disabled).toBe(true);
-  fireEvent.change(screen.getByLabelText("Source record (JSON)"), { target: { value: "{invalid" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  expect(await screen.findByText("Enter valid JSON before saving.")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("Source record (JSON)"), { target: { value: '{"block":"406"}' } });
+  expect(price.value).toBe("232000.00");
+  expect(price.min).toBe("0.01");
+  expect(screen.getByLabelText("Sale month").pattern).toBe(String.raw`\d{4}-(0[1-9]|1[0-2])`);
+  expect(screen.getByLabelText("Lease start year").max).toBe("2200");
+  fireEvent.change(price, { target: { value: "250000" } });
+  fireEvent.change(screen.getByLabelText("Lease start year"), { target: { value: "1980" } });
+  const json = screen.getByLabelText("Source record (JSON)");
+  expect(json.value).toContain('"resale_price": "250000"');
+  expect(json.value).toContain('"lease_commence_date": 1980');
+  fireEvent.change(json, { target: { value: json.value.replace('"406"', '"407"') } });
+  expect(screen.getByLabelText("Block").value).toBe("407");
+  fireEvent.change(json, { target: { value: "{ not json" } });
+  expect(json.validationMessage).toMatch(/not valid/);
+  expect(screen.getByLabelText("Block").value).toBe("407");
+  fireEvent.change(json, { target: { value: "[]" } });
+  expect(json.validationMessage).toBe("The source record must be a JSON object.");
+  fireEvent.change(screen.getByLabelText("Block"), { target: { value: "406" } });
+  expect(json.validationMessage).toBe("");
+  expect(JSON.parse(json.value).block).toBe("406");
+  const storeys = screen.getByLabelText("Storey range");
+  fireEvent.change(storeys, { target: { value: "12 TO 10" } });
+  expect(screen.getByText("The lower storey must not be above the upper storey.")).toBeTruthy();
+  expect(storeys.validationMessage).toBe("The lower storey must not be above the upper storey.");
+  fireEvent.change(storeys, { target: { value: "10 TO 12" } });
+  expect(storeys.validationMessage).toBe("");
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url, options]) =>
     url === "/api/admin/records/transactions/1" && options?.method === "PUT" &&
-    options.headers["X-CSRF-Token"] === "signed-in-token")).toBe(true));
+    options.headers["X-CSRF-Token"] === "signed-in-token" &&
+    JSON.parse(options.body).resale_price === "250000")).toBe(true));
   fireEvent.click(screen.getByLabelText(/I confirm deletion/));
   fireEvent.click(screen.getByRole("button", { name: "Delete record" }));
   expect(await screen.findByText("Record deleted.")).toBeTruthy();
   expect(screen.queryByRole("region", { name: "Source record editor" })).toBeNull();
+});
+
+test("resale search, filters and sort reach the records request", async () => {
+  const fetcher = mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const recordCalls = () => fetcher.mock.calls.map(([url]) => url)
+    .filter((url) => url.startsWith("/api/admin/records/"));
+  const search = await screen.findByLabelText("Address, price or month");
+  expect(search.placeholder).toBe("e.g. 406 Ang Mo Kio Ave 10, 300,000 or Jan 2017");
+  fireEvent.change(search, { target: { value: "Jan 2017" } });
+  fireEvent.click(within(screen.getByRole("region", { name: "Source records" }))
+    .getByRole("button", { name: "Search" }));
+  fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "price" } });
+  const descending = screen.getByRole("button", { name: "Descending order" });
+  expect(descending.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(descending);
+  expect(descending.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.change(await screen.findByLabelText("Town"), { target: { value: "ANG MO KIO" } });
+  fireEvent.change(screen.getByLabelText("From month"), { target: { value: "jun 2021" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() => expect(recordCalls().at(-1)).toBe(
+    "/api/admin/records/transactions?town=ANG+MO+KIO&month_from=2021-06&q=Jan+2017&sort=price&order=desc&page=1&page_size=20"));
+  expect(screen.getByText("2 applied")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Dataset"), { target: { value: "schools" } });
+  await waitFor(() => expect(recordCalls().at(-1)).toBe("/api/admin/records/schools?page=1&page_size=20"));
+  expect(screen.queryByLabelText("Sort by")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Descending order" })).toBeNull();
+  expect(screen.getByLabelText("Name")).toBeTruthy();
+});
+
+test("opening a record shows the editor tab and closing returns to the records", async () => {
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const tabs = within(await screen.findByRole("group", { name: "Administration view" }));
+  const records = tabs.getByRole("button", { name: "Resale transactions" });
+  const editor = tabs.getByRole("button", { name: "Record editor" });
+  expect(records.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(await screen.findByRole("button", { name: "Open record" }));
+  expect(editor.getAttribute("aria-pressed")).toBe("true");
+  const price = await screen.findByLabelText("Resale price (S$)");
+  fireEvent.change(price, { target: { value: "250000" } });
+  fireEvent.click(records);
+  expect(records.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(editor);
+  expect(screen.getByLabelText("Resale price (S$)").value).toBe("250000");
+  fireEvent.click(screen.getByRole("button", { name: "Close editor" }));
+  expect(records.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByRole("region", { name: "Source record editor" })).toBeNull();
+  fireEvent.click(editor);
+  expect(screen.getByText("Select a record to inspect")).toBeTruthy();
+});
+
+test("a created record opens with its address, month and price as the title", async () => {
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create record" }));
+  const editor = await screen.findByRole("region", { name: "Source record editor" });
+  fireEvent.click(within(editor).getByRole("button", { name: "Create record" }));
+  expect(await screen.findByText("Record #2 created.")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10 · Jan 2025 · S$232,000" })).toBeTruthy();
+});
+
+test("required indicators offer a blank choice only while the value is missing", async () => {
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.change(await screen.findByLabelText("Dataset"), { target: { value: "properties" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Open record" }));
+  const commercial = await screen.findByLabelText("Commercial");
+  const choices = () => [...commercial.options].map((option) => option.text);
+  expect(commercial.value).toBe("false");
+  expect(choices()).toEqual(["Yes", "No"]);
+  const json = screen.getByLabelText("Source record (JSON)");
+  fireEvent.change(json, { target: { value: json.value.replace('"commercial": "N"', '"commercial": null') } });
+  expect(commercial.value).toBe("");
+  expect(choices()).toEqual(["Choose…", "Yes", "No"]);
+  fireEvent.change(commercial, { target: { value: "true" } });
+  expect(choices()).toEqual(["Yes", "No"]);
+  expect(JSON.parse(json.value).commercial).toBe(true);
+});
+
+test("rejected filters explain the problem and can be cleared", async () => {
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.change(await screen.findByLabelText("From month"), { target: { value: "Jun 2021" } });
+  fireEvent.change(screen.getByLabelText("To month"), { target: { value: "Jan 2017" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  expect(await screen.findByRole("heading", { name: "Check your filters" })).toBeTruthy();
+  expect(screen.getByText("Minimum values must not exceed maximum values.")).toBeTruthy();
+  expect(screen.queryByText("Records are unavailable. Try again.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(await screen.findByRole("button", { name: "Open record" })).toBeTruthy();
+  expect(screen.getByText("0 applied")).toBeTruthy();
 });
 
 test("failed record loading leaves the browser available", async () => {

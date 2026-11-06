@@ -172,7 +172,12 @@ includes a transaction count, mean and median price, and mean price per m².
 `/api/admin/session` starts a signed browser session and supplies a CSRF token.
 Sign in through the React Admin page with the `.env` administrator account.
 Protected record endpoints support browsing, reading, creating, updating, and
-deleting all five source datasets. The API checks the administrator session in
+deleting all five source datasets. Browse with `q`, `page` and `page_size`
+(at most 50). Resale transactions also accept the transaction-search filters
+`sort=id|month|price` with `order=asc|desc` (record number ascending by
+default), and their `q` also matches prices and sale months, for example
+`/api/admin/records/transactions?q=Jan%202017&town=ANG%20MO%20KIO&sort=month&order=desc`.
+The API checks the administrator session in
 the service layer and requires the CSRF token on writes. Changes retain the
 existing validation and database constraints. Set `HDBMS_FLASK_SECRET_KEY` to
 a long random value if sessions must survive a Flask restart; otherwise Flask

@@ -194,6 +194,11 @@ def test_invalid_ids_and_kinds_do_not_reach_records(app, suffix):
         "?page_size=201",
         "?page=1&page=2",
         "?unknown=x",
+        "?sort=cheapest",
+        "?sort=newest",
+        "?order=down",
+        "?month_from=Jan%202021",
+        "?price_min=",
     ],
 )
 def test_browse_rejects_bad_query(app, query):
@@ -202,6 +207,43 @@ def test_browse_rejects_bad_query(app, query):
     assert (
         client.get(f"/api/admin/records/transactions{query}").status_code
         == 400
+    )
+
+
+@pytest.mark.parametrize(
+    "query", ["?sort=month", "?order=desc", "?town=ANG%20MO%20KIO"]
+)
+def test_only_transactions_accept_filters_and_sorts(app, query):
+    client = app.test_client()
+    sign_in(client)
+    assert client.get(f"/api/admin/records/schools{query}").status_code == 400
+
+
+def test_transactions_filter_search_and_sort(app, transaction):
+    client = app.test_client()
+    headers = {"X-CSRF-Token": sign_in(client)}
+    path = "/api/admin/records/transactions"
+    for month, price in (("2017-01", "232000"), ("2021-06", "300000")):
+        record = dict(transaction, month=month, resale_price=price)
+        response = client.post(path, json=record, headers=headers)
+        assert response.status_code == 201
+    ids = [row["id"] for row in client.get(path).json["items"]]
+
+    def found(query):
+        return [
+            row["id"] for row in client.get(f"{path}?{query}").json["items"]
+        ]
+
+    assert found("sort=price&order=desc") == ids[::-1]
+    assert found("sort=month") == ids
+    assert found("order=desc") == ids[::-1]
+    assert found("q=Ang+Mo+Kio+Avenue+10&price_min=250000") == ids[1:]
+    assert found("q=Jun+2021&town=ANG%20MO%20KIO") == ids[1:]
+    assert found("q=232%2C000&sort=month&order=desc") == ids[:1]
+    reversed_months = client.get(f"{path}?month_from=2021-06&month_to=2017-01")
+    assert reversed_months.status_code == 422
+    assert reversed_months.json["error"]["message"] == (
+        "Minimum values must not exceed maximum values."
     )
 
 

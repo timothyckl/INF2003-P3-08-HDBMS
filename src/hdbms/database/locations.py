@@ -59,7 +59,7 @@ class LocationRepository:
         return schools, total_schools
 
     @staticmethod
-    def _name_filter(field, words):
+    def name_filter(field, words):
         """Every word must start a word in the name; apostrophes optional."""
 
         def pattern(word):
@@ -113,7 +113,7 @@ class LocationRepository:
             collection
         ]
         documents = self.db.mongo[collection].find(
-            self._name_filter(f"properties.{field}", words),
+            self.name_filter(f"properties.{field}", words),
             {"_id": 0, f"properties.{field}": 1, "geometry": 1},
         )
         return [

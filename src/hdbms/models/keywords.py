@@ -18,6 +18,18 @@ class Keywords:
 
 
 @dataclass(frozen=True)
+class RecordSearch:
+    """Administrator search: name or address words, sale prices and months.
+
+    Every term must match. Months use YYYY-MM.
+    """
+
+    words: tuple[tuple[str, ...], ...] = ()
+    prices: tuple[float, ...] = ()
+    months: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Place:
     """A named school, MRT station or hawker centre; stations keep exits."""
 

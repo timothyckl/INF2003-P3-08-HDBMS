@@ -1,6 +1,12 @@
 """Authorise and validate administrator operations."""
 
-from hdbms.models.records import FILES
+from hdbms.models.records import (
+    FILES,
+    SALE_SORTS,
+    SORT_ORDERS,
+    SearchFilters,
+)
+from hdbms.services.keywords import parse_record_search
 from hdbms.services.source_data import example_record
 from hdbms.services.validation import (
     parse_property,
@@ -8,6 +14,7 @@ from hdbms.services.validation import (
     parse_transaction,
     required,
     validate_feature,
+    validate_filters,
 )
 
 
@@ -27,11 +34,37 @@ class AdministrationService:
         self._check(kind)
         return self.repository.read(kind, identifier)
 
-    def browse(self, kind, text="", page=1, page_size=50):
+    def browse(
+        self,
+        kind,
+        text="",
+        page=1,
+        page_size=50,
+        filters=None,
+        sort="id",
+        order="asc",
+    ):
         self._check(kind)
         if page < 1 or not 1 <= page_size <= 200:
             raise ValueError("Invalid pagination.")
-        return self.repository.browse(kind, text, page, page_size)
+        if sort not in SALE_SORTS or order not in SORT_ORDERS:
+            raise ValueError("Unknown sort order.")
+        sales = kind == "transactions"
+        reordered = (sort, order) != ("id", "asc")
+        if not sales and (filters is not None or reordered):
+            raise ValueError("Only resale transactions have filters or sorts.")
+        if filters is not None:
+            validate_filters(filters)
+        search = parse_record_search(text, sales)
+        return self.repository.browse(
+            kind,
+            search,
+            page,
+            page_size,
+            filters or SearchFilters(),
+            sort,
+            order,
+        )
 
     def template(self, kind):
         self._check(kind)

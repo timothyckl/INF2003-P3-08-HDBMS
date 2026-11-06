@@ -1,11 +1,13 @@
 """Source-record persistence with atomic relational changes."""
 
-import re
 from typing import Any
 
 from sqlalchemy import delete, func, select
 
 from hdbms.database.connections import translate_errors
+from hdbms.database.locations import LocationRepository
+from hdbms.database.queries import Queries, searchable, word_match
+from hdbms.models.keywords import RecordSearch
 from hdbms.models.schema import (
     ContractTown,
     DwellingStock,
@@ -27,6 +29,7 @@ from hdbms.models.records import (
     SCHOOL_FLAGS,
     SCHOOL_TEXT,
     STOCK_COLUMNS,
+    SearchFilters,
 )
 
 
@@ -35,6 +38,22 @@ RELATIONAL: dict[str, Any] = {
     "properties": PropertyInformation,
     "schools": School,
 }
+_sale = ResaleTransaction
+SALE_COLUMNS = {
+    "id": _sale.resale_id,
+    "month": _sale.registration_month,
+    "price": _sale.resale_price,
+}
+
+
+def sale_order(sort, order):
+    """Sort columns for resale transactions; ties go by record number."""
+    columns = [SALE_COLUMNS[sort]]
+    if sort != "id":
+        columns.append(_sale.resale_id)
+    return tuple(
+        column.desc() if order == "desc" else column for column in columns
+    )
 
 
 def fields(record, names):
@@ -361,52 +380,61 @@ class RecordRepository:
                 raise ValueError("Record not found.")
             session.delete(obj)
 
-    def browse(self, kind, text="", page=1, page_size=50):
+    @staticmethod
+    def _listing(kind, search, filters, sort, order):
+        """The browse query for a relational dataset and its order."""
+        if kind == "schools":
+            name = searchable((School.school_name,))
+            schools = select(
+                School.school_id.label("id"), School.school_name.label("name")
+            ).where(*(word_match(name, words) for words in search.words))
+            return schools, (School.school_id,)
+        address = searchable((HdbBlock.blk_no, Street.street_name))
+        matches = [word_match(address, words) for words in search.words]
+        if kind == "properties":
+            key = PropertyInformation.block_id
+            blocks = (
+                select(key.label("id"), HdbBlock.blk_no, Street.street_name)
+                .select_from(PropertyInformation)
+                .join(HdbBlock)
+                .join(Street)
+            )
+            return blocks.where(*matches), (key,)
+        t = ResaleTransaction
+        sales = Queries.joined(
+            select(
+                t.resale_id.label("id"),
+                HdbBlock.blk_no,
+                Street.street_name,
+                t.registration_month,
+                t.resale_price,
+            ),
+            filters,
+        ).where(
+            *matches,
+            *(t.resale_price == price for price in search.prices),
+            *(t.registration_month == month for month in search.months),
+        )
+        return sales, sale_order(sort, order)
+
+    def browse(
+        self,
+        kind,
+        search=RecordSearch(),
+        page=1,
+        page_size=50,
+        filters=SearchFilters(),
+        sort="id",
+        order="asc",
+    ):
         db = self.db
         if kind in RELATIONAL:
+            query, columns = self._listing(kind, search, filters, sort, order)
             with db.session() as session:
-                if kind == "schools":
-                    key = School.school_id
-                    query = select(
-                        School.school_id.label("id"),
-                        School.school_name.label("name"),
-                    )
-                    if text:
-                        query = query.where(
-                            School.school_name.ilike(f"%{text}%")
-                        )
-                else:
-                    model = RELATIONAL[kind]
-                    key = (
-                        model.resale_id
-                        if kind == "transactions"
-                        else model.block_id
-                    )
-                    columns = [
-                        key.label("id"),
-                        HdbBlock.blk_no,
-                        Street.street_name,
-                    ]
-                    if kind == "transactions":
-                        columns.extend(
-                            [model.registration_month, model.resale_price]
-                        )
-                    query = (
-                        select(*columns)
-                        .select_from(model)
-                        .join(HdbBlock)
-                        .join(Street)
-                    )
-                    if text:
-                        query = query.where(
-                            (HdbBlock.blk_no + " " + Street.street_name).ilike(
-                                f"%{text}%"
-                            )
-                        )
                 rows = [
                     dict(r)
                     for r in session.execute(
-                        query.order_by(key)
+                        query.order_by(*columns)
                         .offset((page - 1) * page_size)
                         .limit(page_size + 1)
                     ).mappings()
@@ -414,13 +442,10 @@ class RecordRepository:
         else:
             name = "NAME" if kind == "hawker_centres" else "STATION_NA"
             predicate = (
-                {
-                    f"properties.{name}": {
-                        "$regex": re.escape(text),
-                        "$options": "i",
-                    }
-                }
-                if text
+                LocationRepository.name_filter(
+                    f"properties.{name}", search.words
+                )
+                if search.words
                 else {}
             )
             rows = [

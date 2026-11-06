@@ -158,8 +158,29 @@ not establish the cause of a price change.
 Open **Admin** and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from
 `.env`. Choose one of the five datasets: resale transactions, HDB properties,
 schools, MRT exits, or hawker centres. Search or page through records, then
-open one to read or edit it. **Create record** opens an example source record.
-The editor accepts JSON and validates it before saving; identifiers for new
+open one to read or edit it. Search words match the start of words in a name
+or address, every word must match, and road words match their abbreviations,
+so `Avenue` finds `AVE`. For resale transactions, the search also accepts a
+price, such as `300,000`, `300000` or `S$300,000`, and a sale month written
+as a month name and a four-digit year, such as `Jan 2017` or
+`December 2021`. Other month forms, such as `2017-01`, are read as numbers.
+A number below 10,000 matches a block or street number rather than a price.
+Resale transactions also have **Sort by** (record number, sale month or
+price), with an arrow beside it that switches between ascending and
+descending order, and **Filter sales**, which offers the Explore filters. A minimum above its maximum, such as a from-month after the
+to-month, shows an error. **Create record** opens an example source record.
+On a narrow screen, the record list and the editor are two tabs: opening or
+creating a record switches to **Record editor**, and **Close editor** returns
+to the list where you left it.
+The editor shows each source field in a form, with the record's JSON below it.
+Edit either one and the other updates as you type; **Save changes** sends the
+JSON. While the JSON is not a valid JSON object, the form keeps the last valid
+record and saving is blocked. The form uses the same
+limits as the database: required fields, formats such as `YYYY-MM` months,
+`10 TO 12` storey ranges and six-digit postal codes, positive prices and
+areas with at most two decimal places, years from 1800 to 2200, whole-number
+counts, and valid longitude and latitude. Text fields have no length limit.
+The server checks the record again before saving; identifiers for new
 records must be unique. Record IDs for editing are selected from the list,
 not typed manually. To delete a record, review it and tick the explicit
 confirmation box. Deletion may also remove owned child records.

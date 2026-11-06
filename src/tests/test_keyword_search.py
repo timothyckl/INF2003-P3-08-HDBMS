@@ -276,7 +276,7 @@ def test_school_names_still_resolve_when_mongodb_is_down(db, places):
 
 
 def test_mongodb_name_filter_matches_word_starts_and_apostrophes():
-    query = LocationRepository._name_filter(
+    query = LocationRepository.name_filter(
         "name", parse_keywords("st georges").words
     )
     patterns = [part["name"]["$regex"] for part in query["$and"]]
