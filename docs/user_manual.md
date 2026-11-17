@@ -11,7 +11,9 @@ MongoDB.
 The repository's resale CSV and the project database include the restored
 2022 transactions. See the [correction record](2022_transaction_correction.md).
 The `setup` and `import` steps below load a fresh, empty database. An existing
-database skips an unchanged, completed import.
+database skips an unchanged, completed import. Running `setup` again on an
+existing database is safe: it adds any missing tables and views without
+changing records.
 
 Install Python 3.11 or newer, Node.js 22.12 or newer, and Docker Compose. Open a
 terminal in the repository directory. On Windows PowerShell:

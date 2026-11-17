@@ -108,6 +108,13 @@ python -m hdbms.cli audit
 ```
 
 Run the same commands in Windows PowerShell after you activate `.venv`.
+`setup` also creates three read-only SQL views: `block_address` (each HDB
+block with its street and town), `sale_details` (each resale sale with its
+address, property information and price per m²; searches, Compare, Trends
+and the map read it) and `school_profile` (each school with its location
+and map coordinate). They store no data. Run `setup` again on an existing
+database to add them; it changes no records. The views' SQL is in the
+[normalisation ERDs](docs/erds/normalisation_erd.md#views).
 Run `python -m hdbms.cli geocode` separately if coordinates have not already
 been prepared and `ONEMAP_API_KEY` is configured.
 After coordinate preparation on a fresh database, run

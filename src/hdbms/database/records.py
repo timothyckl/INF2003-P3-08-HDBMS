@@ -22,6 +22,9 @@ from hdbms.models.schema import (
     SchoolLeader,
     SchoolLocation,
     Street,
+    block_address,
+    sale_details,
+    school_profile,
 )
 from hdbms.models.records import (
     AMENITIES,
@@ -38,7 +41,7 @@ RELATIONAL: dict[str, Any] = {
     "properties": PropertyInformation,
     "schools": School,
 }
-_sale = ResaleTransaction
+_sale = sale_details.c
 SALE_COLUMNS = {
     "id": _sale.resale_id,
     "month": _sale.registration_month,
@@ -80,17 +83,20 @@ class RecordRepository:
             if obj is None:
                 raise ValueError("Record not found.")
             if kind == "schools":
-                return self._school_source(session, obj)
-            block = session.get(HdbBlock, obj.block_id)
-            street = session.get(Street, block.street_id)
+                return self._school_source(session, obj.school_id)
+            address = session.execute(
+                select(block_address).where(
+                    block_address.c.block_id == obj.block_id
+                )
+            ).one()
             if kind == "properties":
                 row = fields(
                     obj, PROPERTY_FLAGS + ("max_floor_lvl", "year_completed")
                 )
                 row.update(
-                    blk_no=block.blk_no,
-                    street=street.street_name,
-                    bldg_contract_town=street.bldg_contract_town,
+                    blk_no=address.blk_no,
+                    street=address.street_name,
+                    bldg_contract_town=address.bldg_contract_town,
                 )
                 row.update({key: 0 for key in STOCK_COLUMNS})
                 for item in session.scalars(
@@ -105,18 +111,13 @@ class RecordRepository:
                     row[key] for key in STOCK_COLUMNS
                 )
                 return row
-            town = session.scalar(
-                select(ResaleTown.town).where(
-                    ResaleTown.bldg_contract_town == street.bldg_contract_town
-                )
-            )
             years, months = divmod(obj.remaining_lease_months, 12)
             return dict(
                 month=obj.registration_month,
-                town=town,
+                town=address.town,
                 flat_type=obj.flat_type,
-                block=block.blk_no,
-                street_name=street.street_name,
+                block=address.blk_no,
+                street_name=address.street_name,
                 storey_range=f"{obj.storey_lower:02} TO {obj.storey_upper:02}",
                 floor_area_sqm=str(obj.floor_area_sqm),
                 flat_model=obj.flat_model,
@@ -126,18 +127,21 @@ class RecordRepository:
             )
 
     @staticmethod
-    def _school_source(session, school):
-        row = fields(school, ("school_name",) + SCHOOL_TEXT + SCHOOL_FLAGS)
-        location = session.get(SchoolLocation, school.location_id)
-        row.update(
-            fields(
-                location, ("postal_code", "address", "dgp_code", "zone_code")
+    def _school_source(session, school_id):
+        profile = session.execute(
+            select(school_profile).where(
+                school_profile.c.school_id == school_id
             )
+        ).one()
+        row = fields(
+            profile,
+            ("school_name",)
+            + SCHOOL_TEXT
+            + SCHOOL_FLAGS
+            + ("postal_code", "address", "dgp_code", "zone_code"),
         )
         for contact in session.scalars(
-            select(SchoolContact).where(
-                SchoolContact.school_id == school.school_id
-            )
+            select(SchoolContact).where(SchoolContact.school_id == school_id)
         ):
             prefix = {
                 "telephone": "telephone_no",
@@ -148,9 +152,7 @@ class RecordRepository:
             row[key] = contact.contact_value
         words = ("first", "second", "third", "fourth", "fifth", "sixth")
         for leader in session.scalars(
-            select(SchoolLeader).where(
-                SchoolLeader.school_id == school.school_id
-            )
+            select(SchoolLeader).where(SchoolLeader.school_id == school_id)
         ):
             key = (
                 "principal_name"
@@ -161,7 +163,7 @@ class RecordRepository:
         for order, language in enumerate(
             session.scalars(
                 select(SchoolLanguage.language_code)
-                .where(SchoolLanguage.school_id == school.school_id)
+                .where(SchoolLanguage.school_id == school_id)
                 .order_by(SchoolLanguage.language_code)
             ),
             1,
@@ -389,31 +391,31 @@ class RecordRepository:
                 School.school_id.label("id"), School.school_name.label("name")
             ).where(*(word_match(name, words) for words in search.words))
             return schools, (School.school_id,)
-        address = searchable((HdbBlock.blk_no, Street.street_name))
-        matches = [word_match(address, words) for words in search.words]
         if kind == "properties":
-            key = PropertyInformation.block_id
+            a, key = block_address.c, PropertyInformation.block_id
+            address = searchable((a.blk_no, a.street_name))
             blocks = (
-                select(key.label("id"), HdbBlock.blk_no, Street.street_name)
+                select(key.label("id"), a.blk_no, a.street_name)
                 .select_from(PropertyInformation)
-                .join(HdbBlock)
-                .join(Street)
+                .join(block_address, a.block_id == key)
+                .where(*(word_match(address, words) for words in search.words))
             )
-            return blocks.where(*matches), (key,)
-        t = ResaleTransaction
+            return blocks, (key,)
+        s = sale_details.c
+        address = searchable((s.blk_no, s.street_name))
         sales = Queries.joined(
             select(
-                t.resale_id.label("id"),
-                HdbBlock.blk_no,
-                Street.street_name,
-                t.registration_month,
-                t.resale_price,
+                s.resale_id.label("id"),
+                s.blk_no,
+                s.street_name,
+                s.registration_month,
+                s.resale_price,
             ),
             filters,
         ).where(
-            *matches,
-            *(t.resale_price == price for price in search.prices),
-            *(t.registration_month == month for month in search.months),
+            *(word_match(address, words) for words in search.words),
+            *(s.resale_price == price for price in search.prices),
+            *(s.registration_month == month for month in search.months),
         )
         return sales, sale_order(sort, order)
 

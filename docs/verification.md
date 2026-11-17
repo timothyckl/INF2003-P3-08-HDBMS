@@ -51,7 +51,7 @@ imported project databases.
 |---|---|
 | FR-01 to FR-05 | Explore search, filters, sale details, Compare, and Trends use joined SQL queries and aggregates. API and React tests cover navigation, ordering, pagination, missing property data, and summary values. |
 | FR-06 to FR-09 | The Map shows HDB, school, MRT-exit, and hawker layers. Nearby and Compare combine prices, property details, and geographical distances. Map, nearby, comparison, and React tests cover scope and partial-data states. |
-| FR-10 to FR-13 | PostgreSQL holds transactions, blocks, properties, and schools. MongoDB holds separate amenity documents. SQL joins, aggregates, constraints, and indexed geospatial queries support the workflows. Schema, integration, and audit tests cover these rules. |
+| FR-10 to FR-13 | PostgreSQL holds transactions, blocks, properties, and schools. MongoDB holds separate amenity documents. SQL joins, aggregates, constraints, and indexed geospatial queries support the workflows. The read-only views `block_address`, `sale_details`, and `school_profile` hold the block, sale, and school joins that searches, Compare, Trends, the map, Admin, imports, and the audit reuse. `test_views.py` checks them, and the read-only integration test `test_views_cover_every_base_row` checks that each keeps one row per block, sale, or school in PostgreSQL. Tests fail on any SQLAlchemy warning, and the application refuses to run a query that names a table it never joins, so a query cannot silently mix a view with a table. Schema, integration, and audit tests cover these rules. |
 | FR-14 to FR-21 | Admin uses session login, CSRF protection, validation, and source-record CRUD. Isolated API, repository, rollback, import, and React tests cover authorized and rejected changes. |
 | MI-01 to MI-04 | Each amenity feature is a MongoDB document with its source ID and GeoJSON Point. The audit checks the unique and `2dsphere` indexes; isolated tests check validation and CRUD. |
 | MI-05 to MI-10 | Coordinate rows keep provenance and unresolved status. Services combine PostgreSQL and MongoDB results. Tests check geocoding, the verified correction, school and amenity distances, and distinct MRT stations. |
@@ -72,6 +72,19 @@ query plans on the original 214,087-sale snapshot measured about 2 ms for a
 filtered search, 8 ms for a monthly trend, and 0.06 ms for a joined sale
 detail. These are historical measurements, not response-time guarantees.
 Measure the current workload before adding an index or cache.
+
+Moving the sale queries onto the `sale_details` view changed no results.
+Before and after the change (November 2026, local Docker, 240,809 sales),
+133 read-only query results were compared: every Explore filter alone and
+combined, address, number, flat-type, floor-area and place-name searches,
+Trends by month and town, the matching and all-blocks map, Compare, and
+the administrator's resale list. All 133 were identical, row for row and
+in the same order. The total time for those queries was 12.9 s before and
+13.4 s after (median of three runs each), within normal run-to-run
+variation. PostgreSQL expands the view into each query and drops the parts
+a query does not use: `EXPLAIN SELECT count(*) FROM sale_details` joins
+only `resale_transaction`, `hdb_block`, and `street`, skipping the town and
+property joins and the dwelling-unit subquery.
 
 Keyword search matches word prefixes across a combined address expression, so
 it reads every sale rather than an index. On the 240,807-sale database

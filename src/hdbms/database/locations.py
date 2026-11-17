@@ -16,6 +16,8 @@ from hdbms.models.schema import (
     SchoolCoordinate,
     SchoolLocation,
     Street,
+    block_address,
+    school_profile,
 )
 
 
@@ -34,24 +36,12 @@ class LocationRepository:
             )
 
     def schools(self):
+        s = school_profile.c
         with self.db.session() as session:
             schools = session.execute(
                 select(
-                    School.school_id,
-                    School.school_name,
-                    SchoolCoordinate.latitude,
-                    SchoolCoordinate.longitude,
-                )
-                .select_from(School)
-                .join(
-                    SchoolLocation,
-                    School.location_id == SchoolLocation.location_id,
-                )
-                .join(
-                    SchoolCoordinate,
-                    SchoolLocation.location_id == SchoolCoordinate.location_id,
-                )
-                .where(SchoolCoordinate.status == "matched")
+                    s.school_id, s.school_name, s.latitude, s.longitude
+                ).where(s.coordinate_status == "matched")
             ).all()
             total_schools = session.scalar(
                 select(func.count()).select_from(School)
@@ -81,20 +71,12 @@ class LocationRepository:
 
     def schools_named(self, words):
         """Mapped schools whose names contain every word."""
-        name = searchable((School.school_name,))
+        s = school_profile.c
+        name = searchable((s.school_name,))
         with self.db.session() as session:
             rows = session.execute(
-                select(
-                    School.school_name,
-                    SchoolCoordinate.latitude,
-                    SchoolCoordinate.longitude,
-                )
-                .join(
-                    SchoolCoordinate,
-                    School.location_id == SchoolCoordinate.location_id,
-                )
-                .where(
-                    SchoolCoordinate.status == "matched",
+                select(s.school_name, s.latitude, s.longitude).where(
+                    s.coordinate_status == "matched",
                     *(word_match(name, word) for word in words),
                 )
             ).all()
@@ -211,12 +193,10 @@ class LocationRepository:
                     )
                     for identifier, block, street in session.execute(
                         select(
-                            HdbBlock.block_id,
-                            HdbBlock.blk_no,
-                            Street.street_name,
-                        )
-                        .join(Street)
-                        .order_by(HdbBlock.block_id)
+                            block_address.c.block_id,
+                            block_address.c.blk_no,
+                            block_address.c.street_name,
+                        ).order_by(block_address.c.block_id)
                     )
                 )
         return targets
@@ -239,30 +219,19 @@ class LocationRepository:
 
     def ambiguous_sold_blocks(self):
         """Read only sold blocks whose map location is still unresolved."""
+        a, c = block_address.c, BlockCoordinate
+        columns = (c.block_id, a.blk_no, a.street_name, c.lookup_address)
         with self.db.session() as session:
             rows = session.execute(
-                select(
-                    BlockCoordinate.block_id,
-                    HdbBlock.blk_no,
-                    Street.street_name,
-                    BlockCoordinate.lookup_address,
-                    func.count().label("sales"),
-                )
-                .join(HdbBlock, BlockCoordinate.block_id == HdbBlock.block_id)
-                .join(Street, HdbBlock.street_id == Street.street_id)
-                .join_from(
-                    HdbBlock,
+                select(*columns, func.count().label("sales"))
+                .join(block_address, a.block_id == c.block_id)
+                .join(
                     ResaleTransaction,
-                    HdbBlock.block_id == ResaleTransaction.block_id,
+                    ResaleTransaction.block_id == c.block_id,
                 )
-                .where(BlockCoordinate.status == "ambiguous")
-                .group_by(
-                    BlockCoordinate.block_id,
-                    HdbBlock.blk_no,
-                    Street.street_name,
-                    BlockCoordinate.lookup_address,
-                )
-                .order_by(BlockCoordinate.block_id)
+                .where(c.status == "ambiguous")
+                .group_by(*columns)
+                .order_by(c.block_id)
             ).mappings()
             return [dict(row) for row in rows]
 

@@ -455,3 +455,67 @@ erDiagram
     hdb_property_information ||--o{ property_dwelling_stock : records
     hdb_block ||--o{ resale_transaction : has
 ```
+
+## Views
+
+Three read-only SQL views combine relations that the application often reads
+together. They are saved queries, not stored data, so they add no columns or
+dependencies and leave the BCNF design above unchanged.
+
+- `block_address` joins `hdb_block`, `street`, and, where one exists,
+  `resale_town`: each block with its street, contract town code, and town.
+- `sale_details` builds on `block_address`: each resale transaction with its
+  address, the block's property information where it exists, the block's
+  total dwelling units (a correlated subquery over `property_dwelling_stock`),
+  and the price per square metre. Explore search, filters, sale details,
+  Compare, Trends, the matching map, and the administrator's resale list
+  read it, and apply their filters to it at query time.
+- `school_profile` joins `school`, `school_location`, and, where one exists,
+  `school_coordinate`: each school with its location fields and map
+  coordinate. Contacts, leaders, and languages keep their own relations,
+  because a school can have several of each.
+
+`python -m hdbms.cli setup` creates them after the tables, in this order,
+with the following PostgreSQL statements (generated from
+`src/hdbms/models/schema.py`; column lists shortened where marked):
+
+```sql
+CREATE OR REPLACE VIEW block_address AS
+SELECT hdb_block.block_id, hdb_block.street_id, hdb_block.blk_no,
+       street.street_name, street.bldg_contract_town, resale_town.town
+FROM hdb_block
+JOIN street ON street.street_id = hdb_block.street_id
+LEFT OUTER JOIN resale_town
+  ON street.bldg_contract_town = resale_town.bldg_contract_town;
+
+CREATE OR REPLACE VIEW sale_details AS
+SELECT resale_transaction.resale_id, resale_transaction.block_id,
+       -- ...the other resale_transaction columns...
+       block_address.town, block_address.blk_no, block_address.street_name,
+       hdb_property_information.block_id AS property_block_id,
+       hdb_property_information.max_floor_lvl,
+       hdb_property_information.year_completed,
+       -- ...the six property indicators...
+       (SELECT sum(property_dwelling_stock.unit_count)
+        FROM property_dwelling_stock
+        WHERE property_dwelling_stock.block_id = resale_transaction.block_id)
+         AS total_dwelling_units,
+       resale_transaction.resale_price
+         / resale_transaction.floor_area_sqm AS price_per_sqm
+FROM resale_transaction
+JOIN block_address ON block_address.block_id = resale_transaction.block_id
+LEFT OUTER JOIN hdb_property_information
+  ON hdb_property_information.block_id = resale_transaction.block_id;
+
+CREATE OR REPLACE VIEW school_profile AS
+SELECT school.school_id, school.school_name, school.location_id,
+       school_location.postal_code, school_location.address,
+       school_location.dgp_code, school_location.zone_code,
+       -- ...the other school columns and indicators...
+       school_coordinate.latitude, school_coordinate.longitude,
+       school_coordinate.status AS coordinate_status
+FROM school
+JOIN school_location ON school_location.location_id = school.location_id
+LEFT OUTER JOIN school_coordinate
+  ON school_location.location_id = school_coordinate.location_id;
+```

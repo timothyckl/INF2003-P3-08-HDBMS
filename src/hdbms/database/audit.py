@@ -7,7 +7,6 @@ from hdbms.models.schema import (
     BlockCoordinate,
     ContractTown,
     DwellingStock,
-    HdbBlock,
     ImportRun,
     PropertyInformation,
     ResaleTown,
@@ -19,6 +18,8 @@ from hdbms.models.schema import (
     SchoolLeader,
     SchoolLocation,
     Street,
+    block_address,
+    school_profile,
 )
 
 
@@ -27,7 +28,7 @@ class AuditRepository:
         self.db = db
 
     def relational_rows(self):
-        p = PropertyInformation
+        p, a, s = PropertyInformation, block_address.c, school_profile.c
         with self.db.session() as session:
             return {
                 "contract_town": session.execute(
@@ -40,33 +41,26 @@ class AuditRepository:
                     select(Street.street_name, Street.bldg_contract_town)
                 ).all(),
                 "hdb_block": session.execute(
-                    select(Street.street_name, HdbBlock.blk_no).join(Street)
+                    select(a.street_name, a.blk_no)
                 ).all(),
                 "property_information": session.execute(
                     select(
-                        Street.street_name,
-                        HdbBlock.blk_no,
-                        Street.bldg_contract_town,
+                        a.street_name,
+                        a.blk_no,
+                        a.bldg_contract_town,
                         p.max_floor_lvl,
                         p.year_completed,
                         *(getattr(p, name) for name in PROPERTY_FLAGS),
-                    )
-                    .select_from(p)
-                    .join(HdbBlock)
-                    .join(Street)
+                    ).join(block_address, a.block_id == p.block_id)
                 ).all(),
                 "dwelling_stock": session.execute(
                     select(
-                        Street.street_name,
-                        HdbBlock.blk_no,
+                        a.street_name,
+                        a.blk_no,
                         DwellingStock.dwelling_type,
                         DwellingStock.tenure,
                         DwellingStock.unit_count,
-                    )
-                    .select_from(DwellingStock)
-                    .join(p)
-                    .join(HdbBlock)
-                    .join(Street)
+                    ).join(block_address, a.block_id == DwellingStock.block_id)
                 ).all(),
                 "transaction": self._transaction_rows(session),
                 "school_location": session.execute(
@@ -79,13 +73,10 @@ class AuditRepository:
                 ).all(),
                 "school": session.execute(
                     select(
-                        School.school_name,
-                        SchoolLocation.postal_code,
-                        *(getattr(School, name) for name in SCHOOL_TEXT),
-                        *(getattr(School, name) for name in SCHOOL_FLAGS),
+                        s.school_name,
+                        s.postal_code,
+                        *(s[name] for name in SCHOOL_TEXT + SCHOOL_FLAGS),
                     )
-                    .select_from(School)
-                    .join(SchoolLocation)
                 ).all(),
                 "school_contact": session.execute(
                     select(
@@ -119,12 +110,12 @@ class AuditRepository:
 
     @staticmethod
     def _transaction_rows(session):
-        t = ResaleTransaction
+        t, a = ResaleTransaction, block_address.c
         return session.execute(
             select(
-                Street.street_name,
-                HdbBlock.blk_no,
-                ResaleTown.town,
+                a.street_name,
+                a.blk_no,
+                a.town,
                 t.registration_month,
                 t.flat_type,
                 t.storey_lower,
@@ -136,12 +127,7 @@ class AuditRepository:
                 t.resale_price,
             )
             .select_from(t)
-            .join(HdbBlock)
-            .join(Street)
-            .join(
-                ResaleTown,
-                Street.bldg_contract_town == ResaleTown.bldg_contract_town,
-            )
+            .join(block_address, a.block_id == t.block_id)
         ).all()
 
     def transaction_rows(self):

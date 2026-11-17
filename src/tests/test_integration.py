@@ -21,11 +21,12 @@ from hdbms.database.imports import ImportRepository
 from hdbms.services.imports import Importer
 from hdbms.services.audit import DataAuditService
 from hdbms.services.source_data import read_json
-from hdbms.database.queries import Queries, SearchFilters
+from hdbms.database.queries import Queries
 from hdbms.database.locations import LocationRepository
 from hdbms.api import create_app
 from hdbms.services.amenities import AmenityService
 from hdbms.services.analysis import AnalysisService
+from hdbms.models.records import SearchFilters
 from hdbms.models.schema import (
     BlockCoordinate,
     HdbBlock,
@@ -34,6 +35,9 @@ from hdbms.models.schema import (
     ResaleTransaction,
     School,
     Street,
+    block_address,
+    sale_details,
+    school_profile,
 )
 from hdbms.database.records import RecordRepository
 from hdbms.services.administration import AdministrationService
@@ -127,6 +131,21 @@ def test_filter_options_api_uses_imported_postgres_choices(database):
     }
     assert "ANG MO KIO" in response.json["town"]
     assert "4 ROOM" in response.json["flat_type"]
+
+
+def test_views_cover_every_base_row(database):
+    """Each view keeps one row per block, sale, or school in PostgreSQL."""
+    with database.session() as session:
+        for view, table in (
+            (block_address, HdbBlock),
+            (sale_details, ResaleTransaction),
+            (school_profile, School),
+        ):
+            counts = [
+                session.scalar(select(func.count()).select_from(source))
+                for source in (view, table)
+            ]
+            assert counts[0] == counts[1] > 0, view.name
 
 
 def test_viewer_service_cannot_write(database, auth, transaction):
@@ -400,9 +419,11 @@ def test_initial_setup_in_rolled_back_schema(database):
             initialise_relational(connection)
             inspector = inspect(connection)
             assert len(inspector.get_table_names(schema=name)) == 15
-            assert "property_dwelling_total" not in inspector.get_view_names(
-                schema=name
-            )
+            assert set(inspector.get_view_names(schema=name)) == {
+                "block_address",
+                "sale_details",
+                "school_profile",
+            }
             constraints = inspector.get_check_constraints(
                 "school_location", schema=name
             )

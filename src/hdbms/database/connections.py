@@ -1,16 +1,26 @@
 """Shared database connections; permissions are enforced by services."""
 
+import warnings
 from functools import wraps
 from types import FunctionType
 
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from sqlalchemy import create_engine
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SAWarning, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from hdbms.config import Settings
 from hdbms.errors import DatabaseUnavailable, RecordConflict
+
+# A query that names a table it never joins pairs every row with every row
+# of that table. SQLAlchemy only warns about it; refuse to run it instead, so
+# a mistake fails loudly rather than returning wrong results.
+warnings.filterwarnings(
+    "error",
+    message="SELECT statement has a cartesian product",
+    category=SAWarning,
+)
 
 
 class Database:

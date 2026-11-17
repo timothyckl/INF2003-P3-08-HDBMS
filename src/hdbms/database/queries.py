@@ -20,16 +20,7 @@ from sqlalchemy.orm import aliased
 
 from hdbms.database.connections import translate_errors
 from hdbms.models.keywords import AREA_TOLERANCE, NEAR_PLACE_METRES
-from hdbms.models.records import SearchFilters
-from hdbms.models.schema import (
-    BlockCoordinate,
-    DwellingStock,
-    HdbBlock,
-    PropertyInformation,
-    ResaleTown,
-    ResaleTransaction,
-    Street,
-)
+from hdbms.models.schema import BlockCoordinate, block_address, sale_details
 
 
 @translate_errors
@@ -39,35 +30,27 @@ class Queries:
 
     @staticmethod
     def joined(statement, filters, block_id=None):
-        t, p = ResaleTransaction, PropertyInformation
-        statement = (
-            statement.select_from(t)
-            .join(HdbBlock)
-            .join(Street)
-            .outerjoin(
-                ResaleTown,
-                Street.bldg_contract_town == ResaleTown.bldg_contract_town,
-            )
-            .outerjoin(p, HdbBlock.block_id == p.block_id)
-        )
+        """Read the sale_details view with the chosen filters applied."""
+        s = sale_details.c
+        statement = statement.select_from(sale_details)
         if block_id is not None:
-            statement = statement.where(HdbBlock.block_id == block_id)
+            statement = statement.where(s.block_id == block_id)
         conditions = [
-            (filters.town, lambda v: ResaleTown.town == v),
-            (filters.flat_type, lambda v: t.flat_type == v),
-            (filters.month_from, lambda v: t.registration_month >= v),
-            (filters.month_to, lambda v: t.registration_month <= v),
-            (filters.price_min, lambda v: t.resale_price >= v),
-            (filters.price_max, lambda v: t.resale_price <= v),
-            (filters.area_min, lambda v: t.floor_area_sqm >= v),
-            (filters.area_max, lambda v: t.floor_area_sqm <= v),
-            (filters.flat_model, lambda v: t.flat_model == v),
-            (filters.street_name, lambda v: Street.street_name == v),
-            (filters.storey_min, lambda v: t.storey_lower >= v),
-            (filters.storey_max, lambda v: t.storey_upper <= v),
-            (filters.lease_min, lambda v: t.remaining_lease_months >= v),
-            (filters.completed_from, lambda v: p.year_completed >= v),
-            (filters.residential, lambda v: p.residential == v),
+            (filters.town, lambda v: s.town == v),
+            (filters.flat_type, lambda v: s.flat_type == v),
+            (filters.month_from, lambda v: s.registration_month >= v),
+            (filters.month_to, lambda v: s.registration_month <= v),
+            (filters.price_min, lambda v: s.resale_price >= v),
+            (filters.price_max, lambda v: s.resale_price <= v),
+            (filters.area_min, lambda v: s.floor_area_sqm >= v),
+            (filters.area_max, lambda v: s.floor_area_sqm <= v),
+            (filters.flat_model, lambda v: s.flat_model == v),
+            (filters.street_name, lambda v: s.street_name == v),
+            (filters.storey_min, lambda v: s.storey_lower >= v),
+            (filters.storey_max, lambda v: s.storey_upper <= v),
+            (filters.lease_min, lambda v: s.remaining_lease_months >= v),
+            (filters.completed_from, lambda v: s.year_completed >= v),
+            (filters.residential, lambda v: s.residential == v),
         ]
         for value, predicate in conditions:
             if value is not None and value != "":
@@ -77,33 +60,6 @@ class Queries:
                 *KeywordSearch.of(filters).conditions()
             )
         return statement
-
-    @staticmethod
-    def columns():
-        t, p = ResaleTransaction, PropertyInformation
-        total = (
-            select(func.sum(DwellingStock.unit_count))
-            .where(DwellingStock.block_id == HdbBlock.block_id)
-            .correlate(HdbBlock)
-            .scalar_subquery()
-        )
-        return [
-            *t.__table__.columns,
-            ResaleTown.town,
-            HdbBlock.blk_no,
-            Street.street_name,
-            p.block_id.label("property_block_id"),
-            p.max_floor_lvl,
-            p.year_completed,
-            p.residential,
-            p.commercial,
-            p.market_hawker,
-            p.miscellaneous,
-            p.multistorey_carpark,
-            p.precinct_pavilion,
-            total.label("total_dwelling_units"),
-            (t.resale_price / t.floor_area_sqm).label("price_per_sqm"),
-        ]
 
     def count(self, filters, block_id=None):
         statement = self.joined(select(func.count()), filters, block_id)
@@ -118,7 +74,8 @@ class Queries:
     def search(self, filters, page=1, page_size=50, block_id=None):
         if page < 1 or not 1 <= page_size <= 200:
             raise ValueError("Invalid pagination.")
-        base = self.joined(select(*self.columns()), filters, block_id)
+        s = sale_details.c
+        base = self.joined(select(sale_details), filters, block_id)
         relevance = (
             KeywordSearch.of(filters).relevance() if filters.terms else []
         )
@@ -127,8 +84,8 @@ class Queries:
                 session.execute(
                     base.order_by(
                         *relevance,
-                        ResaleTransaction.registration_month.desc(),
-                        ResaleTransaction.resale_id.desc(),
+                        s.registration_month.desc(),
+                        s.resale_id.desc(),
                     )
                     .offset((page - 1) * page_size)
                     .limit(page_size)
@@ -139,20 +96,9 @@ class Queries:
         return [serialise(dict(r)) for r in records]
 
     def block(self, block_id):
-        statement = (
-            select(
-                HdbBlock.block_id,
-                HdbBlock.blk_no,
-                Street.street_name,
-                ResaleTown.town,
-            )
-            .select_from(HdbBlock)
-            .join(Street)
-            .outerjoin(
-                ResaleTown,
-                Street.bldg_contract_town == ResaleTown.bldg_contract_town,
-            )
-            .where(HdbBlock.block_id == block_id)
+        a = block_address.c
+        statement = select(a.block_id, a.blk_no, a.street_name, a.town).where(
+            a.block_id == block_id
         )
         with self.db.session() as session:
             row = session.execute(statement).mappings().one_or_none()
@@ -161,8 +107,8 @@ class Queries:
     def selected(self, identifiers):
         if not identifiers:
             return []
-        query = self.joined(select(*self.columns()), SearchFilters()).where(
-            ResaleTransaction.resale_id.in_(identifiers)
+        query = select(sale_details).where(
+            sale_details.c.resale_id.in_(identifiers)
         )
         with self.db.session() as session:
             records = [
@@ -175,38 +121,37 @@ class Queries:
 
     def map_blocks(self, filters, scope="matching"):
         """Group sales in SQL while retaining blocks without coordinates."""
-        t, c = ResaleTransaction, BlockCoordinate
+        c = BlockCoordinate
+        if scope == "matching":
+            block, sales = sale_details.c, sale_details.c
+        elif scope == "all":
+            block, sales = block_address.c, sale_details.c
+        else:
+            raise ValueError("Unknown map scope.")
         columns = (
-            HdbBlock.block_id,
-            HdbBlock.blk_no,
-            Street.street_name,
-            ResaleTown.town,
+            block.block_id,
+            block.blk_no,
+            block.street_name,
+            block.town,
             c.status.label("coordinate_status"),
             c.latitude,
             c.longitude,
         )
         statement = select(
             *columns,
-            func.count(t.resale_id).label("transactions_in_scope"),
+            func.count(sales.resale_id).label("transactions_in_scope"),
         )
         if scope == "matching":
             statement = self.joined(statement, filters)
-        elif scope == "all":
-            statement = (
-                statement.select_from(HdbBlock)
-                .join(Street)
-                .outerjoin(
-                    ResaleTown,
-                    Street.bldg_contract_town == ResaleTown.bldg_contract_town,
-                )
-                .outerjoin(t, t.block_id == HdbBlock.block_id)
-            )
         else:
-            raise ValueError("Unknown map scope.")
+            # Every block, including blocks without recorded sales.
+            statement = statement.select_from(block_address).outerjoin(
+                sale_details, sales.block_id == block.block_id
+            )
         statement = (
-            statement.outerjoin(c, c.block_id == HdbBlock.block_id)
+            statement.outerjoin(c, c.block_id == block.block_id)
             .group_by(*columns)
-            .order_by(HdbBlock.block_id)
+            .order_by(block.block_id)
         )
         with self.db.session() as session:
             return [
@@ -217,20 +162,18 @@ class Queries:
     def summaries(self, filters, by="month"):
         if by not in {"month", "town"}:
             raise ValueError("Unknown summary grouping.")
-        t = ResaleTransaction
-        group = t.registration_month if by == "month" else ResaleTown.town
+        s = sale_details.c
+        group = s.registration_month if by == "month" else s.town
         statement = (
             self.joined(
                 select(
                     group.label(by),
                     func.count().label("transactions"),
-                    func.avg(t.resale_price).label("mean_price"),
+                    func.avg(s.resale_price).label("mean_price"),
                     func.percentile_cont(0.5)
-                    .within_group(t.resale_price)
+                    .within_group(s.resale_price)
                     .label("median_price"),
-                    func.avg(t.resale_price / t.floor_area_sqm).label(
-                        "mean_price_per_sqm"
-                    ),
+                    func.avg(s.price_per_sqm).label("mean_price_per_sqm"),
                 ),
                 filters,
             )
@@ -244,16 +187,21 @@ class Queries:
             ]
 
     def choices(self):
+        s, a = sale_details.c, block_address.c
         with self.db.session() as session:
             return {
                 name: list(
-                    session.scalars(select(distinct(column)).order_by(column))
+                    session.scalars(
+                        select(distinct(column))
+                        .where(column.is_not(None))
+                        .order_by(column)
+                    )
                 )
                 for name, column in {
-                    "town": ResaleTown.town,
-                    "flat_type": ResaleTransaction.flat_type,
-                    "flat_model": ResaleTransaction.flat_model,
-                    "street_name": Street.street_name,
+                    "town": a.town,
+                    "flat_type": s.flat_type,
+                    "flat_model": s.flat_model,
+                    "street_name": a.street_name,
                 }.items()
             }
 
@@ -282,14 +230,10 @@ class KeywordSearch:
     def __init__(self, keywords, near=()):
         self.keywords = keywords
         self.near = near
-        t = ResaleTransaction
-        address = (
-            HdbBlock.blk_no,
-            Street.street_name,
-            func.coalesce(ResaleTown.town, ""),
-        )
+        s = sale_details.c
+        address = (s.blk_no, s.street_name, func.coalesce(s.town, ""))
         self.address = searchable(address)
-        self.text = searchable((*address, t.flat_type, t.flat_model))
+        self.text = searchable((*address, s.flat_type, s.flat_model))
 
     @classmethod
     def of(cls, filters):
@@ -339,8 +283,8 @@ class KeywordSearch:
             select(func.min(distance))
             .select_from(coordinate)
             .join(points, true())
-            .where(coordinate.block_id == HdbBlock.block_id)
-            .correlate(HdbBlock)
+            .where(coordinate.block_id == sale_details.c.block_id)
+            .correlate(sale_details)
             .scalar_subquery()
         )
 
@@ -349,7 +293,7 @@ class KeywordSearch:
         if not number.is_integer():
             return None
         digits = str(int(number))
-        block = func.upper(HdbBlock.blk_no)
+        block = func.upper(sale_details.c.blk_no)
         return or_(
             self.address.like(f"% {digits} %"),
             and_(
@@ -361,7 +305,7 @@ class KeywordSearch:
 
     @staticmethod
     def _area_gap(number):
-        return func.abs(ResaleTransaction.floor_area_sqm - number) / max(
+        return func.abs(sale_details.c.floor_area_sqm - number) / max(
             number, 1
         )
 
@@ -369,11 +313,11 @@ class KeywordSearch:
         conditions: list[ColumnElement[bool]]
         if self.near:
             # The words named the place, so they no longer match addresses.
-            conditions = [HdbBlock.block_id.in_(self._nearby_blocks())]
+            conditions = [sale_details.c.block_id.in_(self._nearby_blocks())]
         else:
             conditions = [self._word(word) for word in self.keywords.words]
         conditions += [
-            ResaleTransaction.flat_type == flat_type
+            sale_details.c.flat_type == flat_type
             for flat_type in self.keywords.flat_types
         ]
         for number, may_be_place in self.keywords.numbers:

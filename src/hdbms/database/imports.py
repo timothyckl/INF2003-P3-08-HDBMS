@@ -19,6 +19,14 @@ from hdbms.models.schema import (
     SchoolLeader,
     SchoolLocation,
     Street,
+    block_address,
+)
+
+# Each block's identifier with the street and block number it is imported by.
+BLOCK_KEYS = (
+    block_address.c.block_id,
+    block_address.c.street_name,
+    block_address.c.blk_no,
 )
 
 
@@ -113,9 +121,7 @@ class ImportRepository:
             blocks = {
                 (street, block): identifier
                 for identifier, street, block in session.execute(
-                    select(
-                        HdbBlock.block_id, Street.street_name, HdbBlock.blk_no
-                    ).join(Street)
+                    select(*BLOCK_KEYS)
                 )
             }
             missing = {(street, block) for street, block, _ in rows} - set(
@@ -184,9 +190,7 @@ class ImportRepository:
         blocks = {
             (street, block): identifier
             for identifier, street, block in session.execute(
-                select(
-                    HdbBlock.block_id, Street.street_name, HdbBlock.blk_no
-                ).join(Street)
+                select(*BLOCK_KEYS)
             )
         }
         info_rows: list[dict] = []
