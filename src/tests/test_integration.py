@@ -330,6 +330,44 @@ def test_trends_api_median_matches_recorded_postgres_prices(database):
     )
 
 
+def test_insights_api_combines_named_amenity_and_postgres_prices(database):
+    locations = LocationRepository(database)
+    analysis = AnalysisService(Queries(database), None, locations)
+    client = create_app(analysis).test_client()
+    choices = client.get("/api/insights/places")
+
+    assert choices.status_code == 200
+    yishun_mrt = {
+        "name": "YISHUN MRT STATION",
+        "kind": "MRT station",
+    }
+    assert yishun_mrt in choices.json["items"]
+
+    response = client.get(
+        "/api/insights",
+        query_string={
+            "place": yishun_mrt["name"],
+            "kind": yishun_mrt["kind"],
+            "flat_type": "4 ROOM",
+            "month_from": "2020-01",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json
+    assert data["place"]["kind"] == "MRT station"
+    assert data["radius_metres"] == 5000
+    assert len(data["items"]) == 4
+    assert data["coverage"]["total"] >= data["coverage"]["mapped"]
+    assert data["coverage"]["mapped"] >= data["coverage"]["within_radius"]
+    assert sum(item["transactions"] for item in data["items"]) == (
+        data["coverage"]["within_radius"]
+    )
+    for item in data["items"]:
+        assert item["distance_min_metres"] < item["distance_max_metres"]
+        assert item["transactions"] >= item["blocks"]
+
+
 def test_postgres_crud_rollback(database, auth, signed_in, transaction):
     with database.engine.connect() as connection:
         outer = connection.begin()

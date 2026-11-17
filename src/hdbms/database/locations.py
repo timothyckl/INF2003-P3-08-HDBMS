@@ -107,6 +107,19 @@ class LocationRepository:
             for document in documents
         ]
 
+    def amenity_names(self, collection):
+        """Distinct MRT station or hawker-centre names for selection."""
+        field = {"mrt_exits": "STATION_NA", "hawker_centres": "NAME"}.get(
+            collection
+        )
+        if field is None:
+            raise ValueError("Unknown amenity collection.")
+        names = self.db.mongo[collection].distinct(f"properties.{field}")
+        return sorted(
+            (name for name in names if isinstance(name, str) and name.strip()),
+            key=str.upper,
+        )
+
     def nearby_documents(self, collection, lon, lat, radius):
         return list(
             self.db.mongo[collection].aggregate(

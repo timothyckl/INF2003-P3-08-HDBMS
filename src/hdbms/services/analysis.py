@@ -4,6 +4,7 @@ from dataclasses import replace
 from itertools import groupby
 from operator import itemgetter
 
+from hdbms.errors import DatabaseUnavailable
 from hdbms.models.keywords import Place
 from hdbms.models.records import SearchFilters
 from hdbms.services.keywords import parse_keywords
@@ -13,6 +14,10 @@ NAMED_AMENITIES = {
     "mrt_exits": "MRT station",
     "hawker_centres": "hawker centre",
 }
+INSIGHT_BANDS = (500, 1000, 2000, 5000)
+INSIGHT_MINIMUM_SAMPLE = 30
+INSIGHT_MINIMUM_BLOCKS = 5
+PLACE_KINDS = ("school", "MRT station", "hawker centre")
 
 
 class AnalysisService:
@@ -39,16 +44,24 @@ class AnalysisService:
         words = filters.terms.words
         if not words or self.locations is None or self.queries.any(filters):
             return None
+        places, _ = self._places_named(words)
+        return self._closest_place_name(places)
+
+    def _places_named(self, words):
+        if self.locations is None:
+            return [], False
         places = [
             Place(
                 row["name"], "school", ((row["latitude"], row["longitude"]),)
             )
             for row in self.locations.schools_named(words)
         ]
+        mongo_unavailable = False
         for collection, kind in NAMED_AMENITIES.items():
             try:
                 rows = self.locations.amenities_named(collection, words)
-            except RuntimeError:
+            except DatabaseUnavailable:
+                mongo_unavailable = True
                 continue  # PostgreSQL schools still resolve without MongoDB.
             # MRT exits stay separate points so distance uses the nearest one.
             rows.sort(key=itemgetter("name"))
@@ -62,11 +75,116 @@ class AnalysisService:
                 )
                 for name, group in groupby(rows, key=itemgetter("name"))
             ]
+        return places, mongo_unavailable
+
+    def insight_places(self):
+        """All mapped places that a viewer can select for analysis."""
+        schools, _ = self.locations.schools()
+        items = [
+            {"name": row.school_name, "kind": "school"} for row in schools
+        ]
+        available = {"school": True}
+        for collection, kind in NAMED_AMENITIES.items():
+            try:
+                names = self.locations.amenity_names(collection)
+                available[kind] = True
+                items.extend({"name": name, "kind": kind} for name in names)
+            except DatabaseUnavailable:
+                available[kind] = False
+        order = {kind: index for index, kind in enumerate(PLACE_KINDS)}
+        items.sort(
+            key=lambda item: (order[item["kind"]], item["name"].upper())
+        )
+        return {"items": items, "available": available}
+
+    @staticmethod
+    def _closest_place_name(places):
         # The name with the fewest extra words is the closest match.
         return min(
             places,
             key=lambda place: (len(place.name.split()), place.name),
             default=None,
+        )
+
+    def proximity_insights(self, place_text, filters, kind=None):
+        """Analyse filtered prices in bands around one named place."""
+        validate_filters(filters)
+        terms = parse_keywords(place_text)
+        if not terms.words:
+            return None
+        places, mongo_unavailable = self._places_named(terms.words)
+        if kind is not None:
+            places = [
+                place
+                for place in places
+                if place.kind == kind
+                and place.name.casefold() == place_text.casefold()
+            ]
+        place = self._closest_place_name(places)
+        if place is None:
+            if mongo_unavailable:
+                raise DatabaseUnavailable("MongoDB")
+            return None
+        result = self.queries.proximity_insights(
+            filters, place.points, INSIGHT_BANDS
+        )
+        rows = {row["band"]: row for row in result["items"]}
+        lower = 0
+        items = []
+        for index, upper in enumerate(INSIGHT_BANDS):
+            row = rows.get(index, {})
+            transactions = row.get("transactions", 0)
+            blocks = row.get("blocks", 0)
+            reliable = (
+                transactions >= INSIGHT_MINIMUM_SAMPLE
+                and blocks >= INSIGHT_MINIMUM_BLOCKS
+            )
+            items.append(
+                dict(
+                    distance_min_metres=lower,
+                    distance_max_metres=upper,
+                    transactions=transactions,
+                    blocks=blocks,
+                    median_price=row.get("median_price"),
+                    mean_price_per_sqm=row.get("mean_price_per_sqm"),
+                    median_price_per_sqm=row.get("median_price_per_sqm"),
+                    reliable=reliable,
+                )
+            )
+            lower = upper
+        coverage = result["coverage"]
+        coverage["unmapped"] = coverage["total"] - coverage["mapped"]
+        reliable = [
+            item
+            for item in items
+            if item["reliable"] and item["median_price_per_sqm"] is not None
+        ]
+        observed_difference = None
+        if len(reliable) >= 2:
+            near, far = reliable[0], reliable[-1]
+            far_value = far["median_price_per_sqm"]
+            observed_difference = dict(
+                near_distance_min_metres=near["distance_min_metres"],
+                near_distance_max_metres=near["distance_max_metres"],
+                far_distance_min_metres=far["distance_min_metres"],
+                far_distance_max_metres=far["distance_max_metres"],
+                near_median_price_per_sqm=near["median_price_per_sqm"],
+                far_median_price_per_sqm=far_value,
+                percent=(
+                    (near["median_price_per_sqm"] - far_value)
+                    / far_value
+                    * 100
+                ),
+            )
+        return dict(
+            place=place,
+            radius_metres=INSIGHT_BANDS[-1],
+            minimum_sample=INSIGHT_MINIMUM_SAMPLE,
+            minimum_blocks=INSIGHT_MINIMUM_BLOCKS,
+            items=items,
+            observed_difference=observed_difference,
+            correlation_price_per_sqm=result["correlation"],
+            coverage=coverage,
         )
 
     def search_page(self, filters, page=1, page_size=50):

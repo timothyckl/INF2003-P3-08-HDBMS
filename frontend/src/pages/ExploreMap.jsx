@@ -23,6 +23,11 @@ const RADII = [
 // Without a search, every amenity is shown; a search narrows them to 2 km.
 const defaultRadius = (searched) => (searched ? RADII.indexOf(2000) : RADII.length - 1);
 const METRES_PER_DEGREE = 111320;
+const INSIGHT_FILTERS = new Set([
+  "flat_type", "month_from", "month_to", "town", "flat_model",
+  "area_min", "area_max", "storey_min", "storey_max",
+  "lease_min_months", "completed_from",
+]);
 
 function distance([lng1, lat1], [lng2, lat2]) {
   const rad = Math.PI / 180;
@@ -129,16 +134,25 @@ function amenityName(kind, properties) {
     : displayName(properties.label);
 }
 
-function AmenitySelection({ selected, layers, onSelect }) {
+function AmenitySelection({ selected, layers, onSelect, filters }) {
   const { kind } = selected;
   // Map clicks return MapLibre's copy of a feature; use the original record.
   const feature = layers[kind].geojson.features.find((item) =>
     featureId(item.properties) === featureId(selected.feature.properties)) || selected.feature;
   const labels = { schools: "School", mrt_exits: "MRT exit", hawker_centres: "Hawker centre" };
+  const place = kind === "mrt_exits" ? feature.properties.station_name : feature.properties.label;
+  const placeKind = { schools: "school", mrt_exits: "MRT station", hawker_centres: "hawker centre" }[kind];
+  const insightParams = new URLSearchParams({ place, kind: placeKind });
+  for (const [name, value] of new URLSearchParams(filters)) {
+    if (INSIGHT_FILTERS.has(name)) insightParams.set(name, value);
+  }
   return <section className="map-detail panel" aria-label="Selected map location">
     <p className="eyebrow">{labels[kind]}</p>
     <h3>{kind === "mrt_exits" ? displayName(feature.properties.station_name) : displayName(feature.properties.label)}</h3>
     {kind === "mrt_exits" && <p>{feature.properties.exit_code}</p>}
+    <Link className="map-insight-link" to={`/insights?${insightParams}`}>
+      Analyse resale prices near this place
+    </Link>
     <div className="map-detail-group map-detail-group-plain">
       <h4>Nearby amenities</h4>
       {nearbyAmenities(kind, feature, layers).map(([key, items]) => <div className="map-nearby-list" key={key}>
@@ -333,7 +347,8 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
           {selected.kind === "hdb_blocks" ? <BlockSelection key={selected.feature.properties.block_id}
             selected={selected} scope={scope} filters={filters} returnTo={returnTo} onOpen={onOpen} />
             : <AmenitySelection key={`${selected.kind}-${featureId(selected.feature.properties)}`}
-              selected={selected} layers={request.data.layers} onSelect={chooseLocation} />}
+              selected={selected} layers={request.data.layers} onSelect={chooseLocation}
+              filters={effectiveFilters} />}
         </div>}
       </div>
     </>}

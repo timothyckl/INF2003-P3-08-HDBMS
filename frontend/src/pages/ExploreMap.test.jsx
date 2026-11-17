@@ -141,6 +141,9 @@ test("amenity details show the nearest amenities", async () => {
 
   const panel = await screen.findByRole("region", { name: "Selected map location" });
   expect(within(panel).getByRole("heading", { name: "Test School" })).toBeTruthy();
+  expect(within(panel).getByRole("link", {
+    name: "Analyse resale prices near this place",
+  }).getAttribute("href")).toBe("/insights?place=TEST+SCHOOL&kind=school");
   expect(within(panel).queryByText(/source record|Address/)).toBeNull();
   expect(within(panel).getByText("None within 1 km")).toBeTruthy();
   expect(within(panel).getByText("Unavailable")).toBeTruthy();

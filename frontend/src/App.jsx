@@ -7,6 +7,7 @@ import Compare from "./pages/Compare";
 import { SelectionBar, SelectionProvider } from "./selection";
 
 const Trends = lazy(() => import("./pages/Trends"));
+const Insights = lazy(() => import("./pages/Insights"));
 const Admin = lazy(() => import("./pages/Admin"));
 
 const phoneWidth = window.matchMedia?.("(max-width: 560px)");
@@ -106,6 +107,9 @@ function AppContent() {
             <NavLink to="/trends" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Trends
             </NavLink>
+            <NavLink to="/insights" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
+              Insights
+            </NavLink>
             <NavLink to="/admin" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Admin
             </NavLink>
@@ -120,6 +124,7 @@ function AppContent() {
           <Route path="/sales/:saleId" element={<SaleDetail />} />
           <Route path="/compare" element={<Compare />} />
           <Route path="/trends" element={<Suspense fallback={<div className="feedback" role="status">Opening trends…</div>}><Trends /></Suspense>} />
+          <Route path="/insights" element={<Suspense fallback={<div className="feedback" role="status">Opening insights…</div>}><Insights /></Suspense>} />
           <Route path="/admin" element={<Suspense fallback={<div className="feedback" role="status">Opening administration…</div>}><Admin /></Suspense>} />
           <Route path="*" element={
             <div className="not-found panel">

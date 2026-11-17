@@ -104,6 +104,7 @@ def create_app(
     from hdbms.api.compare import compare
     from hdbms.api.trends import trends
     from hdbms.api.filter_options import filter_options
+    from hdbms.api.insights import insights
     from hdbms.api.admin import admin
 
     app.register_blueprint(map_points, url_prefix="/api")
@@ -111,6 +112,7 @@ def create_app(
     app.register_blueprint(compare, url_prefix="/api")
     app.register_blueprint(trends, url_prefix="/api")
     app.register_blueprint(filter_options, url_prefix="/api")
+    app.register_blueprint(insights, url_prefix="/api")
     app.register_blueprint(admin, url_prefix="/api/admin")
 
     @app.errorhandler(InvalidQuery)

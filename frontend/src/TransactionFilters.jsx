@@ -16,6 +16,11 @@ export const FILTER_NAMES = [
   "street_name", "flat_model", "area_min", "area_max", "storey_min",
   "storey_max", "lease_min_months", "completed_from", "residential", "q",
 ];
+export const INSIGHT_FILTER_NAMES = [
+  "flat_type", "month_from", "month_to", "town", "flat_model",
+  "area_min", "area_max", "storey_min", "storey_max",
+  "lease_min_months", "completed_from",
+];
 
 function FilterSelect({ name, label, values, current, allLabel }) {
   return <label className="field"><span>{label}</span>
@@ -45,7 +50,9 @@ function MonthInput({ name, label, current, example }) {
   </label>;
 }
 
-export default function TransactionFilters({ params, options, onApply, onClear }) {
+export default function TransactionFilters({ params, options, onApply, onClear, variant = "search" }) {
+  const insights = variant === "insights";
+  const names = insights ? INSIGHT_FILTER_NAMES : FILTER_NAMES;
   const current = (name) => params.get(name);
   const choices = (name) => (options[name] || []).filter(
     (value) => typeof value === "string" && value.trim() !== "",
@@ -55,7 +62,7 @@ export default function TransactionFilters({ params, options, onApply, onClear }
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const next = new URLSearchParams();
-    for (const name of FILTER_NAMES) {
+    for (const name of names) {
       let value = data.get(name);
       if (typeof value !== "string" || value === "") continue;
       if (MONTH_FIELDS.includes(name)) {
@@ -70,31 +77,43 @@ export default function TransactionFilters({ params, options, onApply, onClear }
       }
       next.set(name, value);
     }
-    if (params.has("q")) next.set("q", params.get("q"));
+    if (!insights && params.has("q")) next.set("q", params.get("q"));
     onApply(next);
   }
 
   return <form className="filter-form" onSubmit={submit}>
-    <div className="panel-heading"><div><p className="eyebrow">Refine your search</p><h2>Filters</h2></div>
+    <div className="panel-heading"><div>
+      <p className="eyebrow">{insights ? "Compare similar sales" : "Refine your search"}</p>
+      <h2>{insights ? "Analysis controls" : "Filters"}</h2>
+    </div>
       <button className="text-button" type="button" onClick={onClear}>Clear all</button>
     </div>
+    {insights && <p className="section-help analysis-filter-help">
+      Select the same flat type and sale period for a fairer comparison.
+    </p>}
     <div className="filter-fields">
-      <FilterSelect name="town" label="Town" values={choices("town")}
-        current={current("town")} allLabel="All towns" />
+      {!insights && <FilterSelect name="town" label="Town" values={choices("town")}
+        current={current("town")} allLabel="All towns" />}
       <FilterSelect name="flat_type" label="Flat type" values={choices("flat_type")}
         current={current("flat_type")} allLabel="All flat types" />
       <MonthInput name="month_from" label="From month" current={current("month_from")}
         example="Jan 2017 or 2017-01" />
       <MonthInput name="month_to" label="To month" current={current("month_to")}
         example="Dec 2025 or 2025-12" />
-      <FilterInput name="price_min" label="Minimum price (S$)" current={current("price_min")} />
-      <FilterInput name="price_max" label="Maximum price (S$)" current={current("price_max")} />
+      {!insights && <>
+        <FilterInput name="price_min" label="Minimum price (S$)" current={current("price_min")} />
+        <FilterInput name="price_max" label="Maximum price (S$)" current={current("price_max")} />
+      </>}
     </div>
     <details className="advanced-filters">
-      <summary>More filters <span>Property, area, storey and lease</span></summary>
+      <summary>{insights ? "More analysis controls" : "More filters"}
+        <span>{insights ? "Town, property, area, storey and lease" : "Property, area, storey and lease"}</span>
+      </summary>
       <div className="filter-fields">
-        <FilterSelect name="street_name" label="Street" values={choices("street_name")}
-          current={current("street_name")} allLabel="All streets" />
+        {insights && <FilterSelect name="town" label="Town" values={choices("town")}
+          current={current("town")} allLabel="All towns" />}
+        {!insights && <FilterSelect name="street_name" label="Street" values={choices("street_name")}
+          current={current("street_name")} allLabel="All streets" />}
         <FilterSelect name="flat_model" label="Flat model" values={choices("flat_model")}
           current={current("flat_model")} allLabel="All models" />
         <FilterInput name="area_min" label="Minimum floor area (m²)" current={current("area_min")} />
@@ -105,13 +124,15 @@ export default function TransactionFilters({ params, options, onApply, onClear }
           step="1" current={current("lease_min_months")} />
         <FilterInput name="completed_from" label="Completed from year" step="1"
           current={current("completed_from")} />
-        <label className="field"><span>Residential property</span>
+        {!insights && <label className="field"><span>Residential property</span>
           <select name="residential" defaultValue={current("residential") || ""}>
             <option value="">Any</option><option value="true">Yes</option><option value="false">No</option>
           </select>
-        </label>
+        </label>}
       </div>
     </details>
-    <button className="primary-button apply-button" type="submit">Apply filters</button>
+    <button className="primary-button apply-button" type="submit">
+      {insights ? "Update analysis" : "Apply filters"}
+    </button>
   </form>;
 }

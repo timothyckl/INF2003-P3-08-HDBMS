@@ -186,6 +186,100 @@ class Queries:
                 for r in session.execute(statement).mappings()
             ]
 
+    def proximity_insights(self, filters, points, band_limits):
+        """Summarise filtered sales by distance from a named place."""
+        if not points or not band_limits:
+            raise ValueError("Place points and distance bands are required.")
+        if tuple(band_limits) != tuple(sorted(set(band_limits))):
+            raise ValueError("Distance bands must be unique and increasing.")
+
+        s = sale_details.c
+        distances = block_distances(points)
+        distance_metres = func.sqrt(distances.c.distance_sq)
+        band = case(
+            *(
+                (distances.c.distance_sq <= limit**2, index)
+                for index, limit in enumerate(band_limits)
+            ),
+            else_=None,
+        ).label("band")
+        matching = (
+            self.joined(
+                select(
+                    s.resale_id,
+                    s.block_id,
+                    s.resale_price,
+                    s.price_per_sqm,
+                    distance_metres.label("distance_metres"),
+                    band,
+                ),
+                filters,
+            )
+            .join(distances, distances.c.block_id == s.block_id)
+            .where(distances.c.distance_sq <= band_limits[-1] ** 2)
+            .subquery()
+        )
+        grouped = (
+            select(
+                matching.c.band,
+                func.count(matching.c.resale_id).label("transactions"),
+                func.count(distinct(matching.c.block_id)).label("blocks"),
+                func.percentile_cont(0.5)
+                .within_group(matching.c.resale_price)
+                .label("median_price"),
+                func.avg(matching.c.price_per_sqm).label("mean_price_per_sqm"),
+                func.percentile_cont(0.5)
+                .within_group(matching.c.price_per_sqm)
+                .label("median_price_per_sqm"),
+            )
+            .group_by(matching.c.band)
+            .order_by(matching.c.band)
+        )
+        block_values = (
+            select(
+                matching.c.block_id,
+                func.min(matching.c.distance_metres).label("distance_metres"),
+                func.percentile_cont(0.5)
+                .within_group(matching.c.price_per_sqm)
+                .label("median_price_per_sqm"),
+            )
+            .group_by(matching.c.block_id)
+            .subquery()
+        )
+        correlation = select(
+            func.corr(
+                block_values.c.distance_metres,
+                block_values.c.median_price_per_sqm,
+            )
+        )
+        mapped = self.joined(select(func.count()), filters).join(
+            BlockCoordinate,
+            and_(
+                BlockCoordinate.block_id == s.block_id,
+                BlockCoordinate.status == "matched",
+            ),
+        )
+        total = self.joined(select(func.count()), filters)
+
+        with self.db.session() as session:
+            rows = [
+                serialise(dict(row))
+                for row in session.execute(grouped).mappings()
+            ]
+            association = session.scalar(correlation)
+            coverage = {
+                "total": session.scalar(total),
+                "mapped": session.scalar(mapped),
+                "within_radius": sum(row["transactions"] for row in rows),
+            }
+        return {
+            "items": rows,
+            "correlation": (
+                float(association) if association is not None else None
+            ),
+            "coverage": coverage,
+        }
+
     def choices(self):
         s, a = sale_details.c, block_address.c
         with self.db.session() as session:
@@ -207,6 +301,45 @@ class Queries:
 
 
 METRES_PER_DEGREE = 111320
+
+
+def block_distances(points):
+    """Small-area squared distances from matched blocks to a place.
+
+    A place can have several points. An MRT station therefore uses its
+    nearest recorded exit, consistent with the nearby and search workflows.
+    """
+    coordinate = aliased(BlockCoordinate)
+    point_rows = union_all(
+        *(
+            select(
+                literal(latitude).label("latitude"),
+                literal(longitude).label("longitude"),
+            )
+            for latitude, longitude in points
+        )
+    ).subquery()
+    scale = math.cos(
+        math.radians(sum(point[0] for point in points) / len(points))
+    )
+    north = (coordinate.latitude - point_rows.c.latitude) * METRES_PER_DEGREE
+    east = (
+        (coordinate.longitude - point_rows.c.longitude)
+        * METRES_PER_DEGREE
+        * scale
+    )
+    distance_sq = north * north + east * east
+    return (
+        select(
+            coordinate.block_id,
+            func.min(distance_sq).label("distance_sq"),
+        )
+        .select_from(coordinate)
+        .join(point_rows, true())
+        .where(coordinate.status == "matched")
+        .group_by(coordinate.block_id)
+        .subquery()
+    )
 
 
 def searchable(parts):
@@ -249,41 +382,19 @@ class KeywordSearch:
         distance to its nearest recorded exit. The approximation is accurate
         over the few kilometres searched.
         """
-        coordinate = aliased(BlockCoordinate)
-        points = union_all(
-            *(
-                select(
-                    literal(latitude).label("latitude"),
-                    literal(longitude).label("longitude"),
-                )
-                for latitude, longitude in self.near
-            )
-        ).subquery()
-        scale = math.cos(math.radians(self.near[0][0]))
-        north = (coordinate.latitude - points.c.latitude) * METRES_PER_DEGREE
-        east = (
-            (coordinate.longitude - points.c.longitude)
-            * METRES_PER_DEGREE
-            * scale
-        )
-        return coordinate, points, north * north + east * east
+        return block_distances(self.near)
 
     def _nearby_blocks(self):
-        coordinate, points, distance = self._distances()
-        return (
-            select(coordinate.block_id)
-            .select_from(coordinate)
-            .join(points, true())
-            .where(distance <= NEAR_PLACE_METRES**2)
+        distances = self._distances()
+        return select(distances.c.block_id).where(
+            distances.c.distance_sq <= NEAR_PLACE_METRES**2
         )
 
     def _block_distance(self):
-        coordinate, points, distance = self._distances()
+        distances = self._distances()
         return (
-            select(func.min(distance))
-            .select_from(coordinate)
-            .join(points, true())
-            .where(coordinate.block_id == sale_details.c.block_id)
+            select(distances.c.distance_sq)
+            .where(distances.c.block_id == sale_details.c.block_id)
             .correlate(sale_details)
             .scalar_subquery()
         )
