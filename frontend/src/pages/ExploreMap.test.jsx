@@ -106,24 +106,31 @@ test("amenities are limited to the radius slider around shown blocks", async () 
   window.history.replaceState({}, "", "/?view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
 
-  const slider = await screen.findByRole("slider", { name: /Show amenities within 2 km/ });
-  expect(slider.getAttribute("aria-valuetext")).toBe("2 km");
+  // Without a search, the slider starts at its maximum.
+  const slider = await screen.findByRole("slider", { name: /Show amenities within 50 km/ });
   expect(slider.max).toBe("16");
-  expect(screen.getByText("1 school · 1 hawker centre")).toBeTruthy();
+  expect(slider.value).toBe("16");
   expect(await screen.findByText("hdb_blocks: 1")).toBeTruthy();
-  expect(screen.getByText("schools: 1")).toBeTruthy();
-  expect(screen.getByText("hawker_centres: 1")).toBeTruthy();
-
-  fireEvent.change(slider, { target: { value: "15" } });
-  expect(slider.getAttribute("aria-valuetext")).toBe("30 km");
   expect(screen.getByText("hawker_centres: 2")).toBeTruthy();
 
-  fireEvent.change(slider, { target: { value: "16" } });
-  expect(slider.getAttribute("aria-valuetext")).toBe("50 km");
+  fireEvent.change(slider, { target: { value: "8" } });
+  expect(slider.getAttribute("aria-valuetext")).toBe("2 km");
+  expect(screen.getByText("1 school · 1 hawker centre")).toBeTruthy();
+  expect(screen.getByText("schools: 1")).toBeTruthy();
+  expect(screen.getByText("hawker_centres: 1")).toBeTruthy();
 
   fireEvent.change(slider, { target: { value: "0" } });
   expect(slider.getAttribute("aria-valuetext")).toBe("100 m");
   expect(screen.getByText("1 school · 0 hawker centres")).toBeTruthy();
+});
+
+test("a search starts the amenity radius at 2 km", async () => {
+  mockApi();
+  window.history.replaceState({}, "", "/?town=YISHUN&view=map");
+  render(<BrowserRouter><App /></BrowserRouter>);
+  const slider = await screen.findByRole("slider", { name: /Show amenities within 2 km/ });
+  expect(slider.value).toBe("8");
+  expect(await screen.findByText("hawker_centres: 1")).toBeTruthy();
 });
 
 test("amenity details show the nearest amenities", async () => {

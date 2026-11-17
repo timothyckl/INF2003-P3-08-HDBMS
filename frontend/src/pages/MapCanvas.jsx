@@ -11,6 +11,9 @@ setWorkerUrl(workerUrl);
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const MARKER_SIZE = { hdb_blocks: 26, schools: 22, mrt_exits: 22, hawker_centres: 22 };
 const PIXEL_RATIO = 2;
+// Amenity icons appear from about town level and sit under the HDB clusters,
+// so they never cover a cluster's count.
+const AMENITY_MIN_ZOOM = 13;
 const LAYERS = {
   hdb_blocks: ["hdb-clusters", "hdb-cluster-count", "hdb-points"],
   schools: ["schools-points"],
@@ -60,12 +63,13 @@ function addPoints(map, name, collection) {
       paint: { "text-color": "#ffffff" },
     });
   }
-  const id = name === "hdb_blocks" ? "hdb-points" : `${name.replaceAll("_", "-")}-points`;
+  const blocks = name === "hdb_blocks";
+  const id = blocks ? "hdb-points" : `${name.replaceAll("_", "-")}-points`;
   map.addLayer({
     id, type: "symbol", source: name,
-    ...(name === "hdb_blocks" ? { filter: ["!", ["has", "point_count"]] } : {}),
+    ...(blocks ? { filter: ["!", ["has", "point_count"]] } : { minzoom: AMENITY_MIN_ZOOM }),
     layout: { "icon-image": `marker-${name}`, "icon-allow-overlap": true, "icon-ignore-placement": true },
-  });
+  }, !blocks && map.getLayer("hdb-clusters") ? "hdb-clusters" : undefined);
 }
 
 function fitToPoints(map, layers, visible) {

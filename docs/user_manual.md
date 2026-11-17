@@ -119,11 +119,14 @@ scope. The scope changes only when you choose it. The map opens zoomed to fit
 the shown blocks and their nearby amenities. HDB, school, MRT-exit, and
 hawker-centre layers start on; turn any of them off. School, MRT-exit, and
 hawker-centre markers appear only within the distance chosen with
-**Show amenities within**, from 100 m to 50 km (2 km at first), of a shown
-block. Use the search bar to find a particular block. Select a block marker
+**Show amenities within**, from 100 m to 50 km, of a shown block. It starts at
+50 km with no search or filters, and at 2 km once you search or filter. Use the
+search bar to find a particular block. Select a block marker
 for its past sales and nearby amenities. Select a school, MRT exit, or hawker
 centre to list the nearest of each within 1 km. Clusters group nearby blocks
-until you zoom in.
+until you zoom in. School, MRT-exit, and hawker-centre markers appear once you
+zoom in to about town level, and sit under the clusters so the counts stay
+readable.
 
 A notice lists any blocks that cannot appear on the map because their
 locations could not be confirmed. A sale at an unmapped block remains in

@@ -20,7 +20,8 @@ const RADII = [
   100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 7500,
   10000, 15000, 20000, 30000, 50000,
 ];
-const DEFAULT_RADIUS = RADII.indexOf(2000);
+// Without a search, every amenity is shown; a search narrows them to 2 km.
+const defaultRadius = (searched) => (searched ? RADII.indexOf(2000) : RADII.length - 1);
 const METRES_PER_DEGREE = 111320;
 
 function distance([lng1, lat1], [lng2, lat2]) {
@@ -83,6 +84,7 @@ function LayerControls({ layers, visible, setVisible }) {
         {label}{unavailable && <span className="map-layer-note">unavailable</span>}
       </label>;
     })}
+    <p className="map-layer-hint">Zoom in to about town level to see schools, MRT exits and hawker centres.</p>
   </fieldset>;
 }
 
@@ -255,7 +257,13 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
   const [retry, setRetry] = useState(0);
   const [visible, setVisible] = useState({ hdb_blocks: true, schools: true, mrt_exits: true, hawker_centres: true });
   const [selected, setSelected] = useState(null);
-  const [radiusIndex, setRadiusIndex] = useState(DEFAULT_RADIUS);
+  const searched = filters !== "";
+  const [radiusIndex, setRadiusIndex] = useState(() => defaultRadius(searched));
+  const [radiusSearched, setRadiusSearched] = useState(searched);
+  if (radiusSearched !== searched) {
+    setRadiusSearched(searched);
+    setRadiusIndex(defaultRadius(searched));
+  }
   const detailRef = useRef(null);
   const effectiveFilters = scope === "matching" ? filters : "";
 
