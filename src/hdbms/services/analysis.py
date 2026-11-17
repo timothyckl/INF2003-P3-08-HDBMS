@@ -146,7 +146,6 @@ class AnalysisService:
                     transactions=transactions,
                     blocks=blocks,
                     median_price=row.get("median_price"),
-                    mean_price_per_sqm=row.get("mean_price_per_sqm"),
                     median_price_per_sqm=row.get("median_price_per_sqm"),
                     reliable=reliable,
                 )

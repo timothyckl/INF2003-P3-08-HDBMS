@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { getJson } from "../api";
 import { displayName, formatRadius, money, recorded, saleMonth } from "../format";
 import { MARKERS } from "../mapMarkers";
+import { INSIGHT_FILTER_NAMES } from "../TransactionFilters";
 
 const MapCanvas = lazy(() => import("./MapCanvas"));
 const LAYERS = [
@@ -23,11 +24,7 @@ const RADII = [
 // Without a search, every amenity is shown; a search narrows them to 2 km.
 const defaultRadius = (searched) => (searched ? RADII.indexOf(2000) : RADII.length - 1);
 const METRES_PER_DEGREE = 111320;
-const INSIGHT_FILTERS = new Set([
-  "flat_type", "month_from", "month_to", "town", "flat_model",
-  "area_min", "area_max", "storey_min", "storey_max",
-  "lease_min_months", "completed_from",
-]);
+const INSIGHT_FILTERS = new Set(INSIGHT_FILTER_NAMES);
 
 function distance([lng1, lat1], [lng2, lat2]) {
   const rad = Math.PI / 180;

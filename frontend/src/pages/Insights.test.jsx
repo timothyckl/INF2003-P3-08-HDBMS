@@ -18,7 +18,6 @@ const items = [
     transactions: 40,
     blocks: 6,
     median_price: 500000,
-    mean_price_per_sqm: 5500,
     median_price_per_sqm: 5400,
     reliable: true,
   },
@@ -28,7 +27,6 @@ const items = [
     transactions: 12,
     blocks: 2,
     median_price: 480000,
-    mean_price_per_sqm: 5100,
     median_price_per_sqm: 5000,
     reliable: false,
   },
@@ -41,7 +39,6 @@ const items = [
     transactions: 0,
     blocks: 0,
     median_price: null,
-    mean_price_per_sqm: null,
     median_price_per_sqm: null,
     reliable: false,
   })),
@@ -119,7 +116,32 @@ test("starts with guidance and waits for a named place", async () => {
   )).toBeTruthy();
   expect(screen.getByLabelText("Choose a school, MRT station, or hawker centre")).toBeTruthy();
   expect(screen.queryByLabelText("Flat type")).toBeNull();
+  expect(fetcher.mock.calls.some(([url]) => url === "/api/filter-options")).toBe(false);
   expect(fetcher.mock.calls.every(([url]) => !url.startsWith("/api/insights?"))).toBe(true);
+});
+
+test("place choices still work when filters are unavailable", async () => {
+  vi.stubGlobal("fetch", vi.fn((url) => {
+    if (url === "/api/filter-options") {
+      return Promise.reject(new Error("filters unavailable"));
+    }
+    if (url === "/api/insights/places") {
+      return Promise.resolve(json({
+        items: places.slice(0, 2),
+        available: { school: true, "MRT station": true, "hawker centre": false },
+      }));
+    }
+    if (url.startsWith("/api/insights?")) return Promise.resolve(json(insight));
+    return Promise.reject(new Error(`Unexpected request: ${url}`));
+  }));
+  window.history.replaceState({}, "", "/insights?place=YISHUN+MRT+STATION&kind=MRT+station");
+
+  render(<BrowserRouter><App /></BrowserRouter>);
+
+  expect(await screen.findByRole("heading", { name: "Yishun MRT Station" })).toBeTruthy();
+  expect(await screen.findByText("The filters could not load.")).toBeTruthy();
+  expect(screen.getByText(/Hawker centre choices are not available/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Yishun Secondary School" })).toBeTruthy();
 });
 
 test("selects an autocomplete choice and explains the observed result", async () => {
@@ -137,7 +159,7 @@ test("selects an autocomplete choice and explains the observed result", async ()
   expect(screen.getByRole("region", { name: "Prices by distance chart" })).toBeTruthy();
   expect(within(table).getByText("0–500 m")).toBeTruthy();
   expect(within(table).getByText("S$500,000")).toBeTruthy();
-  expect(within(table).getByText("Limited")).toBeTruthy();
+  expect(within(table).getByText("No, more data needed")).toBeTruthy();
   expect(screen.getByRole("heading", { name: /8.0% higher than/ })).toBeTruthy();
   expect(screen.getByText("Technical details")).toBeTruthy();
   expect(fetcher.mock.calls.some(([url]) =>
@@ -170,7 +192,7 @@ test("separates missing places from empty analyses", async () => {
     if (url === "/api/insights/places") {
       return Promise.resolve(json({ items: places, available: {} }));
     }
-    return Promise.resolve(json({ error: { message: "No mapped school or amenity matches that name." } }, 404));
+    return Promise.resolve(json({ error: { message: "No school, MRT station or hawker centre matches that name." } }, 404));
   }));
   window.history.replaceState({}, "", "/insights?place=Unknown");
   render(<BrowserRouter><App /></BrowserRouter>);
@@ -183,6 +205,6 @@ test("separates missing places from empty analyses", async () => {
   window.history.replaceState({}, "", "/insights?place=Yishun+MRT");
   render(<BrowserRouter><App /></BrowserRouter>);
 
-  expect(await screen.findByText("No sales match these controls")).toBeTruthy();
+  expect(await screen.findByText("No sales match these filters")).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
 });

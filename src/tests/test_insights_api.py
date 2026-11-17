@@ -25,7 +25,6 @@ def insight_result():
                 "transactions": 40,
                 "blocks": 6,
                 "median_price": 500000.0,
-                "mean_price_per_sqm": 5500.0,
                 "median_price_per_sqm": 5400.0,
                 "reliable": True,
             }
@@ -136,7 +135,9 @@ def test_missing_place_is_not_found():
     assert response.status_code == 404
     assert response.json["error"] == {
         "code": "place_not_found",
-        "message": "No mapped school or amenity matches that name.",
+        "message": (
+            "No school, MRT station or hawker centre matches that name."
+        ),
     }
 
 
@@ -237,7 +238,6 @@ def test_service_completes_empty_bands_and_marks_limited_data():
                     "transactions": 12,
                     "blocks": 2,
                     "median_price": 450000.0,
-                    "mean_price_per_sqm": 5000.0,
                     "median_price_per_sqm": 4900.0,
                 }
             ],
@@ -260,7 +260,6 @@ def test_service_completes_empty_bands_and_marks_limited_data():
         "transactions": 0,
         "blocks": 0,
         "median_price": None,
-        "mean_price_per_sqm": None,
         "median_price_per_sqm": None,
         "reliable": False,
     }
@@ -294,7 +293,6 @@ def test_service_compares_nearest_and_farthest_reliable_groups():
             "transactions": 35,
             "blocks": 6,
             "median_price": 500000.0,
-            "mean_price_per_sqm": 6100.0,
             "median_price_per_sqm": 6000.0,
         },
         {
@@ -302,7 +300,6 @@ def test_service_compares_nearest_and_farthest_reliable_groups():
             "transactions": 40,
             "blocks": 7,
             "median_price": 480000.0,
-            "mean_price_per_sqm": 5100.0,
             "median_price_per_sqm": 5000.0,
         },
     ]

@@ -84,7 +84,7 @@ export default function TransactionFilters({ params, options, onApply, onClear, 
   return <form className="filter-form" onSubmit={submit}>
     <div className="panel-heading"><div>
       <p className="eyebrow">{insights ? "Compare similar sales" : "Refine your search"}</p>
-      <h2>{insights ? "Analysis controls" : "Filters"}</h2>
+      <h2>Filters</h2>
     </div>
       <button className="text-button" type="button" onClick={onClear}>Clear all</button>
     </div>
@@ -106,7 +106,7 @@ export default function TransactionFilters({ params, options, onApply, onClear, 
       </>}
     </div>
     <details className="advanced-filters">
-      <summary>{insights ? "More analysis controls" : "More filters"}
+      <summary>More filters
         <span>{insights ? "Town, property, area, storey and lease" : "Property, area, storey and lease"}</span>
       </summary>
       <div className="filter-fields">

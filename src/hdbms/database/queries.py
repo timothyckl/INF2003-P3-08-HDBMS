@@ -188,6 +188,68 @@ class Queries:
 
     def proximity_insights(self, filters, points, band_limits):
         """Summarise filtered sales by distance from a named place."""
+        statement, coverage_statement = self._proximity_statements(
+            filters, points, band_limits
+        )
+
+        with self.db.session() as session:
+            result_rows = [
+                serialise(dict(row))
+                for row in session.execute(statement).mappings()
+            ]
+            association = (
+                result_rows[0].pop("correlation") if result_rows else None
+            )
+            for row in result_rows[1:]:
+                row.pop("correlation")
+            coverage_row = session.execute(coverage_statement).mappings().one()
+            coverage = {
+                "total": coverage_row["total"],
+                "mapped": coverage_row["mapped"],
+                "within_radius": sum(
+                    row["transactions"] for row in result_rows
+                ),
+            }
+        return {
+            "items": result_rows,
+            "correlation": (
+                float(association) if association is not None else None
+            ),
+            "coverage": coverage,
+        }
+
+    def explain_proximity(self, filters, points, band_limits):
+        """Return safe summary values from the PostgreSQL execution plan."""
+        statement, _ = self._proximity_statements(filters, points, band_limits)
+        compiled = statement.compile(
+            dialect=self.db.engine.dialect,
+            compile_kwargs={"literal_binds": True},
+        )
+        with self.db.session() as session:
+            plan = (
+                session.connection()
+                .exec_driver_sql(
+                    "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + str(compiled)
+                )
+                .scalar_one()[0]
+            )
+        scans = []
+
+        def collect(node):
+            relation = node.get("Relation Name")
+            if "Scan" in node.get("Node Type", "") and relation:
+                scans.append(f"{node['Node Type']} on {relation}")
+            for child in node.get("Plans", []):
+                collect(child)
+
+        collect(plan["Plan"])
+        return {
+            "planning_ms": float(plan["Planning Time"]),
+            "execution_ms": float(plan["Execution Time"]),
+            "scans": list(dict.fromkeys(scans)),
+        }
+
+    def _proximity_statements(self, filters, points, band_limits):
         if not points or not band_limits:
             raise ValueError("Place points and distance bands are required.")
         if tuple(band_limits) != tuple(sorted(set(band_limits))):
@@ -217,7 +279,7 @@ class Queries:
             )
             .join(distances, distances.c.block_id == s.block_id)
             .where(distances.c.distance_sq <= band_limits[-1] ** 2)
-            .subquery()
+            .cte("matching_insight_sales")
         )
         grouped = (
             select(
@@ -227,13 +289,12 @@ class Queries:
                 func.percentile_cont(0.5)
                 .within_group(matching.c.resale_price)
                 .label("median_price"),
-                func.avg(matching.c.price_per_sqm).label("mean_price_per_sqm"),
                 func.percentile_cont(0.5)
                 .within_group(matching.c.price_per_sqm)
                 .label("median_price_per_sqm"),
             )
             .group_by(matching.c.band)
-            .order_by(matching.c.band)
+            .cte("distance_groups")
         )
         block_values = (
             select(
@@ -244,41 +305,32 @@ class Queries:
                 .label("median_price_per_sqm"),
             )
             .group_by(matching.c.block_id)
-            .subquery()
+            .cte("block_price_values")
         )
-        correlation = select(
-            func.corr(
-                block_values.c.distance_metres,
-                block_values.c.median_price_per_sqm,
+        correlation = (
+            select(
+                func.corr(
+                    block_values.c.distance_metres,
+                    block_values.c.median_price_per_sqm,
+                )
             )
+            .scalar_subquery()
+            .label("correlation")
         )
-        mapped = self.joined(select(func.count()), filters).join(
+        statement = select(grouped, correlation).order_by(grouped.c.band)
+        coverage_statement = self.joined(
+            select(
+                func.count().label("total"),
+                func.count()
+                .filter(BlockCoordinate.status == "matched")
+                .label("mapped"),
+            ),
+            filters,
+        ).outerjoin(
             BlockCoordinate,
-            and_(
-                BlockCoordinate.block_id == s.block_id,
-                BlockCoordinate.status == "matched",
-            ),
+            BlockCoordinate.block_id == s.block_id,
         )
-        total = self.joined(select(func.count()), filters)
-
-        with self.db.session() as session:
-            rows = [
-                serialise(dict(row))
-                for row in session.execute(grouped).mappings()
-            ]
-            association = session.scalar(correlation)
-            coverage = {
-                "total": session.scalar(total),
-                "mapped": session.scalar(mapped),
-                "within_radius": sum(row["transactions"] for row in rows),
-            }
-        return {
-            "items": rows,
-            "correlation": (
-                float(association) if association is not None else None
-            ),
-            "coverage": coverage,
-        }
+        return statement, coverage_statement
 
     def choices(self):
         s, a = sale_details.c, block_address.c

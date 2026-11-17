@@ -12,12 +12,15 @@ from hdbms.database.audit import AuditRepository
 from hdbms.database.connections import Database
 from hdbms.database.imports import ImportRepository
 from hdbms.database.locations import LocationRepository
+from hdbms.database.queries import Queries
 from hdbms.services.imports import Importer
 from hdbms.database.setup import configure_databases
 from hdbms.errors import DatabaseUnavailable, RecordConflict
 from hdbms.models.records import AMENITIES
 from hdbms.services.audit import DataAuditService
+from hdbms.services.analysis import AnalysisService
 from hdbms.services.geocoding import Geocoder
+from hdbms.services.performance import BenchmarkService
 from hdbms.services.verified_geocoding import (
     HdbFootprints,
     PINNED_FOOTPRINT_SHA256,
@@ -37,6 +40,10 @@ def main():
     sub.add_parser("setup", help="Create local database tables and indexes.")
     sub.add_parser("import", help="Import all five supplied datasets.")
     sub.add_parser("audit", help="Reconcile source files and databases.")
+    benchmark = sub.add_parser(
+        "benchmark", help="Measure the main read-only database workflows."
+    )
+    benchmark.add_argument("--runs", type=int, default=5)
     backfill = sub.add_parser(
         "backfill-2022", help="Append verified missing 2022 transactions."
     )
@@ -129,6 +136,14 @@ def main():
                     ROOT / "datasets",
                 ).run()
             )
+        elif args.command == "benchmark":
+            queries = Queries(db)
+            locations = LocationRepository(db)
+            analysis = AnalysisService(queries, None, locations)
+            report = BenchmarkService(queries, locations, analysis).run(
+                args.runs
+            )
+            print("\n".join(report.lines()))
         else:
             report = DataAuditService(
                 AuditRepository(db), ROOT / "datasets"

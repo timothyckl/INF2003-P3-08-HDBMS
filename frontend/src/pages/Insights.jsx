@@ -10,11 +10,7 @@ const METRICS = [
   ["median_price", "Median resale price", "S$"],
   ["transactions", "Recorded sales", "sales"],
 ];
-const EXAMPLES = [
-  ["YISHUN MRT STATION", "MRT station"],
-  ["YISHUN SECONDARY SCHOOL", "school"],
-  ["Chong Pang Hawker Centre & Market", "hawker centre"],
-];
+const PLACE_KINDS = ["MRT station", "school", "hawker centre"];
 
 function distanceLabel(item) {
   return `${recorded(item.distance_min_metres)}–${recorded(item.distance_max_metres)} m`;
@@ -24,7 +20,7 @@ function kindLabel(kind) {
   return { school: "School", "MRT station": "MRT station", "hawker centre": "Hawker centre" }[kind] || kind;
 }
 
-function PlaceCombobox({ choices, state, value, onValue, onSelect }) {
+function PlaceCombobox({ choices, available, state, value, onValue, onSelect, onRetry }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const suggestions = useMemo(() => {
@@ -39,6 +35,9 @@ function PlaceCombobox({ choices, state, value, onValue, onSelect }) {
       return first - second || a.name.length - b.name.length || a.name.localeCompare(b.name);
     }).slice(0, 10);
   }, [choices, value]);
+  const examples = useMemo(() => PLACE_KINDS.map((kind) =>
+    choices.find((item) => item.kind === kind)).filter(Boolean), [choices]);
+  const unavailable = PLACE_KINDS.filter((kind) => available?.[kind] === false);
 
   function choose(item) {
     setOpen(false);
@@ -96,10 +95,15 @@ function PlaceCombobox({ choices, state, value, onValue, onSelect }) {
       <button className="primary-button" type="submit">Show analysis</button>
     </form>
     {state === "loading" && <p className="section-help" role="status">Loading place choices…</p>}
-    {state === "error" && <p className="section-help" role="alert">Place choices are unavailable. Enter a full place name.</p>}
-    <div className="place-examples" aria-label="Example places"><span>Examples</span>
-      {EXAMPLES.map(([name, kind]) => <button type="button" key={name}
-        onClick={() => choose({ name, kind })}>{displayName(name)}</button>)}</div>
+    {state === "error" && <div className="place-choice-error" role="alert">
+      <p className="section-help">The place list could not load.</p>
+      <button className="text-button" type="button" onClick={onRetry}>Try again</button></div>}
+    {unavailable.length > 0 && <p className="section-help" role="status">
+      {unavailable.map(kindLabel).join(" and ")} choices are not available. Other place types still work.
+    </p>}
+    {examples.length > 0 && <div className="place-examples" aria-label="Example places"><span>Examples</span>
+      {examples.map((item) => <button type="button" key={`${item.kind}-${item.name}`}
+        onClick={() => choose(item)}>{displayName(item.name)}</button>)}</div>}
   </div>;
 }
 
@@ -147,16 +151,15 @@ function ObservedResult({ difference }) {
 function InsightsTable({ items, minimumSample, minimumBlocks }) {
   return <section className="insight-table-panel panel" aria-label="Distance group figures">
     <div><p className="eyebrow">Supporting figures</p><h2>All distance groups</h2></div>
-    <p className="section-help">A group needs {recorded(minimumSample)} sales and {recorded(minimumBlocks)} blocks for the observed comparison.</p>
+    <p className="section-help">A group is used when it has at least {recorded(minimumSample)} sales from {recorded(minimumBlocks)} blocks.</p>
     <div className="trend-table-scroll"><table><thead><tr><th scope="col">Distance</th><th scope="col">Sales</th>
-      <th scope="col">Blocks</th><th scope="col">Median price</th><th scope="col">Mean price per m²</th>
-      <th scope="col">Median price per m²</th><th scope="col">Data</th></tr></thead>
+      <th scope="col">Blocks</th><th scope="col">Median price</th>
+      <th scope="col">Median price per m²</th><th scope="col">Used in comparison</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.distance_max_metres}><th scope="row">{distanceLabel(item)}</th>
         <td>{recorded(item.transactions)}</td><td>{recorded(item.blocks)}</td>
         <td>{item.median_price == null ? "No sales" : money(item.median_price)}</td>
-        <td>{item.mean_price_per_sqm == null ? "No sales" : money(item.mean_price_per_sqm)}</td>
         <td>{item.median_price_per_sqm == null ? "No sales" : money(item.median_price_per_sqm)}</td>
-        <td>{item.reliable ? "Enough" : item.transactions ? "Limited" : "No sales"}</td></tr>)}</tbody>
+        <td>{item.reliable ? "Yes" : item.transactions ? "No, more data needed" : "No sales"}</td></tr>)}</tbody>
     </table></div>
   </section>;
 }
@@ -165,12 +168,12 @@ function TechnicalDetails({ data }) {
   const value = data.correlation_price_per_sqm;
   return <details className="insight-technical panel"><summary>Technical details</summary>
     <div className="insight-technical-body"><h2>Method and coverage</h2>
-      <p>Pearson correlation measures a linear association from -1 to 1.</p>
-      <p>Each HDB block contributes one median price per m² to the correlation.</p>
-      <dl><div><dt>Correlation</dt><dd>{value == null ? "Not available" : value.toFixed(2)}</dd></div>
+      <p>Correlation shows whether price per m² tends to rise or fall as distance increases. It ranges from -1 to 1.</p>
+      <p>The calculation uses one median price per m² from each HDB block.</p>
+      <dl><div><dt>Distance and price correlation</dt><dd>{value == null ? "Not available" : value.toFixed(2)}</dd></div>
         <div><dt>Matching sales</dt><dd>{recorded(data.coverage.total)}</dd></div>
-        <div><dt>Mapped sales</dt><dd>{recorded(data.coverage.mapped)}</dd></div>
-        <div><dt>Unmapped sales</dt><dd>{recorded(data.coverage.unmapped)}</dd></div></dl>
+        <div><dt>Sales with a confirmed location</dt><dd>{recorded(data.coverage.mapped)}</dd></div>
+        <div><dt>Sales without a confirmed location</dt><dd>{recorded(data.coverage.unmapped)}</dd></div></dl>
       <p className="section-help">The results describe recorded sales. They do not prove that distance caused a price difference.</p>
     </div></details>;
 }
@@ -187,10 +190,11 @@ export default function Insights() {
   if (place) requestParams.set("place", place);
   if (kind) requestParams.set("kind", kind);
   const query = requestParams.toString();
-  const [options, setOptions] = useState({ kind: "loading" });
-  const [places, setPlaces] = useState({ kind: "loading", items: [] });
+  const [options, setOptions] = useState({ kind: place ? "loading" : "idle" });
+  const [places, setPlaces] = useState({ kind: "loading", items: [], available: {} });
   const [result, setResult] = useState({ kind: place ? "loading" : "idle" });
   const [optionsRetry, setOptionsRetry] = useState(0);
+  const [placesRetry, setPlacesRetry] = useState(0);
   const [resultRetry, setResultRetry] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -198,15 +202,26 @@ export default function Insights() {
     return () => { document.title = "Explore past HDB sales · HDBMS"; }; }, []);
   useEffect(() => setPlaceInput(displayName(place)), [place]);
   useEffect(() => {
+    if (!place) { setOptions({ kind: "idle" }); return undefined; }
     const controller = new AbortController();
-    Promise.all([getJson("/api/filter-options", controller.signal), getJson("/api/insights/places", controller.signal)])
-      .then(([filterData, placeData]) => { if (!controller.signal.aborted) {
-        setOptions({ kind: "ready", data: filterData }); setPlaces({ kind: "ready", items: placeData.items });
-      } }).catch(() => { if (!controller.signal.aborted) {
-        setOptions({ kind: "error" }); setPlaces({ kind: "error", items: [] });
-      } });
+    setOptions({ kind: "loading" });
+    getJson("/api/filter-options", controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setOptions({ kind: "ready", data }); })
+      .catch(() => { if (!controller.signal.aborted) setOptions({ kind: "error" }); });
     return () => controller.abort();
-  }, [optionsRetry]);
+  }, [place, optionsRetry]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setPlaces((current) => ({ ...current, kind: "loading" }));
+    getJson("/api/insights/places", controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setPlaces({
+        kind: "ready", items: data.items, available: data.available || {},
+      }); })
+      .catch(() => { if (!controller.signal.aborted) setPlaces({
+        kind: "error", items: [], available: {},
+      }); });
+    return () => controller.abort();
+  }, [placesRetry]);
   useEffect(() => {
     if (!place) { setResult({ kind: "idle" }); return undefined; }
     const controller = new AbortController(); setResult({ kind: "loading" });
@@ -236,13 +251,14 @@ export default function Insights() {
 
   return <div className="page-wrap"><header className="page-intro"><div><h1>Amenity and price insights</h1>
     <p>Compare recorded resale prices at different distances from one neighbourhood place.</p></div></header>
-    <PlaceCombobox choices={places.items} state={places.kind} value={placeInput}
-      onValue={setPlaceInput} onSelect={selectPlace} />
+    <PlaceCombobox choices={places.items} available={places.available} state={places.kind}
+      value={placeInput} onValue={setPlaceInput} onSelect={selectPlace}
+      onRetry={() => setPlacesRetry((number) => number + 1)} />
     {!place && <div className="feedback empty-state insight-start"><h2>Choose a place to start</h2>
       <p>The analysis groups recorded sales by their distance from the selected place.</p></div>}
-    {place && <div className="trends-layout insights-layout"><aside className="filter-panel panel" aria-label="Analysis controls">
-      {options.kind === "loading" && <p role="status">Loading controls…</p>}
-      {options.kind === "error" && <div role="alert"><p>Analysis controls are unavailable.</p>
+    {place && <div className="trends-layout insights-layout"><aside className="filter-panel panel" aria-label="Filters">
+      {options.kind === "loading" && <p role="status">Loading filters…</p>}
+      {options.kind === "error" && <div role="alert"><p>The filters could not load.</p>
         <button type="button" onClick={() => setOptionsRetry((number) => number + 1)}>Try again</button></div>}
       {options.kind === "ready" && <><FilterToggle open={filtersOpen} count={activeFilters} controls="insights-filters"
         onToggle={() => setFiltersOpen((open) => !open)} />
@@ -252,7 +268,7 @@ export default function Insights() {
     </aside><div className="trends-content">
       {result.kind === "loading" && <div className="feedback" role="status">Calculating price groups…</div>}
       {result.kind === "error" && <div className="feedback" role="alert">
-        <h2>{notFound ? "Place not found" : invalid ? "Check the controls" : "Insights are unavailable"}</h2>
+        <h2>{notFound ? "Place not found" : invalid ? "Check the filters" : "Insights are unavailable"}</h2>
         <p>{notFound || invalid ? result.error.message : "The analysis could not load. Try again."}</p>
         {!notFound && <button type="button" onClick={() => setResultRetry((number) => number + 1)}>Try again</button>}
       </div>}
@@ -261,12 +277,12 @@ export default function Insights() {
         <p>{kindLabel(data.place.kind)} · Straight-line distances up to {recorded(data.radius_metres / 1000)} km</p></div>
         <dl><div><dt>Included sales</dt><dd>{recorded(data.coverage.within_radius)}</dd></div>
           <div><dt>Included blocks</dt><dd>{recorded(includedBlocks)}</dd></div></dl></section>}
-      {data && !hasSales && <div className="feedback empty-state"><h2>No sales match these controls</h2>
-        <p>Use a wider sale period or clear an analysis control.</p></div>}
+      {data && !hasSales && <div className="feedback empty-state"><h2>No sales match these filters</h2>
+        <p>Use a wider sale period or clear a filter.</p></div>}
       {data && hasSales && <><ObservedResult difference={data.observed_difference} /><InsightsChart items={data.items} />
         <InsightsTable items={data.items} minimumSample={data.minimum_sample} minimumBlocks={data.minimum_blocks} />
         <section className="insight-reading panel"><h2>How to read this analysis</h2>
-          <p>Compare groups with enough sales and blocks. Median price per m² reduces the effect of different flat sizes.</p>
+          <p>Median is the middle value when prices are ordered. Price per m² reduces the effect of different flat sizes.</p>
           <p>Other property and location differences can still affect the recorded prices.</p></section>
         <TechnicalDetails data={data} /></>}
     </div></div>}

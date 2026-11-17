@@ -39,7 +39,8 @@ def proximity_insights():
     result = analysis.proximity_insights(places[0], filters, kind)
     if result is None:
         return _not_found(
-            "place_not_found", "No mapped school or amenity matches that name."
+            "place_not_found",
+            "No school, MRT station or hawker centre matches that name.",
         )
     place = result["place"]
     return {

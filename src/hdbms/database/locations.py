@@ -123,22 +123,47 @@ class LocationRepository:
     def nearby_documents(self, collection, lon, lat, radius):
         return list(
             self.db.mongo[collection].aggregate(
-                [
-                    {
-                        "$geoNear": {
-                            "near": {
-                                "type": "Point",
-                                "coordinates": [lon, lat],
-                            },
-                            "key": "geometry",
-                            "distanceField": "distance_metres",
-                            "maxDistance": radius,
-                            "spherical": True,
-                        }
-                    }
-                ]
+                self._nearby_pipeline(lon, lat, radius)
             )
         )
+
+    def explain_nearby(self, collection, lon, lat, radius):
+        """Return safe summary values from the MongoDB execution plan."""
+        plan = self.db.mongo.command(
+            "explain",
+            {
+                "aggregate": collection,
+                "pipeline": self._nearby_pipeline(lon, lat, radius),
+                "cursor": {},
+            },
+            verbosity="executionStats",
+        )
+        cursor = plan["stages"][0]["$geoNearCursor"]
+        stats = cursor["executionStats"]
+        return {
+            "stage": cursor["queryPlanner"]["winningPlan"]["stage"],
+            "returned": stats["nReturned"],
+            "keys_examined": stats["totalKeysExamined"],
+            "documents_examined": stats["totalDocsExamined"],
+            "execution_ms": stats["executionTimeMillis"],
+        }
+
+    @staticmethod
+    def _nearby_pipeline(lon, lat, radius):
+        return [
+            {
+                "$geoNear": {
+                    "near": {
+                        "type": "Point",
+                        "coordinates": [lon, lat],
+                    },
+                    "key": "geometry",
+                    "distanceField": "distance_metres",
+                    "maxDistance": radius,
+                    "spherical": True,
+                }
+            }
+        ]
 
     def map_documents(self, collection):
         fields = {

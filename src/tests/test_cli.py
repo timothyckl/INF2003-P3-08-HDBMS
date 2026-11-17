@@ -168,3 +168,44 @@ def test_invalid_geocode_limit_keeps_exit_one(
     assert exit_info.value.code == 1
     assert "lookup limit must be positive" in capsys.readouterr().err
     assert cli_database.closed
+
+
+def test_benchmark_command_is_read_only_and_prints_report(
+    monkeypatch, cli_database, capsys
+):
+    calls = []
+    monkeypatch.setattr(sys, "argv", ["hdbms", "benchmark", "--runs", "3"])
+    monkeypatch.setattr(
+        cli, "Queries", lambda db: (calls.append(db), "queries")[1]
+    )
+    monkeypatch.setattr(
+        cli,
+        "LocationRepository",
+        lambda db: (calls.append(db), "locations")[1],
+    )
+    monkeypatch.setattr(
+        cli,
+        "AnalysisService",
+        lambda queries, amenities, locations: (
+            queries,
+            amenities,
+            locations,
+        ),
+    )
+
+    class Benchmark:
+        def __init__(self, queries, locations, analysis):
+            assert queries == "queries"
+            assert locations == "locations"
+            assert analysis == ("queries", None, "locations")
+
+        def run(self, runs):
+            assert runs == 3
+            return SimpleNamespace(lines=lambda: ["benchmark complete"])
+
+    monkeypatch.setattr(cli, "BenchmarkService", Benchmark)
+
+    assert cli.main() is None
+    assert capsys.readouterr().out == "benchmark complete\n"
+    assert calls == [cli_database, cli_database]
+    assert cli_database.closed
