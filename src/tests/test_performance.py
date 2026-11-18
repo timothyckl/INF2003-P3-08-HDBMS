@@ -88,6 +88,7 @@ def test_benchmark_measures_each_workflow_and_reports_plan_evidence():
         "Read-only benchmark: 2 measured runs after one warm-up."
     )
     assert "Dataset: 240,807 resale sales." in lines
+    assert any("Profile: Yishun 4-room sales" in line for line in lines)
     assert any("Index Scan on resale_transaction" in line for line in lines)
     assert any("GEO_NEAR_2DSPHERE" in line for line in lines)
 

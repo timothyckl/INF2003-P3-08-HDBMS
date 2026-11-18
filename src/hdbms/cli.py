@@ -34,7 +34,7 @@ from hdbms.services.transaction_backfill import TransactionBackfill
 logger = logging.getLogger(__name__)
 
 
-def main():
+def _build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("setup", help="Create local database tables and indexes.")
@@ -60,13 +60,15 @@ def main():
     )
     verified.add_argument("--apply", action="store_true")
     verified.add_argument("--confirm-project-database", action="store_true")
-    args = parser.parse_args()
+    return parser
+
+
+def _validate_command(parser, args, settings):
     if args.command == "backfill-2022" and not args.confirm_project_database:
         parser.error("Backfill requires --confirm-project-database.")
     if args.command == "geocode-verified":
         if args.confirm_project_database and not args.apply:
             parser.error("Project database confirmation requires --apply.")
-    settings = Settings.load()
     if (
         args.command == "geocode-verified"
         and args.apply
@@ -74,83 +76,110 @@ def main():
         and not args.confirm_project_database
     ):
         parser.error("Project database update requires confirmation.")
+
+
+def _setup(_args, _settings, db, _parser):
+    configure_databases(db)
+    print("Database schema and indexes are ready.")
+
+
+def _import(_args, _settings, db, _parser):
+    importer = Importer(ImportRepository(db), ROOT / "datasets")
+    print(importer.relational())
+    for name in AMENITIES:
+        print(importer.amenities(name))
+
+
+def _geocode(args, settings, db, _parser):
+    if args.limit is not None and args.limit < 1:
+        raise ValueError("The lookup limit must be positive.")
+    geocoder = Geocoder(settings.onemap_api_key, ROOT / ".cache/geocoding")
+    print(
+        geocoder.prepare(
+            LocationRepository(db),
+            args.limit,
+            args.retry_unresolved,
+            kind=args.kind,
+        )
+    )
+
+
+def _geocode_verified(args, _settings, db, _parser):
+    footprints = HdbFootprints(
+        ROOT / "datasets/hdb_existing_building_geocoding.geojson",
+        PINNED_FOOTPRINT_SHA256,
+    )
+    candidates = PinnedOneMapCandidates(
+        ROOT / "datasets/hdb_onemap_geocoding_candidates.json",
+        PINNED_ONEMAP_SHA256,
+    )
+    repository = LocationRepository(db)
+    resolver = VerifiedBlockResolver(candidates, footprints)
+    plan = resolver.plan(repository)
+    verify_review_manifest(
+        ROOT / "datasets/hdb_geocoding_review.json",
+        footprints,
+        candidates,
+        plan,
+    )
+    matched = sum(row["status"] == "matched" for row in plan)
+    print(
+        f"Reviewed {len(plan)} ambiguous sold blocks: "
+        f"{matched} supported, {len(plan) - matched} unresolved."
+    )
+    if args.apply:
+        print(
+            "Applied",
+            repository.apply_verified_block_matches(plan),
+            "verified block coordinates.",
+        )
+
+
+def _backfill(_args, _settings, db, _parser):
+    print(
+        TransactionBackfill(
+            ImportRepository(db),
+            AuditRepository(db),
+            ROOT / "datasets",
+        ).run()
+    )
+
+
+def _benchmark(args, _settings, db, _parser):
+    queries = Queries(db)
+    locations = LocationRepository(db)
+    analysis = AnalysisService(queries, None, locations)
+    report = BenchmarkService(queries, locations, analysis).run(args.runs)
+    print("\n".join(report.lines()))
+
+
+def _audit(_args, _settings, db, parser):
+    report = DataAuditService(AuditRepository(db), ROOT / "datasets").run()
+    print("\n".join(report.lines()))
+    if not report.passed:
+        parser.exit(1, "Data reconciliation failed.\n")
+
+
+COMMAND_HANDLERS = {
+    "setup": _setup,
+    "import": _import,
+    "audit": _audit,
+    "benchmark": _benchmark,
+    "backfill-2022": _backfill,
+    "geocode": _geocode,
+    "geocode-verified": _geocode_verified,
+}
+
+
+def main():
+    parser = _build_parser()
+    args = parser.parse_args()
+    settings = Settings.load()
+    _validate_command(parser, args, settings)
     db = None
     try:
         db = Database(settings)
-        if args.command == "setup":
-            configure_databases(db)
-            print("Database schema and indexes are ready.")
-        elif args.command == "import":
-            importer = Importer(ImportRepository(db), ROOT / "datasets")
-            print(importer.relational())
-            for name in AMENITIES:
-                print(importer.amenities(name))
-        elif args.command == "geocode":
-            if args.limit is not None and args.limit < 1:
-                raise ValueError("The lookup limit must be positive.")
-            geocoder = Geocoder(
-                settings.onemap_api_key, ROOT / ".cache/geocoding"
-            )
-            print(
-                geocoder.prepare(
-                    LocationRepository(db),
-                    args.limit,
-                    args.retry_unresolved,
-                    kind=args.kind,
-                )
-            )
-        elif args.command == "geocode-verified":
-            footprints = HdbFootprints(
-                ROOT / "datasets/hdb_existing_building_geocoding.geojson",
-                PINNED_FOOTPRINT_SHA256,
-            )
-            candidates = PinnedOneMapCandidates(
-                ROOT / "datasets/hdb_onemap_geocoding_candidates.json",
-                PINNED_ONEMAP_SHA256,
-            )
-            repository = LocationRepository(db)
-            resolver = VerifiedBlockResolver(candidates, footprints)
-            plan = resolver.plan(repository)
-            verify_review_manifest(
-                ROOT / "datasets/hdb_geocoding_review.json",
-                footprints,
-                candidates,
-                plan,
-            )
-            matched = sum(row["status"] == "matched" for row in plan)
-            print(
-                f"Reviewed {len(plan)} ambiguous sold blocks: "
-                f"{matched} supported, {len(plan) - matched} unresolved."
-            )
-            if args.apply:
-                print(
-                    "Applied",
-                    repository.apply_verified_block_matches(plan),
-                    "verified block coordinates.",
-                )
-        elif args.command == "backfill-2022":
-            print(
-                TransactionBackfill(
-                    ImportRepository(db),
-                    AuditRepository(db),
-                    ROOT / "datasets",
-                ).run()
-            )
-        elif args.command == "benchmark":
-            queries = Queries(db)
-            locations = LocationRepository(db)
-            analysis = AnalysisService(queries, None, locations)
-            report = BenchmarkService(queries, locations, analysis).run(
-                args.runs
-            )
-            print("\n".join(report.lines()))
-        else:
-            report = DataAuditService(
-                AuditRepository(db), ROOT / "datasets"
-            ).run()
-            print("\n".join(report.lines()))
-            if not report.passed:
-                parser.exit(1, "Data reconciliation failed.\n")
+        COMMAND_HANDLERS[args.command](args, settings, db, parser)
     except (ValueError, PermissionError) as exc:
         parser.exit(1, f"{exc}\n")
     except (

@@ -9,6 +9,30 @@ from hdbms.services.analysis import INSIGHT_BANDS
 
 
 @dataclass(frozen=True)
+class BenchmarkProfile:
+    """Fixed inputs that keep measurements comparable between runs."""
+
+    name: str
+    place: str
+    place_kind: str
+    filters: SearchFilters
+    nearby_radius_metres: int
+
+
+STANDARD_PROFILE = BenchmarkProfile(
+    name="Yishun 4-room sales from January 2020 near Yishun MRT",
+    place="YISHUN MRT STATION",
+    place_kind="MRT station",
+    filters=SearchFilters(
+        town="YISHUN",
+        flat_type="4 ROOM",
+        month_from="2020-01",
+    ),
+    nearby_radius_metres=2000,
+)
+
+
+@dataclass(frozen=True)
 class Timing:
     name: str
     values: tuple[float, ...]
@@ -30,6 +54,7 @@ class Timing:
 class BenchmarkReport:
     runs: int
     sales: int
+    profile: BenchmarkProfile
     timings: tuple[Timing, ...]
     postgres_plan: dict
     mongo_plan: dict
@@ -39,6 +64,7 @@ class BenchmarkReport:
             f"Read-only benchmark: {self.runs} measured runs after one "
             "warm-up.",
             f"Dataset: {self.sales:,} resale sales.",
+            f"Profile: {self.profile.name}.",
         ]
         lines.extend(
             f"{timing.name}: median {timing.median_ms:.1f} ms, "
@@ -63,22 +89,26 @@ class BenchmarkReport:
 class BenchmarkService:
     """Measure representative calls without changing stored data."""
 
-    def __init__(self, queries, locations, analysis, clock=perf_counter):
+    def __init__(
+        self,
+        queries,
+        locations,
+        analysis,
+        clock=perf_counter,
+        profile=STANDARD_PROFILE,
+    ):
         self.queries = queries
         self.locations = locations
         self.analysis = analysis
         self.clock = clock
+        self.profile = profile
 
     def run(self, runs=5):
         if not 1 <= runs <= 20:
             raise ValueError("Benchmark runs must be between 1 and 20.")
-        filters = SearchFilters(
-            town="YISHUN",
-            flat_type="4 ROOM",
-            month_from="2020-01",
-        )
+        filters = self.profile.filters
         insight = self.analysis.proximity_insights(
-            "YISHUN MRT STATION", filters, "MRT station"
+            self.profile.place, filters, self.profile.place_kind
         )
         if insight is None:
             raise ValueError("The benchmark place is not available.")
@@ -100,13 +130,16 @@ class BenchmarkService:
             (
                 "Amenity price insights",
                 lambda: self.analysis.proximity_insights(
-                    "YISHUN MRT STATION", filters, "MRT station"
+                    self.profile.place, filters, self.profile.place_kind
                 ),
             ),
             (
                 "Nearby hawker centres",
                 lambda: self.locations.nearby_documents(
-                    "hawker_centres", longitude, latitude, 2000
+                    "hawker_centres",
+                    longitude,
+                    latitude,
+                    self.profile.nearby_radius_metres,
                 ),
             ),
         )
@@ -116,12 +149,16 @@ class BenchmarkService:
         return BenchmarkReport(
             runs=runs,
             sales=self.queries.count(SearchFilters()),
+            profile=self.profile,
             timings=timings,
             postgres_plan=self.queries.explain_proximity(
                 filters, insight["place"].points, INSIGHT_BANDS
             ),
             mongo_plan=self.locations.explain_nearby(
-                "hawker_centres", longitude, latitude, 2000
+                "hawker_centres",
+                longitude,
+                latitude,
+                self.profile.nearby_radius_metres,
             ),
         )
 

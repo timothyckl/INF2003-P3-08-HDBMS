@@ -107,6 +107,29 @@ def _decimal_number(name, value):
     return number
 
 
+def _filter_value(name, value):
+    if name in TEXT_FILTERS:
+        return value
+    if name in MONTH_FILTERS:
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
+            raise InvalidQuery(f"{name} must use YYYY-MM.")
+        return value
+    if name in DECIMAL_FILTERS:
+        return _decimal_number(name, value)
+    if name in INTEGER_FILTERS:
+        return _whole_number(name, value)
+    if name == "residential":
+        if value not in {"true", "false"}:
+            raise InvalidQuery("residential must be true or false.")
+        return value == "true"
+    return _whole_number(
+        name,
+        value,
+        minimum=1,
+        maximum=200 if name == "page_size" else None,
+    )
+
+
 def _filters_and_page(args):
     values = {}
     for name, items in args.lists():
@@ -114,28 +137,7 @@ def _filters_and_page(args):
             raise InvalidQuery(f"Unknown parameter: {name}.")
         if len(items) != 1 or not items[0] or items[0] != items[0].strip():
             raise InvalidQuery(f"{name} must have one non-empty value.")
-        value = items[0]
-        if name in TEXT_FILTERS:
-            values[name] = value
-        elif name in MONTH_FILTERS:
-            if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
-                raise InvalidQuery(f"{name} must use YYYY-MM.")
-            values[name] = value
-        elif name in DECIMAL_FILTERS:
-            values[name] = _decimal_number(name, value)
-        elif name in INTEGER_FILTERS:
-            values[name] = _whole_number(name, value)
-        elif name == "residential":
-            if value not in {"true", "false"}:
-                raise InvalidQuery("residential must be true or false.")
-            values[name] = value == "true"
-        else:
-            values[name] = _whole_number(
-                name,
-                value,
-                minimum=1,
-                maximum=200 if name == "page_size" else None,
-            )
+        values[name] = _filter_value(name, items[0])
 
     page = values.pop("page", 1)
     page_size = values.pop("page_size", 50)
