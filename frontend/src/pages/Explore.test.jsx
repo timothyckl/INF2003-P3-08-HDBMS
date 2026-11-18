@@ -40,9 +40,13 @@ test("suggests known places and submits a selected search", async () => {
   vi.stubGlobal("fetch", fetcher);
   openApp();
 
-  const search = await screen.findByRole("searchbox", { name: "Search past sales" });
+  const search = await screen.findByRole("combobox", { name: "Search past sales" });
   const examples = await screen.findByLabelText("Example searches");
-  expect(within(examples).getByRole("button", { name: "Ang Mo Kio" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Search" })).toHaveProperty(
+    "className", "sale-search-submit",
+  );
+  const firstExample = within(examples).getByRole("button", { name: "Ang Mo Kio" });
+  expect(firstExample.classList.contains("sale-search-submit")).toBe(false);
   expect(within(examples).getByRole("button", { name: "4 Room" })).toBeTruthy();
   expect(within(examples).getByRole("button", { name: "Yishun MRT Station" })).toBeTruthy();
   fireEvent.change(search, { target: { value: "yish" } });
@@ -132,7 +136,7 @@ test("header search keeps filters and survives applying more filters", async () 
   openApp("/?town=BEDOK&page=3");
   await screen.findByText("406 ANG MO KIO AVE 10");
 
-  const search = screen.getByRole("searchbox", { name: "Search past sales" });
+  const search = screen.getByRole("combobox", { name: "Search past sales" });
   fireEvent.change(search, { target: { value: "  bedok 4 room 90  " } });
   fireEvent.submit(screen.getByRole("search"));
 
@@ -175,7 +179,7 @@ test("header search starts a new Explore search from other pages", async () => {
   mockApi();
   openApp("/compare");
 
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search past sales" }),
+  fireEvent.change(screen.getByRole("combobox", { name: "Search past sales" }),
     { target: { value: "yishun" } });
   fireEvent.submit(screen.getByRole("search"));
 
@@ -290,7 +294,8 @@ test("clear filters removes the page and all active criteria", async () => {
   mockApi();
   openApp("/?town=BEDOK&page=3");
   await screen.findByRole("option", { name: "BEDOK" });
-  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  fireEvent.click(within(screen.getByLabelText("Active filters"))
+    .getByRole("button", { name: "Clear all" }));
   await waitFor(() => expect(window.location.search).toBe(""));
   expect(screen.getByLabelText("Town").value).toBe("");
 });

@@ -185,9 +185,9 @@ test("the header search narrows the map instead of a separate map search", async
   window.history.replaceState({}, "", "/?view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
   await findMapLayers();
-  expect(screen.queryByRole("searchbox", { name: /Find a mapped block/ })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: /Find a mapped block/ })).toBeNull();
 
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search past sales" }), { target: { value: "yishun ave 4" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Search past sales" }), { target: { value: "yishun ave 4" } });
   fireEvent.submit(screen.getByRole("search"));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
     url === "/api/map/points?q=yishun+ave+4&scope=matching")).toBe(true));

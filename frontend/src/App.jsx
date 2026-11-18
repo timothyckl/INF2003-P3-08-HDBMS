@@ -55,7 +55,7 @@ function AppContent() {
       <header className="site-header">
         <div className="header-inner">
           <Link className="brand" to="/" aria-label="HDBMS home">
-            <span className="brand-mark" aria-hidden="true">H</span>
+            <span className="brand-mark" aria-hidden="true" />
             <span>HDBMS</span>
           </Link>
           <button className="menu-button" type="button" ref={menuButtonRef}

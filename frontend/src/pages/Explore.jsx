@@ -352,8 +352,8 @@ export default function Explore() {
               onClick={() => removeFilter(name)} aria-label={`Remove ${label}`}>
               {label}<span aria-hidden="true">×</span>
             </button>)}
-            <button className="active-filters-clear" type="button" onClick={clearFilters}
-              aria-label="Clear active filters">Clear all</button>
+            <button className="active-filters-clear" type="button"
+              onClick={clearFilters}>Clear all</button>
           </div>}
 
           {results.kind === "ready" && results.data.place && (

@@ -77,14 +77,15 @@ export default function SaleSearch({ value = "", onSearch, options, places = [],
       <div className="sale-search-control">
         <RiSearchLine aria-hidden="true" />
         <input id={compact ? undefined : "explore-search"} type="search" value={text}
-          maxLength={100} autoComplete="off" aria-autocomplete="list"
+          role="combobox" maxLength={100} autoComplete="off" aria-autocomplete="list"
           aria-expanded={open && suggestions.length > 0} aria-controls={listId}
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
           aria-label="Search past sales"
           placeholder={compact ? "Search past sales" : "Search block, street, town, flat type or nearby place"}
           onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={keyDown}
           onChange={(event) => { setText(event.target.value); setOpen(true); setActive(-1); }} />
-        <button type="submit" aria-label={compact ? "Search" : undefined}>
+        <button className="sale-search-submit" type="submit"
+          aria-label={compact ? "Search" : undefined}>
           {compact ? <RiSearchLine aria-hidden="true" /> : "Search"}
         </button>
         {!compact && open && text.trim().length >= 2 && (
