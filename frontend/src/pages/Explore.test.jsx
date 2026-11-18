@@ -41,6 +41,10 @@ test("suggests known places and submits a selected search", async () => {
   openApp();
 
   const search = await screen.findByRole("searchbox", { name: "Search past sales" });
+  const examples = await screen.findByLabelText("Example searches");
+  expect(within(examples).getByRole("button", { name: "Ang Mo Kio" })).toBeTruthy();
+  expect(within(examples).getByRole("button", { name: "4 Room" })).toBeTruthy();
+  expect(within(examples).getByRole("button", { name: "Yishun MRT Station" })).toBeTruthy();
   fireEvent.change(search, { target: { value: "yish" } });
   const choices = await screen.findByRole("listbox");
   fireEvent.mouseDown(within(choices).getByRole("option", { name: /YISHUN MRT STATION/ }));

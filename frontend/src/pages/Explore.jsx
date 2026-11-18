@@ -282,6 +282,18 @@ export default function Explore() {
   const activeItems = FILTER_NAMES.filter((name) => params.has(name)).map((name) => ({
     name, label: `${filterLabels[name]}: ${params.get(name)}`,
   }));
+  const availableOptions = options.kind === "ready" ? options.data : undefined;
+  const exampleTown = availableOptions?.town?.find((town) => town === "ANG MO KIO")
+    || availableOptions?.town?.find(Boolean);
+  const exampleFlat = availableOptions?.flat_type?.find((type) => type === "4 ROOM")
+    || availableOptions?.flat_type?.find(Boolean);
+  const validPlaces = places.filter((place) => typeof place?.name === "string" && place.name);
+  const examplePlace = validPlaces.find((place) => place.kind === "MRT station") || validPlaces[0];
+  const searchExamples = [
+    exampleTown && { label: displayName(exampleTown), query: exampleTown },
+    exampleFlat && { label: displayName(exampleFlat), query: exampleFlat },
+    examplePlace && { label: displayName(examplePlace.name), query: examplePlace.name },
+  ].filter(Boolean);
 
   return (
     <div className="page-wrap">
@@ -293,7 +305,7 @@ export default function Explore() {
       </section>
 
       <SaleSearch value={params.get("q") || ""} onSearch={search}
-        options={options.kind === "ready" ? options.data : undefined} places={places} />
+        options={availableOptions} places={places} examples={searchExamples} />
 
       <div className="explore-layout">
         <aside className="filter-panel panel" aria-label="Search filters">

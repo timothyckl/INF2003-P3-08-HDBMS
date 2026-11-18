@@ -36,7 +36,7 @@ function suggestionsFor(options, places, query) {
   }).slice(0, LIMIT);
 }
 
-export default function SaleSearch({ value = "", onSearch, options, places = [], compact = false }) {
+export default function SaleSearch({ value = "", onSearch, options, places = [], examples = [], compact = false }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -102,6 +102,11 @@ export default function SaleSearch({ value = "", onSearch, options, places = [],
           </ul>
         )}
       </div>
+      {!compact && examples.length > 0 && <div className="sale-search-examples" aria-label="Example searches">
+        <span>Try</span>
+        {examples.map(({ label, query = label }) => <button type="button" key={query}
+          onClick={() => submit(query)}>{label}</button>)}
+      </div>}
     </form>
   );
 }
