@@ -500,6 +500,8 @@ h2 { margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: -.035em; }
   .insight-summary dl { justify-content: start; }
   .insight-technical dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .header-inner { min-height: 64px; padding: 0 15px; gap: 12px; }
+  .header-inner:has(.sale-search.compact) .brand { flex: none; }
+  .header-inner:has(.sale-search.compact) .brand > span:last-child { display: none; }
   .sale-search.compact { flex: 1; min-width: 0; width: auto; }
   .menu-button, .menu-close {
     display: grid; place-items: center; flex: none; width: 40px; height: 40px;
