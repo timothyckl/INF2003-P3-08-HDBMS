@@ -168,6 +168,12 @@ h2 { margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: -.035em; }
 .trend-controls .explore-view-switch { margin: 0; }
 .trend-controls > p { margin: 0; color: #52665b; font-size: 13px; }
 .trend-controls strong { color: #145e4e; }
+.metric-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; overflow: hidden; }
+.metric-strip > div { min-width: 0; padding: 17px 19px; border-left: 1px solid var(--line); }
+.metric-strip > div:first-child { border-left: 0; }
+.metric-strip dt { color: var(--muted-ink); font-size: 12px; }
+.metric-strip dd { margin: 5px 0 0; color: var(--ink); font-size: clamp(18px, 2vw, 24px); font-weight: 780; line-height: 1.15; overflow-wrap: anywhere; }
+.metric-strip small { display: block; margin-top: 5px; color: var(--muted-ink); font-size: 11px; line-height: 1.35; }
 .trend-chart-panel, .trend-table-panel { min-width: 0; padding: 21px; }
 .trend-chart-heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .trend-chart-heading .field { min-width: 210px; }
@@ -464,6 +470,9 @@ h2 { margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: -.035em; }
   .record-fields { grid-template-columns: 1fr; }
   .trend-chart-panel, .trend-table-panel, .insight-chart-panel, .insight-table-panel,
   .insight-summary, .insight-observation, .insight-reading, .insight-technical { padding: 15px; }
+  .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric-strip > div:nth-child(odd) { border-left: 0; }
+  .metric-strip > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
   .trend-chart-heading .field { width: 100%; }
   .place-picker form { align-items: stretch; flex-direction: column; }
   .place-picker .primary-button { width: 100%; }

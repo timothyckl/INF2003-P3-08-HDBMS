@@ -157,6 +157,9 @@ test("selects an autocomplete choice and explains the observed result", async ()
   expect(window.location.search).toBe("?place=YISHUN+MRT+STATION&kind=MRT+station");
   expect(screen.getByRole("heading", { name: "Yishun MRT Station" })).toBeTruthy();
   expect(screen.getByRole("region", { name: "Prices by distance chart" })).toBeTruthy();
+  const coverage = screen.getByRole("group", { name: "Insight coverage summary" });
+  expect(within(coverage).getByText("98.33%")).toBeTruthy();
+  expect(within(coverage).getByText("1 of 4")).toBeTruthy();
   expect(within(table).getByText("0–500 m")).toBeTruthy();
   expect(within(table).getByText("S$500,000")).toBeTruthy();
   expect(within(table).getByText("No, more data needed")).toBeTruthy();

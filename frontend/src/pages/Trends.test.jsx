@@ -46,6 +46,9 @@ test("monthly figures use backend values and expose every measure", async () => 
   expect(within(table).getByText("S$5,000")).toBeTruthy();
   expect(within(table).getByText("2")).toBeTruthy();
   expect(screen.getByRole("region", { name: "Historical resale chart" })).toBeTruthy();
+  const summary = screen.getByRole("group", { name: "Trend summary" });
+  expect(within(summary).getByText("Latest median")).toBeTruthy();
+  expect(within(summary).getByText("S$490,000")).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Measure" }).value).toBe("prices");
   fireEvent.change(screen.getByRole("combobox", { name: "Measure" }), { target: { value: "transactions" } });
   expect(screen.getByText(/Recorded sales \(sales\) by sale month/)).toBeTruthy();

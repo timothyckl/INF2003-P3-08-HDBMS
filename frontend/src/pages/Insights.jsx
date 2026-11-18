@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getJson } from "../api";
 import { displayName, money, recorded } from "../format";
+import MetricStrip from "../MetricStrip";
 import TransactionFilters, { FilterToggle, INSIGHT_FILTER_NAMES } from "../TransactionFilters";
 
 const METRICS = [
@@ -248,6 +249,9 @@ export default function Insights() {
   const data = result.kind === "ready" ? result.data : null;
   const hasSales = data?.coverage.within_radius > 0;
   const includedBlocks = data?.items.reduce((sum, item) => sum + item.blocks, 0) || 0;
+  const reliableGroups = data?.items.filter((item) => item.reliable).length || 0;
+  const mappedPercent = data?.coverage.total
+    ? data.coverage.mapped / data.coverage.total * 100 : null;
 
   return <div className="page-wrap"><header className="page-intro"><div><h1>Amenity and price insights</h1>
     <p>Compare recorded resale prices at different distances from one neighbourhood place.</p></div></header>
@@ -275,10 +279,18 @@ export default function Insights() {
       {data && <section className="insight-summary panel" aria-label="Selected place"><div>
         <p className="eyebrow">Selected place</p><h2>{displayName(data.place.name)}</h2>
         <p>{kindLabel(data.place.kind)} · Straight-line distances up to {recorded(data.radius_metres / 1000)} km</p></div>
-        <dl><div><dt>Included sales</dt><dd>{recorded(data.coverage.within_radius)}</dd></div>
-          <div><dt>Included blocks</dt><dd>{recorded(includedBlocks)}</dd></div></dl></section>}
+      </section>}
+      {data && <MetricStrip label="Insight coverage summary" items={[
+        { label: "Included sales", value: recorded(data.coverage.within_radius) },
+        { label: "Included blocks", value: recorded(includedBlocks) },
+        { label: "Mapped locations", value: mappedPercent == null ? "Not available" : `${mappedPercent.toFixed(2)}%`,
+          detail: `${recorded(data.coverage.mapped)} of ${recorded(data.coverage.total)} matching sales` },
+        { label: "Reliable groups", value: `${recorded(reliableGroups)} of ${recorded(data.items.length)}`,
+          detail: "Meet the sample thresholds" },
+      ]} />}
       {data && !hasSales && <div className="feedback empty-state"><h2>No sales match these filters</h2>
-        <p>Use a wider sale period or clear a filter.</p></div>}
+        <p>Use a wider sale period or clear a filter.</p>
+        {activeFilters > 0 && <button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
       {data && hasSales && <><ObservedResult difference={data.observed_difference} /><InsightsChart items={data.items} />
         <InsightsTable items={data.items} minimumSample={data.minimum_sample} minimumBlocks={data.minimum_blocks} />
         <section className="insight-reading panel"><h2>How to read this analysis</h2>

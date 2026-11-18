@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getJson } from "../api";
 import { money, recorded, saleMonth } from "../format";
+import MetricStrip from "../MetricStrip";
 import TransactionFilters, { FILTER_NAMES, FilterToggle } from "../TransactionFilters";
 
 const METRICS = [
@@ -104,6 +105,35 @@ function TrendsTable({ items, by }) {
   </section>;
 }
 
+function trendMetrics(items, by, total) {
+  if (by === "town") {
+    const medians = items.map((item) => item.median_price).filter((value) => value != null);
+    const busiest = items.reduce((best, item) =>
+      !best || item.transactions > best.transactions ? item : best, null);
+    return [
+      { label: "Recorded sales", value: recorded(total) },
+      { label: "Town groups", value: recorded(items.length) },
+      { label: "Median price range", value: medians.length
+        ? `${money(Math.min(...medians))}–${money(Math.max(...medians))}` : "Not available" },
+      { label: "Most recorded sales", value: busiest?.town || "Not available",
+        detail: busiest ? `${recorded(busiest.transactions)} sales` : null },
+    ];
+  }
+  const first = items[0];
+  const latest = items.at(-1);
+  const change = first?.median_price && latest?.median_price
+    ? (latest.median_price - first.median_price) / first.median_price * 100 : null;
+  return [
+    { label: "Recorded sales", value: recorded(total) },
+    { label: "Months shown", value: recorded(items.length),
+      detail: items.length ? `${saleMonth(first.month)}–${saleMonth(latest.month)}` : null },
+    { label: "Latest median", value: latest?.median_price == null ? "Not available" : money(latest.median_price),
+      detail: latest ? saleMonth(latest.month) : null },
+    { label: "Median change", value: change == null ? "Not available" : `${change >= 0 ? "+" : ""}${change.toFixed(1)}%`,
+      detail: items.length > 1 ? "First to latest month shown" : "More months needed" },
+  ];
+}
+
 export default function Trends() {
   const [params, setParams] = useSearchParams();
   const by = params.get("by") || "month";
@@ -188,8 +218,9 @@ export default function Trends() {
             <button type="button" aria-pressed={by === "month"} onClick={() => setGrouping("month")}>Month</button>
             <button type="button" aria-pressed={by === "town"} onClick={() => setGrouping("town")}>Town</button>
           </div></div>
-          {result.kind === "ready" && <p aria-live="polite"><strong>{recorded(total)}</strong> recorded sales · {recorded(items.length)} {by === "month" ? "months" : "town groups"}</p>}
         </div>
+        {result.kind === "ready" && items.length > 0 && <MetricStrip label="Trend summary"
+          items={trendMetrics(items, by, total)} />}
         {result.kind === "loading" && <div className="feedback" role="status">Loading historical analysis…</div>}
         {result.kind === "error" && <div className="feedback" role="alert">
           <h2>{invalid ? "Check your filters" : "Trends are unavailable"}</h2>
@@ -198,6 +229,7 @@ export default function Trends() {
         </div>}
         {result.kind === "ready" && items.length === 0 && <div className="feedback empty-state">
           <h2>No transactions match these filters</h2><p>Try a wider date range or clear a filter.</p>
+          {activeFilters > 0 && <button type="button" onClick={clearFilters}>Clear filters</button>}
         </div>}
         {result.kind === "ready" && items.length > 0 && <>
           <TrendsChart items={items} by={by} />
