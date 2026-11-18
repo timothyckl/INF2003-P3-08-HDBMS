@@ -18,6 +18,21 @@ const AMENITIES = [
   ["MRT stations", "mrt_stations"],
   ["Hawker centres", "hawker_centres"],
 ];
+const SUMMARY_METRICS = [
+  { label: "Resale price", value: (item) => item.sale.resale_price, format: money,
+    delta: (value) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`, best: "min", badge: "Lowest" },
+  { label: "Price per m²", value: (item) => item.sale.price_per_sqm, format: money,
+    delta: (value) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`, best: "min", badge: "Lowest" },
+  { label: "Floor area", value: (item) => item.sale.floor_area_sqm,
+    format: (value) => `${recorded(value)} m²`, delta: (value) => `${value >= 0 ? "+" : "−"}${recorded(Math.abs(value))} m²`,
+    best: "max", badge: "Largest" },
+  { label: "Remaining lease", value: (item) => item.sale.remaining_lease_months,
+    format: (value) => `${recorded(value)} months`, delta: (value) => `${value >= 0 ? "+" : "−"}${recorded(Math.abs(value))} months`,
+    best: "max", badge: "Longest" },
+  { label: "Nearest MRT recorded exit", value: (item) => item.proximity.summary.mrt_stations.nearest_distance_metres,
+    format: (value) => `${recorded(Math.round(value))} m`, delta: (value) => `${value >= 0 ? "+" : "−"}${recorded(Math.abs(Math.round(value)))} m`,
+    best: "min", badge: "Closest" },
+];
 
 function Fact({ label, value }) {
   return <div><dt>{label}</dt><dd>{value}</dd></div>;
@@ -31,6 +46,43 @@ function proximityText(entry) {
   if (entry.status === "unavailable") return "Unavailable";
   if (entry.status === "partial") return `${recorded(entry.count)} recorded (partial data)`;
   return `${recorded(entry.count)} within radius`;
+}
+
+function CompareSummary({ items }) {
+  return (
+    <section className="compare-summary panel" aria-labelledby="compare-summary-heading">
+      <div className="compare-summary-heading">
+        <div>
+          <p className="eyebrow">Quick comparison</p>
+          <h2 id="compare-summary-heading">At a glance</h2>
+        </div>
+        <p>Differences use Sale 1 as the reference. Labels describe the records only.</p>
+      </div>
+      <div className="compare-summary-scroll" tabIndex={0} role="region" aria-label="Comparison summary">
+        <table>
+          <thead><tr><th scope="col">Measure</th>
+            {items.map((item, index) => <th scope="col" key={item.sale.resale_id}>
+              Sale {index + 1}<span>#{item.sale.resale_id}</span>
+            </th>)}
+          </tr></thead>
+          <tbody>{SUMMARY_METRICS.map((metric) => {
+            const values = items.map(metric.value);
+            const recordedValues = values.filter((value) => value != null);
+            const best = recordedValues.length > 0
+              ? Math[metric.best](...recordedValues) : null;
+            return <tr key={metric.label}><th scope="row">{metric.label}</th>
+              {values.map((value, index) => <td key={items[index].sale.resale_id}>
+                <strong>{value == null ? "Not recorded" : metric.format(value)}</strong>
+                {value != null && value === best && <span className="compare-badge">{metric.badge}</span>}
+                {index === 0 ? <small>Reference</small> : value != null && values[0] != null
+                  ? <small>{metric.delta(value - values[0])} vs Sale 1</small> : null}
+              </td>)}
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+    </section>
+  );
 }
 
 function CompareCard({ item, position, remove }) {
@@ -170,7 +222,12 @@ export default function Compare() {
       {ids.length === 0 ? (
         <div className="feedback compare-empty">
           <h2>No sales selected yet</h2>
-          <p>Choose up to four past sales from Explore or a sale detail page.</p>
+          <p>Build a side-by-side comparison in three quick steps.</p>
+          <ol>
+            <li><strong>Search</strong><span>Find recorded sales on Explore.</span></li>
+            <li><strong>Select</strong><span>Add up to four relevant sales.</span></li>
+            <li><strong>Compare</strong><span>Review prices, property facts and nearby amenities.</span></li>
+          </ol>
           <Link className="primary-button compare-explore-link" to="/">Explore past sales</Link>
         </div>
       ) : <>
@@ -201,6 +258,7 @@ export default function Compare() {
             onClick={() => remove(id)}>Remove sale #{id}</button>)}
         </div>}
         {result.kind === "ready" && <>
+          {result.data.items.length > 1 && <CompareSummary items={result.data.items} />}
           {ids.length > 1 && <p className="compare-scroll-hint">Scroll sideways to see all selected sales on smaller screens.</p>}
           <div className="compare-scroll" role="region" aria-label="Selected sale comparison" tabIndex={0}>
             <div className="compare-grid" style={{ "--compare-count": result.data.items.length }}>

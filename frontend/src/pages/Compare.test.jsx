@@ -80,6 +80,7 @@ test("empty comparison links to Explore without an API request", async () => {
   openApp();
   expect(screen.getByText("No sales selected yet")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Explore past sales" })).toBeTruthy();
+  expect(screen.getByText("Find recorded sales on Explore.")).toBeTruthy();
   expect(fetcher).not.toHaveBeenCalled();
 });
 
@@ -107,6 +108,9 @@ test("four sales follow selection order and show distinct availability states", 
   expect(within(first).getByText("1 within radius")).toBeTruthy();
   expect(within(screen.getByRole("article", { name: "Selected sale 4: 3" }))
     .getByText("Block coordinates are unavailable.")).toBeTruthy();
+  const summary = screen.getByRole("region", { name: "Comparison summary" });
+  expect(within(summary).getByRole("rowheader", { name: "Resale price" })).toBeTruthy();
+  expect(within(summary).getByText("−S$200,000 vs Sale 1")).toBeTruthy();
   expect(screen.getByText(/historical transactions, not homes currently for sale/i)).toBeTruthy();
 });
 
