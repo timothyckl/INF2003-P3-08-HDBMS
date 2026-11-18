@@ -158,6 +158,34 @@ sale prices, and mean price per square metre. Months without recorded sales
 appear as gaps. These summaries show associations in historical data and do
 not establish the cause of a price change.
 
+## Review amenity and price insights
+
+Open **Insights** to compare recorded prices at different straight-line
+distances from one school, MRT station, or hawker centre. Start to type a place
+name. Choose a suggestion from the list, or use one of the example places. You
+can also select an amenity marker on the Explore map and choose **Analyse resale
+prices near this place**.
+
+The result groups mapped sales into four fixed distance bands: 0 to 500 m,
+500 m to 1 km, 1 to 2 km, and 2 to 5 km. Fixed bands make different places
+comparable and stop a user from changing a boundary to favor one result. Use
+the filters to compare sales with similar dates and property details. Town is
+a sale filter. It is not the location of the selected amenity.
+
+The main result compares the nearest and farthest groups that contain enough
+data. A group needs at least 30 sales from at least five HDB blocks. These
+limits reduce the effect of a small group or one busy block. They do not prove
+statistical significance. The table always shows every group and states when
+more data is needed.
+
+Use median price per m² to reduce the effect of different flat sizes. Median
+is the middle value after the prices are ordered. Open **Technical details**
+for map coverage and correlation. Correlation shows whether block prices tend
+to rise or fall with distance. The calculation uses one median value for each
+block, so blocks with many sales do not control the result. Other property and
+location differences can still affect prices. The result does not prove that
+distance caused a price difference.
+
 ## Manage source records
 
 Open **Admin** and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from

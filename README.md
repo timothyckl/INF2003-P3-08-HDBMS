@@ -138,8 +138,8 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
-5000. Keep Docker and Flask running. Explore, Compare, Trends, and Admin are
-available in React. Viewing needs no login. Sign in under **Admin** with the
+5000. Keep Docker and Flask running. Explore, Compare, Trends, Insights, and
+Admin are available in React. Viewing needs no login. Sign in under **Admin** with the
 username and password configured in `.env` when record maintenance is needed.
 
 For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
@@ -175,6 +175,14 @@ URL, so links, reloads, and browser history restore the same search.
 `/api/trends?by=month&town=ANG%20MO%20KIO` returns monthly resale price
 summaries for matching past sales. Use `by=town` for town summaries. Each group
 includes a transaction count, mean and median price, and mean price per m².
+
+`/api/insights/places` returns the schools, MRT stations, and hawker centres
+that the Insights place picker can use. `/api/insights?place=YISHUN%20MRT%20STATION&kind=MRT%20station`
+groups mapped sales into fixed distance bands around one place. It returns
+median prices, median prices per m², sale and block counts, map coverage, and
+a block-level correlation. Transaction filters can narrow the sales. The
+result describes an association in recorded sales. It does not prove that
+distance caused the price difference.
 
 `/api/admin/session` starts a signed browser session and supplies a CSRF token.
 Sign in through the React Admin page with the `.env` administrator account.
@@ -214,6 +222,7 @@ pytest -q
 black --check --line-length 79 src
 flake8 src
 mypy src/hdbms
+python -m hdbms.cli benchmark --runs 5
 ```
 
 For the React interface, run `npm test` and `npm run build` from `frontend/`.
@@ -222,3 +231,8 @@ The default test run skips opt-in integration tests. Some integration tests
 write records or create schemas, so run them only against isolated databases.
 The [verification guide](docs/verification.md) lists read-only checks that
 can run against the project databases.
+
+The benchmark is read-only. It uses one named profile so results remain
+comparable between runs. The profile measures Yishun four-room sales from
+January 2020 near Yishun MRT. It also reports PostgreSQL and MongoDB query-plan
+evidence. Run it only after the supplied data is available in both databases.
