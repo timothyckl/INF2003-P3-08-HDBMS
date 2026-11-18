@@ -1,61 +1,33 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { RiCloseLine, RiMenuLine } from "react-icons/ri";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import Explore from "./pages/Explore";
 import SaleDetail from "./pages/SaleDetail";
 import Compare from "./pages/Compare";
-import { SelectionBar, SelectionProvider } from "./selection";
+import SaleSearch from "./SaleSearch";
+import { SelectionBar, SelectionProvider, useSelection } from "./selection";
 
 const Trends = lazy(() => import("./pages/Trends"));
 const Insights = lazy(() => import("./pages/Insights"));
 const Admin = lazy(() => import("./pages/Admin"));
 
-const phoneWidth = window.matchMedia?.("(max-width: 560px)");
-
-function subscribeToPhoneWidth(onChange) {
-  phoneWidth?.addEventListener("change", onChange);
-  return () => phoneWidth?.removeEventListener("change", onChange);
-}
-
 function HeaderSearch() {
-  const narrow = useSyncExternalStore(subscribeToPhoneWidth, () => phoneWidth?.matches ?? false);
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const onExplore = pathname === "/";
   const current = onExplore ? new URLSearchParams(search).get("q") || "" : "";
-  const [text, setText] = useState(current);
 
-  useEffect(() => setText(current), [current]);
-
-  function submit(event) {
-    event.preventDefault();
-    const next = new URLSearchParams(onExplore ? search : "");
-    const keywords = text.trim();
-    if (keywords) next.set("q", keywords);
-    else next.delete("q");
-    next.delete("page");
-    next.delete("map_block");
-    const query = next.toString();
-    navigate(query ? `/?${query}` : "/");
-  }
-
-  return (
-    <form className="header-search" role="search" onSubmit={submit}>
-      <input type="search" name="q" value={text} maxLength={100}
-        onChange={(event) => setText(event.target.value)}
-        aria-label="Search past sales" placeholder={narrow ? "Search" : "Search address, flat type or floor area"} />
-      <button type="submit" aria-label="Search">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-      </button>
-    </form>
-  );
+  if (onExplore || pathname === "/admin") return null;
+  return <SaleSearch compact value={current} onSearch={(value) => {
+    const next = new URLSearchParams();
+    if (value) next.set("q", value);
+    navigate(next.size ? `/?${next}` : "/");
+  }} />;
 }
 
 function AppContent() {
   const { pathname } = useLocation();
+  const { ids } = useSelection();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef(null);
   const closeButtonRef = useRef(null);
@@ -101,8 +73,9 @@ function AppContent() {
             <NavLink to="/" end className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Explore
             </NavLink>
-            <NavLink to="/compare" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
-              Compare
+            <NavLink to="/compare" aria-label="Compare"
+              className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
+              Compare{ids.length > 0 && <span className="nav-count" aria-hidden="true">{ids.length}</span>}
             </NavLink>
             <NavLink to="/trends" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Trends

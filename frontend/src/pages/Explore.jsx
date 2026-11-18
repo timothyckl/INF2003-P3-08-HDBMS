@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigationType, useSearchParams } from "react-rou
 import { getJson } from "../api";
 import { address, displayName, formatRadius, money, recorded, saleMonth } from "../format";
 import { useSelection } from "../selection";
+import SaleSearch from "../SaleSearch";
 import TransactionFilters, { FILTER_NAMES, FilterToggle } from "../TransactionFilters";
 import ExploreMap from "./ExploreMap";
 
@@ -31,6 +32,14 @@ function SaleCard({ sale, returnTo, onOpen }) {
           <p><span>{sale.town || "Town not recorded"}</span>
             <span>{sale.block_id == null ? "Block ID not recorded" : `Block #${recorded(sale.block_id)}`}</span>
           </p>
+          {(sale.flat_model || (sale.storey_lower != null && sale.storey_upper != null)) && (
+            <div className="sale-tags" aria-label="Sale attributes">
+              {sale.flat_model && <span>{sale.flat_model}</span>}
+              {sale.storey_lower != null && sale.storey_upper != null && (
+                <span>Storey {sale.storey_lower}–{sale.storey_upper}</span>
+              )}
+            </div>
+          )}
         </div>
         <div className="sale-price">
           <span>Resale price</span>
@@ -46,9 +55,10 @@ function SaleCard({ sale, returnTo, onOpen }) {
         )}
         <div className="sale-actions">
           <button type="button" aria-pressed={selected} disabled={!selected && full}
+            aria-label={selected ? "Remove from comparison" : "Add to comparison"}
             title={!selected && full ? "Four sales are selected. Remove one to add another." : undefined}
             onClick={() => selected ? remove(sale.resale_id) : add(sale.resale_id, label)}>
-            {selected ? "Remove from comparison" : "Add to comparison"}
+            {selected ? "Selected ✓" : "Add to comparison"}
           </button>
         </div>
       </article>
@@ -113,8 +123,10 @@ export default function Explore() {
   const [results, setResults] = useState({ kind: "loading" });
   const [optionsRetry, setOptionsRetry] = useState(0);
   const [resultsRetry, setResultsRetry] = useState(0);
+  const [places, setPlaces] = useState([]);
   const [filtersOpen, setFiltersOpen] = useState(
-    () => params.get("view") !== "map" && !FILTER_NAMES.some((name) => params.has(name)),
+    () => !(window.matchMedia?.("(max-width: 560px)").matches ?? false)
+      && params.get("view") !== "map" && !FILTER_NAMES.some((name) => params.has(name)),
   );
   const resultsRef = useRef(null);
   const resultsHeadingRef = useRef(null);
@@ -159,6 +171,14 @@ export default function Explore() {
 
   useEffect(() => {
     const controller = new AbortController();
+    getJson("/api/insights/places", controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setPlaces(data.items); })
+      .catch(() => { if (!controller.signal.aborted) setPlaces([]); });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     setResults({ kind: "loading" });
     const apiParams = new URLSearchParams(apiQuery);
     apiParams.set("page_size", String(PAGE_SIZE));
@@ -185,12 +205,22 @@ export default function Explore() {
     window.setTimeout(focusResults, 0);
   }
 
+  function search(keywords) {
+    const next = new URLSearchParams(params);
+    if (keywords) next.set("q", keywords);
+    else next.delete("q");
+    next.delete("page");
+    next.delete("map_block");
+    setParams(next);
+    window.setTimeout(focusResults, 0);
+  }
+
   function clearFilters() {
     const next = new URLSearchParams();
     if (view === "map") next.set("view", "map");
     if (mapScope === "all") next.set("map_scope", "all");
     setParams(next);
-    setFiltersOpen(true);
+    setFiltersOpen(!(window.matchMedia?.("(max-width: 560px)").matches ?? false));
   }
 
   function openFilters() {
@@ -231,9 +261,27 @@ export default function Explore() {
     setParams(next, { replace: true });
   }
 
+  function removeFilter(name) {
+    const next = new URLSearchParams(params);
+    next.delete(name);
+    next.delete("page");
+    next.delete("map_block");
+    setParams(next);
+  }
+
   const error = results.error;
   const invalid = error?.status === 400 || error?.status === 422;
   const activeFilters = FILTER_NAMES.filter((name) => params.has(name)).length;
+  const filterLabels = {
+    q: "Search", town: "Town", flat_type: "Flat type", month_from: "From",
+    month_to: "To", price_min: "Minimum price", price_max: "Maximum price",
+    street_name: "Street", flat_model: "Model", area_min: "Minimum area",
+    area_max: "Maximum area", storey_min: "Minimum storey", storey_max: "Maximum storey",
+    lease_min_months: "Minimum lease", completed_from: "Completed from", residential: "Residential",
+  };
+  const activeItems = FILTER_NAMES.filter((name) => params.has(name)).map((name) => ({
+    name, label: `${filterLabels[name]}: ${params.get(name)}`,
+  }));
 
   return (
     <div className="page-wrap">
@@ -243,6 +291,9 @@ export default function Explore() {
           <p>Search recorded resale transactions by place, price, time and property details.</p>
         </div>
       </section>
+
+      <SaleSearch value={params.get("q") || ""} onSearch={search}
+        options={options.kind === "ready" ? options.data : undefined} places={places} />
 
       <div className="explore-layout">
         <aside className="filter-panel panel" aria-label="Search filters">
@@ -283,6 +334,15 @@ export default function Explore() {
               </p>
             )}
           </div>
+
+          {activeItems.length > 0 && <div className="active-filters" aria-label="Active filters">
+            {activeItems.map(({ name, label }) => <button type="button" key={name}
+              onClick={() => removeFilter(name)} aria-label={`Remove ${label}`}>
+              {label}<span aria-hidden="true">×</span>
+            </button>)}
+            <button className="active-filters-clear" type="button" onClick={clearFilters}
+              aria-label="Clear active filters">Clear all</button>
+          </div>}
 
           {results.kind === "ready" && results.data.place && (
             <MatchedPlace place={results.data.place} nearestFirst={view === "list"} />

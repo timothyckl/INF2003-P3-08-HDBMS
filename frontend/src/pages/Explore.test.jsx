@@ -24,12 +24,30 @@ function json(body, status = 200) {
 }
 
 function mockApi(search = { items: [sale], total: 101, page: 1, page_size: 50 }) {
-  const fetcher = vi.fn((url) => Promise.resolve(
-    url === "/api/filter-options" ? json(options) : json(search),
-  ));
+  const fetcher = vi.fn((url) => Promise.resolve(url === "/api/filter-options"
+    ? json(options)
+    : url === "/api/insights/places" ? json({ items: [] }) : json(search)));
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
 }
+
+test("suggests known places and submits a selected search", async () => {
+  const fetcher = vi.fn((url) => Promise.resolve(url === "/api/filter-options"
+    ? json(options)
+    : url === "/api/insights/places"
+      ? json({ items: [{ name: "YISHUN MRT STATION", kind: "MRT station" }] })
+      : json({ items: [sale], total: 1, page: 1, page_size: 20 })));
+  vi.stubGlobal("fetch", fetcher);
+  openApp();
+
+  const search = await screen.findByRole("searchbox", { name: "Search past sales" });
+  fireEvent.change(search, { target: { value: "yish" } });
+  const choices = await screen.findByRole("listbox");
+  fireEvent.mouseDown(within(choices).getByRole("option", { name: /YISHUN MRT STATION/ }));
+
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
+    url === "/api/transactions?q=YISHUN+MRT+STATION&page_size=20")).toBe(true));
+});
 
 function openApp(url = "/") {
   window.history.replaceState({}, "", url);
@@ -343,6 +361,7 @@ test("a late response cannot replace newer results", async () => {
   const pending = [];
   vi.stubGlobal("fetch", vi.fn((url) => {
     if (url === "/api/filter-options") return Promise.resolve(json(options));
+    if (url === "/api/insights/places") return Promise.resolve(json({ items: [] }));
     return new Promise((resolve) => pending.push(resolve));
   }));
   openApp();
