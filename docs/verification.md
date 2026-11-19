@@ -23,8 +23,8 @@ npm test
 npm run build
 ```
 
-On 19 November 2026, the default suite passed 378 tests and skipped 22
-integration tests. The React suite passed 111 tests. Black, Flake8, mypy, the
+On 18 November 2026, the default suite passed 378 tests and skipped 22
+integration tests. The React suite passed 110 tests. Black, Flake8, mypy, the
 production build, and `git diff --check` also passed. A clean `npm ci` install
 produced the same test and build results.
 
@@ -51,7 +51,7 @@ responses. The administrator tests use isolated databases for write and
 rollback checks. Never run write-producing integration tests against the
 imported project databases.
 
-On 19 November 2026, the read-only command above passed 18 integration tests
+On 18 November 2026, the read-only command above passed 18 integration tests
 against the complete project databases. The database audit passed all 48
 source, index, import-ledger, and coordinate checks.
 
@@ -108,19 +108,13 @@ place names. Map points for the same searches took 80–350 ms. These times are
 acceptable for interactive use; an index or cache is not yet justified.
 
 The repeatable read-only benchmark uses Yishun four-room sales from January
-2020 near Yishun MRT. On 19 November 2026, five runs after one warm-up took a
-median 13.5 ms for a filtered count, 26.7 ms for a result page, 21.7 ms for
-monthly trends, 37.4 ms for map blocks, 138.0 ms for amenity Insights, and
-1.9 ms for nearby hawker centres. The PostgreSQL Insights plan took 166.5 ms.
-The MongoDB plan reports `GEO_NEAR_2DSPHERE`, 17 examined keys, and four
-examined documents. These are local measurements, not response-time
-guarantees.
-
-On 19 November 2026, Lighthouse 13 scored Explore, Trends, Insights, and
-Administration at 100 for accessibility and 100 for best practices. A live
-Chrome workflow also completed guided search, two-sale comparison, the map,
-Trends, Insights, sale details, the administrator gate, and a 390 px mobile
-view. The mobile main content had no horizontal overflow.
+2020 near Yishun MRT. On the 240,807-sale database (November 2026, five runs
+after one warm-up), the median times were 13.7 ms for a filtered count,
+27.5 ms for a result page, 22.5 ms for monthly trends, 33.8 ms for map blocks,
+145.8 ms for amenity insights, and 2.1 ms for nearby hawker centres. The
+PostgreSQL plan reports the scans used by Insights. The MongoDB plan reports
+`GEO_NEAR_2DSPHERE`, 17 examined keys, and four examined documents. These are
+local measurements, not response-time guarantees.
 
 The Insights bands are fixed at 500 m, 1 km, 2 km, and 5 km. A comparison
 group needs 30 sales from five blocks. Fixed bands keep results comparable.
@@ -131,7 +125,7 @@ block with many sales does not control the result.
 The Map loads its MapLibre code only when opened. Its production chunk remains
 above Vite's 500 kB warning threshold. The local map and search workflows
 remain usable on the full dataset. `npm audit --omit=dev` reports no production
-dependency advisories. Vite 8.3.8 and Vitest 5.1.1 remove the earlier critical
+dependency advisories. Vite 8.3.8 and Vitest 5.1.0 remove the earlier critical
 and moderate development findings. The full audit still reports five high
 development findings through `picomatch` 4.0.7. No fixed package release is
 available as of 18 November 2026. The findings affect local build and test
