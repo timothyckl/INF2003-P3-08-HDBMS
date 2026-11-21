@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { RiCloseLine, RiMenuLine } from "react-icons/ri";
+import { RiCloseLine, RiLock2Line, RiMenuLine } from "react-icons/ri";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import Explore from "./pages/Explore";
 import SaleDetail from "./pages/SaleDetail";
 import Compare from "./pages/Compare";
-import SaleSearch from "./SaleSearch";
+import SaleSearch, { withKeywords } from "./SaleSearch";
 import { SelectionBar, SelectionProvider, useSelection } from "./selection";
 
 const Trends = lazy(() => import("./pages/Trends"));
@@ -17,10 +17,10 @@ function HeaderSearch() {
   const onExplore = pathname === "/";
   const current = onExplore ? new URLSearchParams(search).get("q") || "" : "";
 
-  if (onExplore || pathname === "/admin") return null;
+  if (pathname === "/admin") return null;
+  // On Explore, a header search keeps the current filters; elsewhere it starts fresh.
   return <SaleSearch compact value={current} onSearch={(value) => {
-    const next = new URLSearchParams();
-    if (value) next.set("q", value);
+    const next = withKeywords(onExplore ? search : "", value);
     navigate(next.size ? `/?${next}` : "/");
   }} />;
 }
@@ -58,6 +58,8 @@ function AppContent() {
             <span className="brand-mark" aria-hidden="true" />
             <span>HDBMS</span>
           </Link>
+          {/* Pages can place an action here for phones, beside the menu button. */}
+          <div className="header-actions" id="header-actions" />
           <button className="menu-button" type="button" ref={menuButtonRef}
             aria-label="Open menu" aria-controls="main-navigation" aria-expanded={menuOpen}
             onClick={() => setMenuOpen(true)}>
@@ -83,8 +85,9 @@ function AppContent() {
             <NavLink to="/insights" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
               Insights
             </NavLink>
-            <NavLink to="/admin" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
-              Admin
+            <NavLink to="/admin"
+              className={({ isActive }) => isActive ? "nav-link admin-link active" : "nav-link admin-link"}>
+              <RiLock2Line aria-hidden="true" />Admin
             </NavLink>
           </nav>
           <HeaderSearch />

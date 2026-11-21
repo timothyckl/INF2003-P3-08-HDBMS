@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RiArrowDownSLine } from "react-icons/ri";
 import { useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -89,10 +90,17 @@ function TrendsChart({ items, by }) {
 }
 
 function TrendsTable({ items, by }) {
+  const [open, setOpen] = useState(true);
   return <section className="trend-table-panel panel" aria-label="Historical resale figures">
-    <div><p className="eyebrow">Exact figures</p><h2>All {by === "month" ? "months" : "towns"}</h2></div>
+    <div className="trend-table-heading">
+      <div><p className="eyebrow">Exact figures</p><h2>All {by === "month" ? "months" : "towns"}</h2></div>
+      <button className="text-action" type="button" aria-expanded={open} aria-controls="trend-table"
+        onClick={() => setOpen(!open)}>
+        {open ? "Collapse table" : "Show table"}<RiArrowDownSLine aria-hidden="true" className={open ? "flipped" : undefined} />
+      </button>
+    </div>
     <p className="section-help">Mean is the average price. Median is the middle price when sales are ordered by price.</p>
-    <div className="trend-table-scroll"><table>
+    <div className="trend-table-scroll" id="trend-table" hidden={!open}><table>
       <thead><tr><th scope="col">{by === "month" ? "Sale month" : "Town"}</th>
         <th scope="col">Sales</th><th scope="col">Mean price</th><th scope="col">Median price</th>
         <th scope="col">Mean price per m²</th></tr></thead>
@@ -196,7 +204,6 @@ export default function Trends() {
   return <div className="page-wrap">
     <header className="page-intro"><div>
       <h1>Explore resale trends</h1>
-      <p>See how recorded HDB resale prices vary across months and towns. These are historical transactions, not homes for sale.</p>
     </div></header>
     <div className="trends-layout">
       <aside className="filter-panel panel" aria-label="Trends filters">

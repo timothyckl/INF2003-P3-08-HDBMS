@@ -1,4 +1,5 @@
 import { createContext, useContext, useState } from "react";
+import { RiAddLine, RiArrowRightLine, RiCloseLine } from "react-icons/ri";
 import { Link, useLocation } from "react-router";
 
 const KEY = "hdbms:comparison-ids";
@@ -81,10 +82,17 @@ export function SelectionProvider({ children }) {
     setNotice("Comparison selection cleared.");
   }
 
+  // Replace the selection, for example from a shared comparison link.
+  function replace(next) {
+    const valid = [...new Set(next.filter(validId))].slice(0, LIMIT);
+    update(valid, labels);
+    setNotice(`${valid.length} of 4 past sales selected from the comparison link.`);
+  }
+
   const full = ids.length >= LIMIT;
 
   return (
-    <SelectionContext.Provider value={{ ids, labels, full, notice, add, remove, clear }}>
+    <SelectionContext.Provider value={{ ids, labels, full, notice, add, remove, clear, replace }}>
       {children}
     </SelectionContext.Provider>
   );
@@ -103,7 +111,7 @@ export function SelectionBar() {
   return (
     <aside className="selection-bar" aria-label="Selected past sales">
       <div className="selection-inner">
-        <strong>Selected for comparison: {ids.length} of 4</strong>
+        <p className="selection-count"><span>Selected for comparison</span><strong>{ids.length} of 4</strong></p>
         <ol>
           {ids.map((id) => (
             <li key={id}>
@@ -111,16 +119,21 @@ export function SelectionBar() {
                 ? <span className="selection-label">
                   {labels[id].address} <small>{labels[id].month} · Sale #{id}</small>
                 </span>
-                : <span>Sale #{id}</span>}
+                : <span className="selection-label">Sale #{id}</span>}
               <button type="button" onClick={() => remove(id)} aria-label={`Remove ${saleName(labels, id)}`}>
-                Remove
+                <RiCloseLine aria-hidden="true" />
               </button>
+            </li>
+          ))}
+          {Array.from({ length: LIMIT - ids.length }, (_, index) => (
+            <li className="selection-empty" key={`empty-${index}`} aria-hidden="true">
+              <RiAddLine />Add a sale
             </li>
           ))}
         </ol>
         <div className="selection-actions">
           <button className="selection-clear" type="button" onClick={clear}>Remove all</button>
-          <Link className="selection-compare" to="/compare">Compare selected</Link>
+          <Link className="selection-compare" to="/compare">Compare selected<RiArrowRightLine aria-hidden="true" /></Link>
         </div>
         <span className="visually-hidden" role="status">{notice}</span>
       </div>

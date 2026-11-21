@@ -40,9 +40,10 @@ test("suggests known places and submits a selected search", async () => {
   vi.stubGlobal("fetch", fetcher);
   openApp();
 
-  const search = await screen.findByRole("combobox", { name: "Search past sales" });
+  const search = await screen.findByRole("combobox", { name: "Search recorded sales" });
   const examples = await screen.findByLabelText("Example searches");
-  expect(screen.getByRole("button", { name: "Search" })).toHaveProperty(
+  const form = screen.getByRole("search", { name: "Search recorded sales" });
+  expect(within(form).getByRole("button", { name: "Search" })).toHaveProperty(
     "className", "sale-search-submit",
   );
   const firstExample = within(examples).getByRole("button", { name: "Ang Mo Kio" });
@@ -138,7 +139,7 @@ test("header search keeps filters and survives applying more filters", async () 
 
   const search = screen.getByRole("combobox", { name: "Search past sales" });
   fireEvent.change(search, { target: { value: "  bedok 4 room 90  " } });
-  fireEvent.submit(screen.getByRole("search"));
+  fireEvent.submit(screen.getByRole("search", { name: "Search past sales" }));
 
   await waitFor(() => expect(window.location.search).toBe("?town=BEDOK&q=bedok+4+room+90"));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
@@ -150,8 +151,9 @@ test("header search keeps filters and survives applying more filters", async () 
   await waitFor(() => expect(window.location.search).toContain("flat_type=4+ROOM"));
   expect(new URLSearchParams(window.location.search).get("q")).toBe("bedok 4 room 90");
 
+  expect(screen.getByRole("combobox", { name: "Search recorded sales" }).value).toBe("bedok 4 room 90");
   fireEvent.change(search, { target: { value: " " } });
-  fireEvent.submit(screen.getByRole("search"));
+  fireEvent.submit(screen.getByRole("search", { name: "Search past sales" }));
   await waitFor(() => expect(window.location.search).not.toContain("q="));
 });
 
@@ -186,6 +188,27 @@ test("header search starts a new Explore search from other pages", async () => {
   await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/?q=yishun"));
 });
 
+test("first and last page buttons jump to either end", async () => {
+  vi.stubGlobal("fetch", vi.fn((url) => {
+    if (url === "/api/filter-options") return Promise.resolve(json(options));
+    const page = Number(new URL(url, "http://localhost").searchParams.get("page") || 1);
+    return Promise.resolve(json({ items: [sale], total: 101, page, page_size: 20 }));
+  }));
+  openApp("/");
+  await screen.findByText("406 ANG MO KIO AVE 10");
+  expect(screen.getByRole("button", { name: "First page" }).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "Previous page" }).disabled).toBe(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Last page" }));
+  await waitFor(() => expect(window.location.search).toContain("page=6"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Last page" }).disabled).toBe(true));
+  expect(screen.getByRole("button", { name: "Next page" }).disabled).toBe(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "First page" }));
+  await waitFor(() => expect(window.location.search).not.toContain("page=6"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "First page" }).disabled).toBe(true));
+});
+
 test("pagination, reload, back and forward follow the URL", async () => {
   const fetcher = vi.fn((url) => {
     if (url === "/api/filter-options") return Promise.resolve(json(options));
@@ -198,7 +221,7 @@ test("pagination, reload, back and forward follow the URL", async () => {
   vi.stubGlobal("fetch", fetcher);
   const view = openApp("/?town=ANG%20MO%20KIO");
   await screen.findByText("406 ANG MO KIO AVE 10");
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
   await waitFor(() => expect(window.location.search).toContain("page=2"));
   expect(await screen.findByText("408 ANG MO KIO AVE 10")).toBeTruthy();
   expect(screen.getByLabelText("Town").value).toBe("ANG MO KIO");
@@ -238,7 +261,7 @@ test("readable sale cards keep price prominent and pagination returns to results
   expect(within(card).getByText("95 m²")).toBeTruthy();
   expect(within(card).getByText("S$500,000").tagName).toBe("STRONG");
   expect(within(card).getByText("S$5,263.16")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
 
   const heading = screen.getByRole("heading", { name: "Search results" });
   expect(document.activeElement).toBe(heading);
@@ -371,6 +394,7 @@ test("a late response cannot replace newer results", async () => {
   vi.stubGlobal("fetch", vi.fn((url) => {
     if (url === "/api/filter-options") return Promise.resolve(json(options));
     if (url === "/api/insights/places") return Promise.resolve(json({ items: [] }));
+    if (url.startsWith("/api/price-distribution?")) return Promise.resolve(json({ total: 0, bands: [] }));
     return new Promise((resolve) => pending.push(resolve));
   }));
   openApp();
@@ -382,4 +406,71 @@ test("a late response cannot replace newer results", async () => {
   expect(await screen.findByText("9 ANG MO KIO AVE 10")).toBeTruthy();
   pending[0](json({ items: [sale], total: 1, page: 1, page_size: 50 }));
   await waitFor(() => expect(screen.queryByText("406 ANG MO KIO AVE 10")).toBeNull());
+});
+
+test("the price slider and price boxes stay in step", async () => {
+  const bands = { total: 3, bands: [
+    { min: 300000, max: 350000, count: 1 }, { min: 350000, max: 400000, count: 2 },
+  ] };
+  vi.stubGlobal("fetch", vi.fn((url) => Promise.resolve(url === "/api/filter-options" ? json(options)
+    : url.startsWith("/api/price-distribution?") ? json(bands)
+      : json({ items: [sale], total: 1, page: 1, page_size: 20 }))));
+  openApp("/?price_max=350000");
+  const low = await screen.findByLabelText("Minimum price");
+  const high = screen.getByLabelText("Maximum price");
+  const lowBox = screen.getByLabelText("Minimum price (S$)");
+  const highBox = screen.getByLabelText("Maximum price (S$)");
+  expect([low.value, high.value]).toEqual(["300000", "350000"]);
+  expect([lowBox.value, highBox.value]).toEqual(["", "350000"]);
+
+  fireEvent.change(low, { target: { value: "320000" } });
+  expect(lowBox.value).toBe("320000");
+  fireEvent.change(low, { target: { value: "390000" } });
+  expect(low.value).toBe("350000");
+  fireEvent.change(high, { target: { value: "400000" } });
+  expect(highBox.value).toBe("");
+  fireEvent.change(highBox, { target: { value: "370000" } });
+  expect(high.value).toBe("370000");
+
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() => expect(window.location.search).toBe("?price_min=350000&price_max=370000"));
+});
+
+test("a linked price outside the chart's range is kept", async () => {
+  const bands = { total: 3, bands: [
+    { min: 300000, max: 350000, count: 1 }, { min: 350000, max: 400000, count: 2 },
+  ] };
+  vi.stubGlobal("fetch", vi.fn((url) => Promise.resolve(url === "/api/filter-options" ? json(options)
+    : url.startsWith("/api/price-distribution?") ? json(bands)
+      : json({ items: [], total: 0, page: 1, page_size: 20 }))));
+  openApp("/?price_max=200000");
+  const high = await screen.findByLabelText("Maximum price");
+  expect(high.value).toBe("300000");
+  expect(screen.getByLabelText("Maximum price (S$)").value).toBe("200000");
+  fireEvent.change(screen.getByLabelText("Town"), { target: { value: "BEDOK" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() => expect(window.location.search).toBe("?town=BEDOK&price_max=200000"));
+});
+
+test("sort, table layout and the price chart follow the search", async () => {
+  const bands = { total: 3, bands: [
+    { min: 300000, max: 350000, count: 1 }, { min: 350000, max: 400000, count: 2 },
+  ] };
+  const fetcher = vi.fn((url) => Promise.resolve(url === "/api/filter-options" ? json(options)
+    : url === "/api/insights/places" ? json({ items: [] })
+      : url.startsWith("/api/price-distribution?") ? json(bands)
+        : json({ items: [sale], total: 1, page: 1, page_size: 20 })));
+  vi.stubGlobal("fetch", fetcher);
+  openApp("/?town=BEDOK&price_max=350000");
+  expect(await screen.findByRole("img", { name: /Recorded sale prices range from S\$300K to S\$400K/ })).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) => url === "/api/price-distribution?town=BEDOK")).toBe(true);
+  fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "price_low" } });
+  await waitFor(() => expect(window.location.search).toBe("?town=BEDOK&price_max=350000&sort=price_low"));
+  expect(fetcher.mock.calls.some(([url]) => url.startsWith("/api/transactions?") && url.includes("sort=price_low"))).toBe(true);
+  fireEvent.click(within(screen.getByRole("group", { name: "Result layout" })).getByRole("button", { name: "Table" }));
+  const table = await screen.findByRole("table");
+  expect(within(table).getByRole("link", { name: "406 ANG MO KIO AVE 10" })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Town"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() => expect(window.location.search).toBe("?price_max=350000&sort=price_low&layout=table"));
 });

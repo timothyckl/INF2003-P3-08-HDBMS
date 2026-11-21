@@ -129,7 +129,8 @@ In another terminal with the project environment active, start Flask:
 flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000
 ```
 
-To use the React application, install Node.js 22.12 or newer. In a third terminal, run:
+To use the React application, install Node.js 22.12 or newer (an
+even-numbered release such as 22 or 24). In a third terminal, run:
 
 ```sh
 cd frontend
@@ -144,9 +145,15 @@ username and password configured in `.env` when record maintenance is needed.
 
 For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
 returns filtered historical sales. The API uses the existing PostgreSQL data;
-this endpoint does not require MongoDB to be available.
+this endpoint does not require MongoDB to be available. Add
+`sort=newest|oldest|price_high|price_low` to choose the order; without it, the
+closest matches to a search come first, then the newest sales.
+`/api/price-distribution` takes the same filters and returns the number of
+matching sales in 24 equal price bands. It ignores `price_min` and `price_max`,
+so Explore can show where the chosen price range sits.
 
-Use `/api/transactions/1` to inspect one past sale, or
+Use `/api/transactions/1` to inspect one past sale (its property information
+lists the block's dwelling units by flat type and tenure as `dwelling_mix`), or
 `/api/blocks/1/sales?page=1&page_size=50` to list sales at an HDB block.
 Block sales accept the same filters as transaction search. Set `scope=all` to
 list all recorded sales at that block without filters. These endpoints are
@@ -192,6 +199,8 @@ deleting all five source datasets. Browse with `q`, `page` and `page_size`
 `sort=id|month|price` with `order=asc|desc` (record number ascending by
 default), and their `q` also matches prices and sale months, for example
 `/api/admin/records/transactions?q=Jan%202017&town=ANG%20MO%20KIO&sort=month&order=desc`.
+`/api/admin/counts` returns the number of records in each dataset; an
+unavailable MongoDB collection has `null` rather than a count.
 The API checks the administrator session in
 the service layer and requires the CSRF token on writes. Changes retain the
 existing validation and database constraints. Set `HDBMS_FLASK_SECRET_KEY` to

@@ -188,7 +188,7 @@ test("the header search narrows the map instead of a separate map search", async
   expect(screen.queryByRole("combobox", { name: /Find a mapped block/ })).toBeNull();
 
   fireEvent.change(screen.getByRole("combobox", { name: "Search past sales" }), { target: { value: "yishun ave 4" } });
-  fireEvent.submit(screen.getByRole("search"));
+  fireEvent.submit(screen.getByRole("search", { name: "Search past sales" }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
     url === "/api/map/points?q=yishun+ave+4&scope=matching")).toBe(true));
   expect(new URLSearchParams(window.location.search).get("view")).toBe("map");

@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from pymongo.errors import PyMongoError
 from sqlalchemy import delete, func, select
 
 from hdbms.database.connections import translate_errors
@@ -418,6 +419,20 @@ class RecordRepository:
             *(s.registration_month == month for month in search.months),
         )
         return sales, sale_order(sort, order)
+
+    def counts(self):
+        """Record counts per dataset; None for a collection that is down."""
+        with self.db.session() as session:
+            result: dict[str, int | None] = {
+                kind: session.scalar(select(func.count()).select_from(model))
+                for kind, model in RELATIONAL.items()
+            }
+        for kind in AMENITIES:
+            try:
+                result[kind] = self.db.mongo[kind].count_documents({})
+            except PyMongoError:
+                result[kind] = None
+        return result
 
     def browse(
         self,

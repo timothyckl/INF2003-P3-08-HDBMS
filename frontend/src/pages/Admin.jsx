@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { RiArrowDownLine, RiArrowUpLine } from "react-icons/ri";
+import { createPortal } from "react-dom";
+import {
+  RiAddLine, RiArrowDownLine, RiArrowUpLine, RiDatabase2Line, RiDeleteBinLine, RiErrorWarningLine,
+} from "react-icons/ri";
 import { getJson, sendJson } from "../api";
 import { money, recorded, saleMonth } from "../format";
 import { formFields, pathOf, shownValue, storedValue, valueAt, withValue } from "../recordFields";
@@ -21,6 +24,21 @@ const SEARCH_LABELS = {
   transactions: ["Address, price or month", "e.g. 406 Ang Mo Kio Ave 10, 300,000 or Jan 2017"],
   properties: ["Address", "e.g. 406 Ang Mo Kio Avenue 10"],
 };
+
+const PAGE_SIZE = 20;
+
+// The columns of the record list for each dataset.
+function recordColumns(kind) {
+  if (kind === "transactions") {
+    return [
+      ["Address", (row) => <strong>{row.blk_no} {row.street_name}</strong>],
+      ["Month", (row) => saleMonth(row.registration_month)],
+      ["Price", (row) => money(row.resale_price)],
+    ];
+  }
+  if (kind === "properties") return [["Address", (row) => <strong>{row.blk_no} {row.street_name}</strong>]];
+  return [["Name", (row) => <strong>{row.name || `Record #${row.id}`}</strong>]];
+}
 
 function recordLabel(kind, row) {
   if (kind === "transactions") {
@@ -124,6 +142,8 @@ function RecordEditor({ kind, editor, onClose, csrfToken, choices, onSaved, onDe
   const [record, setRecord] = useState(editor.record);
   const [json, setJson] = useState(() => asJson(editor.record));
   const [jsonError, setJsonError] = useState("");
+  const [view, setView] = useState("form");
+  const unsaved = json !== asJson(editor.record);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -143,6 +163,13 @@ function RecordEditor({ kind, editor, onClose, csrfToken, choices, onSaved, onDe
     const parsed = parseRecord(text);
     setJsonError(parsed.error || "");
     if (parsed.value) setRecord(parsed.value);
+  }
+
+  function discard() {
+    setRecord(editor.record);
+    setJson(asJson(editor.record));
+    setJsonError("");
+    setError("");
   }
 
   async function save(event) {
@@ -180,32 +207,44 @@ function RecordEditor({ kind, editor, onClose, csrfToken, choices, onSaved, onDe
       <h2>{creating ? "Create source record" : editor.label}</h2></div>
       <button className="text-button" type="button" onClick={onClose}>Close editor</button>
     </div>
-    <p className="section-help">Edit the fields or the JSON below; each updates the other as you type. Save sends the JSON, and the existing validation rules check it again before saving.</p>
+    <div className="admin-editor-views">
+      <div className="explore-view-switch" role="group" aria-label="Editor view">
+        <button type="button" aria-pressed={view === "form"} onClick={() => setView("form")}>Form</button>
+        <button type="button" aria-pressed={view === "json"} onClick={() => setView("json")}>Source JSON</button>
+      </div>
+      <p className="section-help">Both views stay in sync as you type. Save sends the JSON, and the validation rules check it again.</p>
+    </div>
     {creating && <p className="sale-notice">This is an example source record. Replace its identifying fields before creating a new record.
       {(kind === "mrt_exits" || kind === "hawker_centres") && " Use a unique Object ID for a new map record."}</p>}
     <form onSubmit={save}>
-      <div className="record-fields">
+      <div className="record-fields" hidden={view !== "form"}>
         {fields.map((field) => <RecordField key={pathOf(field).join(".")} field={field}
           record={record} choices={choices} onChange={change} />)}
       </div>
-      <label className="field admin-json-field"><span>Source record (JSON)</span>
+      <label className="field admin-json-field" hidden={view !== "json"}><span>Source record (JSON)</span>
         <textarea className="admin-json" spellCheck="false" value={json}
           ref={(element) => element?.setCustomValidity(jsonError)}
           aria-invalid={jsonError ? "true" : undefined}
           onChange={(event) => editJson(event.target.value)} />
         {jsonError && <small className="field-error">{jsonError}</small>}
       </label>
-      {error && <p className="sale-notice" role="alert">{error}</p>}
-      <div className="admin-editor-actions"><button className="primary-button" type="submit" disabled={busy}>
-        {busy ? "Working…" : creating ? "Create record" : "Save changes"}
-      </button></div>
+      {error && <p className="admin-save-error" role="alert"><RiErrorWarningLine aria-hidden="true" />Not saved: {error}</p>}
+      <div className="admin-editor-actions">
+        {unsaved && <span className="unsaved-note">Unsaved changes</span>}
+        <button className="text-action" type="button" onClick={discard} disabled={!unsaved || busy}>Discard</button>
+        <button className="primary-button" type="submit" disabled={busy}>
+          {busy ? "Working…" : creating ? "Create record" : "Save changes"}
+        </button>
+      </div>
     </form>
     {!creating && <div className="admin-delete">
-      <h3>Delete this record</h3>
+      <h3><RiDeleteBinLine aria-hidden="true" />Delete this record</h3>
       <p>Deletion also removes child records owned by this source record. Check the record before proceeding.</p>
       <label><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
         I confirm deletion of this record and its owned child records.</label>
-      <button type="button" disabled={!confirmed || busy} onClick={remove}>Delete record</button>
+      <button type="button" disabled={!confirmed || busy} onClick={remove}>
+        <RiDeleteBinLine aria-hidden="true" />Delete record
+      </button>
     </div>}
   </section>;
 }
@@ -225,6 +264,7 @@ export default function Admin() {
   const [browse, setBrowse] = useState({ kind: "loading" });
   const [browseRetry, setBrowseRetry] = useState(0);
   const [editor, setEditor] = useState(null);
+  const [counts, setCounts] = useState({});
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState("records");
   const editorRequest = useRef(0);
@@ -264,6 +304,8 @@ export default function Admin() {
 
   const signedIn = session.kind === "ready" && session.data.authenticated;
   const sales = kind === "transactions";
+  const [headerSlot, setHeaderSlot] = useState(null);
+  useEffect(() => setHeaderSlot(document.getElementById("header-actions")), []);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -283,7 +325,7 @@ export default function Admin() {
     if (sales && sort !== "id") query.set("sort", sort);
     if (sales && order === "desc") query.set("order", order);
     query.set("page", String(page));
-    query.set("page_size", "20");
+    query.set("page_size", String(PAGE_SIZE));
     getJson(`/api/admin/records/${kind}?${query}`, controller.signal)
       .then((data) => { if (!controller.signal.aborted) setBrowse({ kind: "ready", data }); })
       .catch((error) => {
@@ -296,6 +338,16 @@ export default function Admin() {
       });
     return () => controller.abort();
   }, [signedIn, sales, kind, search, filters, sort, order, page, browseRetry]);
+
+  // Record counts for the dataset list; they refresh after each save or delete.
+  useEffect(() => {
+    if (!signedIn) return;
+    const controller = new AbortController();
+    getJson("/api/admin/counts", controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setCounts(data.counts); })
+      .catch(() => { if (!controller.signal.aborted) setCounts({}); });
+    return () => controller.abort();
+  }, [signedIn, browseRetry]);
 
   function changeKind(next) {
     editorRequest.current += 1;
@@ -370,13 +422,14 @@ export default function Admin() {
     }
   }
 
+  // Sign out sits beside the title, and on phones in the header beside the menu.
+  const signOut = <button className="outline-button" type="button" onClick={logout}>Sign out</button>;
+
   return <div className="page-wrap admin-page">
-    <header className="page-intro"><div><h1>Administration</h1>
-      <p>Review and maintain the five imported source datasets. Changes are validated before saving.</p>
-    </div>
-    {session.kind === "ready" && session.data.authenticated &&
-      <button className="outline-button" type="button" onClick={logout}>Sign out</button>}
+    <header className="page-intro"><div><h1>Administration</h1></div>
+    {signedIn && <div className="page-actions">{signOut}</div>}
     </header>
+    {signedIn && headerSlot && createPortal(signOut, headerSlot)}
     {session.kind === "loading" && <div className="feedback" role="status">Checking administrator session…</div>}
     {session.kind === "error" && <div className="feedback" role="alert">
       <h2>Administration is unavailable</h2><p>Could not check your session.</p>
@@ -385,14 +438,25 @@ export default function Admin() {
     {session.kind === "ready" && !session.data.authenticated && <Login csrfToken={session.data.csrf_token}
       onLogin={(data) => setSession({ kind: "ready", data })} />}
     {session.kind === "ready" && session.data.authenticated && <>
-      <div className="admin-toolbar panel"><label className="field">Dataset
-        <select value={kind} onChange={(event) => changeKind(event.target.value)}>
-          {DATASETS.map(([key, label, storage]) => <option value={key} key={key}>{label} · {storage}</option>)}
-        </select></label>
-        <div className="admin-toolbar-actions">
-          <button className="outline-button" type="button" onClick={() => openEditor("create")}>Create record</button></div>
-      </div>
       {notice && <p className="admin-success" role="status">{notice}</p>}
+      <div className="admin-workspace">
+      <nav className="admin-datasets panel" aria-label="Datasets">
+        <fieldset>
+          <legend className="eyebrow">Datasets</legend>
+          {DATASETS.map(([key, label, storage]) => <label key={key} className={kind === key ? "active" : undefined}>
+            <input type="radio" name="dataset" value={key} checked={kind === key}
+              onChange={() => changeKind(key)} />
+            <span className="dataset-name">{label}</span>
+            {counts[key] != null && <span className="dataset-count">{recorded(counts[key])}</span>}
+            <span className="dataset-storage"><RiDatabase2Line aria-hidden="true" />{storage}</span>
+          </label>)}
+        </fieldset>
+        <button className="outline-button" type="button" onClick={() => openEditor("create")}>
+          <RiAddLine aria-hidden="true" />Create record
+        </button>
+        <p className="section-help">Starts from an example template for the selected dataset.</p>
+      </nav>
+      <div className="admin-main">
       <div className="explore-view-switch admin-tabs" role="group" aria-label="Administration view" ref={tabs}>
         <button type="button" aria-pressed={tab === "records"} onClick={() => showTab("records")}>{datasetLabel}</button>
         <button type="button" aria-pressed={tab === "editor"} onClick={() => showTab("editor")}>Record editor</button>
@@ -436,12 +500,21 @@ export default function Admin() {
             <button type="button" onClick={() => setBrowseRetry((value) => value + 1)}>Retry</button></div>)}
         {browse.kind === "ready" && <>
           {browse.data.items.length === 0 ? <p>No records found. Try another search{sales && " or clear a filter"}.</p>
-            : <ul className="admin-records">{browse.data.items.map((row) => <li key={row.id}>
-              <div><strong>{recordLabel(kind, row)}</strong><span>Record #{recorded(row.id)}</span></div>
-              <button type="button" onClick={() => openEditor("edit", row)}>Open record</button>
-            </li>)}</ul>}
+            : <div className="admin-records-wrap"><table className="admin-records">
+              <thead><tr>
+                <th scope="col">Record</th>
+                {recordColumns(kind).map(([label]) => <th scope="col" key={label}>{label}</th>)}
+              </tr></thead>
+              {/* The whole row opens the record; the button keeps it reachable by keyboard. */}
+              <tbody>{browse.data.items.map((row) => <tr key={row.id}
+                className={editor?.id === row.id ? "selected" : undefined}
+                onClick={() => openEditor("edit", row)}>
+                <td><button type="button" aria-label="Open record">#{recorded(row.id)}</button></td>
+                {recordColumns(kind).map(([label, read]) => <td key={label}>{read(row)}</td>)}
+              </tr>)}</tbody>
+            </table></div>}
           <div className="admin-pages"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-            <span>Page {page}</span>
+            <span>Showing {recorded((page - 1) * PAGE_SIZE + 1)}–{recorded((page - 1) * PAGE_SIZE + browse.data.items.length)} · Page {page}</span>
             <button type="button" disabled={!browse.data.has_more} onClick={() => setPage(page + 1)}>Next</button></div>
         </>}
       </section>
@@ -455,6 +528,7 @@ export default function Admin() {
           onSaved={saved} onDeleted={deleted} onUnauthorized={unauthorized} />}
         {!editor && <div className="admin-placeholder panel"><h2>Select a record to inspect</h2>
           <p>Open a record from the list to review, update, or delete it. Choose Create record to start from an example.</p></div>}
+      </div></div>
       </div></div>
     </>}
   </div>;

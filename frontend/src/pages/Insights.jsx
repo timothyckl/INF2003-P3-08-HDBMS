@@ -253,8 +253,7 @@ export default function Insights() {
   const mappedPercent = data?.coverage.total
     ? data.coverage.mapped / data.coverage.total * 100 : null;
 
-  return <div className="page-wrap"><header className="page-intro"><div><h1>Amenity and price insights</h1>
-    <p>Compare recorded resale prices at different distances from one neighbourhood place.</p></div></header>
+  return <div className="page-wrap"><header className="page-intro"><div><h1>Amenity and price insights</h1></div></header>
     <PlaceCombobox choices={places.items} available={places.available} state={places.kind}
       value={placeInput} onValue={setPlaceInput} onSelect={selectPlace}
       onRetry={() => setPlacesRetry((number) => number + 1)} />

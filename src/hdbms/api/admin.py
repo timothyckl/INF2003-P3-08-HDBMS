@@ -113,6 +113,13 @@ def logout():
     return {"authenticated": False, "csrf_token": session["csrf_token"]}
 
 
+@admin.get("/counts")
+def counts():
+    if request.args:
+        raise InvalidQuery("Counts do not accept query parameters.")
+    return {"counts": _service().counts()}
+
+
 @admin.get("/records/<kind>")
 def browse(kind):
     service = _service()

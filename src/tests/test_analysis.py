@@ -31,7 +31,7 @@ def test_search_forwards_page_size_without_changing_default():
     calls = []
     queries = SimpleNamespace(
         count=lambda filters: 1,
-        search=lambda filters, page, page_size: calls.append(
+        search=lambda filters, page, page_size, sort=None: calls.append(
             (filters, page, page_size)
         ),
     )

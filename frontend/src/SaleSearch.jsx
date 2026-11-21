@@ -36,6 +36,17 @@ function suggestionsFor(options, places, query) {
   }).slice(0, LIMIT);
 }
 
+// Search words added to an Explore address; a new search starts at page 1
+// with no map block chosen, and keeps the other filters and view settings.
+export function withKeywords(params, keywords) {
+  const next = new URLSearchParams(params);
+  if (keywords) next.set("q", keywords);
+  else next.delete("q");
+  next.delete("page");
+  next.delete("map_block");
+  return next;
+}
+
 export default function SaleSearch({ value = "", onSearch, options, places = [], examples = [], compact = false }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
@@ -72,6 +83,7 @@ export default function SaleSearch({ value = "", onSearch, options, places = [],
   const listId = compact ? "header-search-suggestions" : "explore-search-suggestions";
   return (
     <form className={compact ? "sale-search compact" : "sale-search"} role="search"
+      aria-label={compact ? "Search past sales" : "Search recorded sales"}
       onSubmit={(event) => { event.preventDefault(); submit(); }}>
       {!compact && <label htmlFor="explore-search">Search recorded sales</label>}
       <div className="sale-search-control">
@@ -80,7 +92,7 @@ export default function SaleSearch({ value = "", onSearch, options, places = [],
           role="combobox" maxLength={100} autoComplete="off" aria-autocomplete="list"
           aria-expanded={open && suggestions.length > 0} aria-controls={listId}
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-          aria-label="Search past sales"
+          aria-label={compact ? "Search past sales" : undefined}
           placeholder={compact ? "Search past sales" : "Search block, street, town, flat type or nearby place"}
           onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={keyDown}
           onChange={(event) => { setText(event.target.value); setOpen(true); setActive(-1); }} />

@@ -74,7 +74,7 @@ test("typed months are sent as YYYY-MM and unreadable months are held back", asy
   render(<BrowserRouter><App /></BrowserRouter>);
   const from = await screen.findByLabelText("From month", {}, { timeout: 10000 });
   const to = screen.getByLabelText("To month");
-  expect(from.placeholder).toBe("e.g. Jan 2017 or 2017-01");
+  expect(from.placeholder).toBe("Jan 2017");
   fireEvent.change(from, { target: { value: "jun 2021" } });
   fireEvent.change(to, { target: { value: "13-21" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));

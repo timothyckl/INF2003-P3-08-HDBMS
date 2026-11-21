@@ -237,9 +237,14 @@ def test_compare_api_combines_existing_postgres_and_mongo_data(database):
         identifiers
     )
     for item in response.json["items"]:
-        detail = client.get(f"/api/transactions/{item['sale']['resale_id']}")
+        detail = client.get(
+            f"/api/transactions/{item['sale']['resale_id']}"
+        ).json
+        # Sale details also list the block's unit mix; Compare does not.
+        if detail["property"] is not None:
+            detail["property"].pop("dwelling_mix")
         assert {key: item[key] for key in ("sale", "block", "property")} == (
-            detail.json
+            detail
         )
         summary = item["proximity"]["summary"]
         assert summary["mrt_exits"]["status"] == "complete"

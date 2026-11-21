@@ -19,7 +19,9 @@ from hdbms.services.analysis import AnalysisService
 def recording_service(seen):
     """A service stub that records the filters it is given."""
     return SimpleNamespace(
-        search_page=lambda filters, page, page_size: seen.append(filters)
+        search_page=lambda filters, page, page_size, sort=None: seen.append(
+            filters
+        )
         or dict(total=0, items=[], place=None)
     )
 

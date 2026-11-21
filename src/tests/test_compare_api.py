@@ -106,9 +106,14 @@ def test_comparison_preserves_order_sale_details_and_reuses_block_proximity(
     assert response.json["items"][1]["property"]["residential"] is False
     assert response.json["items"][1]["property"]["max_floor_lvl"] == 0
     for item in response.json["items"]:
-        detail = client.get(f"/api/transactions/{item['sale']['resale_id']}")
+        detail = client.get(
+            f"/api/transactions/{item['sale']['resale_id']}"
+        ).json
+        # Sale details also list the block's unit mix; Compare does not.
+        if detail["property"] is not None:
+            detail["property"].pop("dwelling_mix")
         assert {key: item[key] for key in ("sale", "block", "property")} == (
-            detail.json
+            detail
         )
         assert item["proximity"]["summary"]["mrt_stations"]["count"] == 0
 

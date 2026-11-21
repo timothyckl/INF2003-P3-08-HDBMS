@@ -20,7 +20,12 @@ from sqlalchemy.orm import aliased
 
 from hdbms.database.connections import translate_errors
 from hdbms.models.keywords import AREA_TOLERANCE, NEAR_PLACE_METRES
-from hdbms.models.schema import BlockCoordinate, block_address, sale_details
+from hdbms.models.schema import (
+    BlockCoordinate,
+    DwellingStock,
+    block_address,
+    sale_details,
+)
 
 
 @translate_errors
@@ -71,22 +76,31 @@ class Queries:
         with self.db.session() as session:
             return bool(session.scalar(statement))
 
-    def search(self, filters, page=1, page_size=50, block_id=None):
+    @staticmethod
+    def _order(filters, sort):
+        """A chosen sort, or the closest matches and then the newest."""
+        s = sale_details.c
+        if sort == "oldest":
+            return (s.registration_month, s.resale_id)
+        if sort == "price_high":
+            return (s.resale_price.desc(), s.resale_id.desc())
+        if sort == "price_low":
+            return (s.resale_price, s.resale_id)
+        relevance = (
+            KeywordSearch.of(filters).relevance()
+            if filters.terms and sort is None
+            else []
+        )
+        return (*relevance, s.registration_month.desc(), s.resale_id.desc())
+
+    def search(self, filters, page=1, page_size=50, block_id=None, sort=None):
         if page < 1 or not 1 <= page_size <= 200:
             raise ValueError("Invalid pagination.")
-        s = sale_details.c
         base = self.joined(select(sale_details), filters, block_id)
-        relevance = (
-            KeywordSearch.of(filters).relevance() if filters.terms else []
-        )
         with self.db.session() as session:
             records = (
                 session.execute(
-                    base.order_by(
-                        *relevance,
-                        s.registration_month.desc(),
-                        s.resale_id.desc(),
-                    )
+                    base.order_by(*self._order(filters, sort))
                     .offset((page - 1) * page_size)
                     .limit(page_size)
                 )
@@ -331,6 +345,69 @@ class Queries:
             BlockCoordinate.block_id == s.block_id,
         )
         return statement, coverage_statement
+
+    def price_distribution(self, filters, bins):
+        """Sale counts in equal price bands between the lowest and highest."""
+        price = sale_details.c.resale_price
+        bounds = self.joined(
+            select(func.min(price), func.max(price), func.count()), filters
+        )
+        with self.db.session() as session:
+            low, high, total = session.execute(bounds).one()
+            if not total:
+                return dict(total=0, bands=[])
+            low, high = float(low), float(high)
+            width = (high - low) / bins or 1.0
+            edges = [low + width * index for index in range(bins + 1)]
+            # One scan counts every band; the top band includes the maximum.
+            counts = session.execute(
+                self.joined(
+                    select(
+                        *(
+                            func.sum(
+                                case(
+                                    (
+                                        and_(
+                                            price >= edges[index],
+                                            (
+                                                price <= high
+                                                if index == bins - 1
+                                                else price < edges[index + 1]
+                                            ),
+                                        ),
+                                        1,
+                                    ),
+                                    else_=0,
+                                )
+                            )
+                            for index in range(bins)
+                        )
+                    ),
+                    filters,
+                )
+            ).one()
+        return dict(
+            total=total,
+            bands=[
+                dict(
+                    min=edges[index],
+                    max=edges[index + 1],
+                    count=int(counts[index] or 0),
+                )
+                for index in range(bins)
+            ],
+        )
+
+    def dwelling_mix(self, block_id):
+        """A block's dwelling units by type and tenure, largest first."""
+        stock = DwellingStock
+        with self.db.session() as session:
+            rows = session.execute(
+                select(stock.dwelling_type, stock.tenure, stock.unit_count)
+                .where(stock.block_id == block_id, stock.unit_count > 0)
+                .order_by(stock.unit_count.desc(), stock.dwelling_type)
+            ).mappings()
+            return [dict(row) for row in rows]
 
     def choices(self):
         s, a = sale_details.c, block_address.c

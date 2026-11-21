@@ -81,7 +81,26 @@ function fitToPoints(map, layers, visible) {
   if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 40, maxZoom: 16, duration: 0 });
 }
 
-export default function MapCanvas({ layers, visible, selected, onSelect }) {
+
+// The dashed nearby radius around the selected block, below the markers.
+function showRing(map, centre, radius) {
+  const data = centre && radius
+    ? { type: "Feature", geometry: { type: "Polygon", coordinates: [circleRing(centre, radius)] }, properties: {} }
+    : { type: "FeatureCollection", features: [] };
+  if (map.getSource("ring")) {
+    map.getSource("ring").setData(data);
+    return;
+  }
+  map.addSource("ring", { type: "geojson", data });
+  const below = map.getLayer("hdb-clusters") ? "hdb-clusters" : undefined;
+  map.addLayer({ id: "ring-fill", type: "fill", source: "ring", paint: { "fill-color": "#3e5c80", "fill-opacity": 0.08 } }, below);
+  map.addLayer({
+    id: "ring-line", type: "line", source: "ring",
+    paint: { "line-color": "#3e5c80", "line-width": 1.5, "line-dasharray": [3, 2] },
+  }, below);
+}
+
+export default function MapCanvas({ layers, visible, selected, onSelect, ringRadius = null }) {
   const container = useRef(null);
   const mapRef = useRef(null);
   const onSelectRef = useRef(onSelect);
@@ -167,8 +186,102 @@ export default function MapCanvas({ layers, visible, selected, onSelect }) {
     if (ready && coordinates) mapRef.current?.flyTo({ center: coordinates, zoom: 14, essential: true });
   }, [ready, selected]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (ready && map) showRing(map, selected?.feature?.geometry?.coordinates, ringRadius);
+  }, [ready, layers, selected, ringRadius]);
+
   return <div className="map-canvas-wrap">
     <div className="map-canvas" ref={container} aria-label="Map of HDB blocks and nearby amenities" />
     {failed && <p className="map-canvas-error" role="alert">The interactive map could not start. Use block search to inspect available locations.</p>}
+  </div>;
+}
+
+const MINI_KINDS = { School: "schools", "MRT exit": "mrt_exits", "Hawker centre": "hawker_centres" };
+const METRES_PER_DEGREE = 111320;
+
+// A circle of the given radius as a closed ring of [longitude, latitude] points.
+function circleRing([longitude, latitude], metres, steps = 72) {
+  const north = metres / METRES_PER_DEGREE;
+  const east = north / Math.cos((latitude * Math.PI) / 180);
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const angle = (index / steps) * 2 * Math.PI;
+    return [longitude + east * Math.cos(angle), latitude + north * Math.sin(angle)];
+  });
+}
+
+function miniData(location, amenities, radius) {
+  const centre = [location.longitude, location.latitude];
+  const ring = circleRing(centre, radius);
+  return {
+    points: {
+      type: "FeatureCollection",
+      features: [
+        ...amenities.filter((item) => MINI_KINDS[item.kind] && item.longitude != null).map((item) => ({
+          type: "Feature", properties: { kind: MINI_KINDS[item.kind] },
+          geometry: { type: "Point", coordinates: [item.longitude, item.latitude] },
+        })),
+        { type: "Feature", properties: { kind: "hdb_blocks" }, geometry: { type: "Point", coordinates: centre } },
+      ],
+    },
+    bounds: ring.reduce((bounds, point) => bounds.extend(point), new LngLatBounds(centre, centre)),
+  };
+}
+
+// A small, non-interactive map of one block, its radius and the amenities in it.
+export function MiniMap({ location, amenities, radius, label }) {
+  const container = useRef(null);
+  const mapRef = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!container.current) return undefined;
+    let map;
+    try {
+      map = new Map({
+        container: container.current, style: STYLE, interactive: false,
+        center: [location.longitude, location.latitude], zoom: 14, attributionControl: { compact: true },
+      });
+      mapRef.current = map;
+      map.on("load", () => {
+        Promise.all(Object.keys(MARKERS).map((name) => addMarkerImage(map, name)))
+          .then(() => setReady(true))
+          .catch(() => { if (mapRef.current === map) setFailed(true); });
+      });
+    } catch {
+      setFailed(true);
+    }
+    return () => {
+      map?.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const data = miniData(location, amenities, radius);
+    showRing(map, [location.longitude, location.latitude], radius);
+    if (map.getSource("points")) {
+      map.getSource("points").setData(data.points);
+    } else {
+      map.addSource("points", { type: "geojson", data: data.points });
+      map.addLayer({
+        id: "points", type: "symbol", source: "points",
+        layout: {
+          "icon-image": ["concat", "marker-", ["get", "kind"]],
+          "icon-size": ["case", ["==", ["get", "kind"], "hdb_blocks"], 1.15, 0.8],
+          "icon-allow-overlap": true, "icon-ignore-placement": true,
+          "symbol-sort-key": ["case", ["==", ["get", "kind"], "hdb_blocks"], 1, 0],
+        },
+      });
+    }
+    map.fitBounds(data.bounds, { padding: 14, duration: 0 });
+  }, [ready, location, amenities, radius]);
+
+  return <div className="mini-map" role="img" aria-label={label}>
+    <div className="mini-map-canvas" ref={container} />
+    {failed && <p className="map-canvas-error">The map could not start. The lists below still show every nearby place.</p>}
   </div>;
 }

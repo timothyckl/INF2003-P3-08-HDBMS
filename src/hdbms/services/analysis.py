@@ -6,7 +6,7 @@ from operator import itemgetter
 
 from hdbms.errors import DatabaseUnavailable
 from hdbms.models.keywords import Place
-from hdbms.models.records import SearchFilters
+from hdbms.models.records import EXPLORE_SORTS, PRICE_BINS, SearchFilters
 from hdbms.services.keywords import parse_keywords
 from hdbms.services.validation import validate_filters
 
@@ -186,11 +186,27 @@ class AnalysisService:
             coverage=coverage,
         )
 
-    def search_page(self, filters, page=1, page_size=50):
+    def search_page(self, filters, page=1, page_size=50, sort=None):
+        if sort is not None and sort not in EXPLORE_SORTS:
+            raise ValueError("Unknown sort order.")
         filters, place = self._prepare(filters)
         total = self.queries.count(filters)
-        items = self.queries.search(filters, page, page_size) if total else []
+        items = (
+            self.queries.search(filters, page, page_size, sort=sort)
+            if total
+            else []
+        )
         return dict(total=total, items=items, place=place)
+
+    def price_distribution(self, filters):
+        """Price bands for the filters, ignoring the price range itself."""
+        filters, _ = self._prepare(
+            replace(filters, price_min=None, price_max=None)
+        )
+        return self.queries.price_distribution(filters, PRICE_BINS)
+
+    def dwelling_mix(self, block_id):
+        return self.queries.dwelling_mix(block_id)
 
     def selected(self, identifiers):
         return self.queries.selected(identifiers)

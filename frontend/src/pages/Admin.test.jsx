@@ -38,6 +38,9 @@ function mockAdmin() {
       town: ["ANG MO KIO"], flat_type: ["2 ROOM"], street_name: [], flat_model: [],
     }));
     if (!authenticated) return Promise.resolve(response({ error: { message: "Sign in" } }, 401));
+    if (url === "/api/admin/counts") return Promise.resolve(response({ counts: {
+      transactions: 240807, properties: 13357, schools: 337, mrt_exits: null, hawker_centres: 129,
+    } }));
     if (url.startsWith("/api/admin/records/properties?")) return Promise.resolve(response({
       items: [{ id: 5, blk_no: "406", street_name: "ANG MO KIO AVE 10" }], page: 1, page_size: 20, has_more: false,
     }));
@@ -79,7 +82,9 @@ test("admin records remain hidden before sign-in and credentials are not retaine
   expect(await screen.findByRole("region", { name: "Source records" })).toBeTruthy();
   expect(fetcher.mock.calls.find(([url]) => url === "/api/admin/login")[1].headers["X-CSRF-Token"]).toBe("initial-token");
   expect(screen.queryByLabelText("Password")).toBeNull();
-  expect(await screen.findByText(/Jan 2025 · S\$232,000/)).toBeTruthy();
+  const row = (await screen.findByRole("cell", { name: "S$232,000" })).closest("tr");
+  expect(within(row).getByRole("cell", { name: "Jan 2025" })).toBeTruthy();
+  expect(within(row).getByRole("cell", { name: "406 ANG MO KIO AVE 10" })).toBeTruthy();
 });
 
 test("admin keeps comparison selections without showing the selection bar", async () => {
@@ -163,7 +168,7 @@ test("resale search, filters and sort reach the records request", async () => {
   await waitFor(() => expect(recordCalls().at(-1)).toBe(
     "/api/admin/records/transactions?town=ANG+MO+KIO&month_from=2021-06&q=Jan+2017&sort=price&order=desc&page=1&page_size=20"));
   expect(screen.getByText("2 applied")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("Dataset"), { target: { value: "schools" } });
+  fireEvent.click(screen.getByRole("radio", { name: /^Schools/ }));
   await waitFor(() => expect(recordCalls().at(-1)).toBe("/api/admin/records/schools?page=1&page_size=20"));
   expect(screen.queryByLabelText("Sort by")).toBeNull();
   expect(screen.queryByRole("button", { name: "Descending order" })).toBeNull();
@@ -217,7 +222,7 @@ test("required indicators offer a blank choice only while the value is missing",
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-  fireEvent.change(await screen.findByLabelText("Dataset"), { target: { value: "properties" } });
+  fireEvent.click(await screen.findByRole("radio", { name: /^HDB properties/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Open record" }));
   const commercial = await screen.findByLabelText("Commercial");
   const choices = () => [...commercial.options].map((option) => option.text);
@@ -263,4 +268,57 @@ test("failed record loading leaves the browser available", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Open record" }));
   expect(await screen.findByText("Could not load this record.")).toBeTruthy();
   expect(screen.getByRole("region", { name: "Source records" })).toBeTruthy();
+});
+
+test("clicking anywhere on a record row opens it, and the header has only Sign out", async () => {
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const row = (await screen.findByRole("button", { name: "Open record" })).closest("tr");
+  fireEvent.click(row.querySelectorAll("td")[1]);
+  expect(await screen.findByLabelText("Resale price (S$)")).toBeTruthy();
+  expect(row.classList.contains("selected")).toBe(true);
+  // One Sign out beside the title, one in the site header for phones (CSS shows one at a time).
+  const signOuts = screen.getAllByRole("button", { name: "Sign out" });
+  expect(signOuts.map((button) => button.parentElement.className)).toEqual(["header-actions", "page-actions"]);
+  expect(screen.queryByText("Signed in as admin")).toBeNull();
+});
+
+test("editor tabs switch views and Discard restores the loaded record", async () => {
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open record" }));
+  const price = await screen.findByLabelText("Resale price (S$)");
+  const json = screen.getByLabelText("Source record (JSON)");
+  const views = within(screen.getByRole("group", { name: "Editor view" }));
+  expect(json.closest("label").hidden).toBe(true);
+  fireEvent.click(views.getByRole("button", { name: "Source JSON" }));
+  expect(json.closest("label").hidden).toBe(false);
+  expect(price.closest(".record-fields").hidden).toBe(true);
+  expect(screen.getByRole("button", { name: "Discard" }).disabled).toBe(true);
+  fireEvent.change(price, { target: { value: "250000" } });
+  expect(screen.getByText("Unsaved changes")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(price.value).toBe("232000.00");
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+});
+
+test("the dataset list shows each dataset's record count", async () => {
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const datasets = within(await screen.findByRole("navigation", { name: "Datasets" }));
+  expect(await datasets.findByText("240,807")).toBeTruthy();
+  expect(datasets.getByRole("radio", { name: /^Resale transactions/ }).checked).toBe(true);
+  expect(datasets.queryByText("null")).toBeNull();
 });

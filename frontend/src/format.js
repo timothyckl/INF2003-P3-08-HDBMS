@@ -43,6 +43,15 @@ export function recorded(value, suffix = "") {
     : `${numberFormat.format(value)}${suffix}`;
 }
 
+// Remaining lease as "89 yrs 3 mths", or null when not recorded.
+export function leaseLeft(months) {
+  if (months == null || !Number.isFinite(Number(months))) return null;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const parts = [years && `${years} yrs`, rest && `${rest} mths`].filter(Boolean);
+  return parts.length ? parts.join(" ") : "0 mths";
+}
+
 export function money(value) {
   return value === null || value === undefined
     ? "Not recorded"

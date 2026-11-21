@@ -66,6 +66,10 @@ class AdministrationService:
             order,
         )
 
+    def counts(self):
+        self.auth.require()
+        return self.repository.counts()
+
     def template(self, kind):
         self._check(kind)
         return example_record(kind)

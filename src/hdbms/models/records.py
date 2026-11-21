@@ -71,6 +71,9 @@ AMENITIES = ("hawker_centres", "mrt_exits")
 # in ascending or descending order; record number ascending is the default.
 SALE_SORTS = ("id", "month", "price")
 SORT_ORDERS = ("asc", "desc")
+# Explore result orders; without one, the closest matches come first.
+EXPLORE_SORTS = ("newest", "oldest", "price_high", "price_low")
+PRICE_BINS = 24
 
 FILES = {
     "properties": "HDBPropertyInformation.csv",

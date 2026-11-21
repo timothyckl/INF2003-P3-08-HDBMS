@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from flask import Blueprint, current_app, request
 
 from hdbms.models.keywords import NEAR_PLACE_METRES
-from hdbms.models.records import SearchFilters
+from hdbms.models.records import EXPLORE_SORTS, SearchFilters
 
 transactions = Blueprint("transactions", __name__)
 
@@ -175,9 +175,15 @@ def _not_found(code, message):
 
 @transactions.get("/transactions")
 def search_transactions():
-    filters, page, page_size = _filters_and_page(request.args)
+    arguments = request.args.copy()
+    sorts = arguments.poplist("sort")
+    if len(sorts) > 1 or (sorts and sorts[0] not in EXPLORE_SORTS):
+        raise InvalidQuery(f"sort must be one of {', '.join(EXPLORE_SORTS)}.")
+    filters, page, page_size = _filters_and_page(arguments)
     analysis = current_app.extensions["hdbms_analysis"]()
-    result = analysis.search_page(filters, page, page_size)
+    result = analysis.search_page(
+        filters, page, page_size, sorts[0] if sorts else None
+    )
     place = result["place"]
     return {
         "items": [_sale_item(row) for row in result["items"]],
@@ -202,7 +208,22 @@ def transaction_detail(sale_id):
     rows = analysis.selected([identifier])
     if not rows:
         return _not_found("sale_not_found", "Past sale not found.")
-    return _sale_detail(rows[0])
+    detail = _sale_detail(rows[0])
+    if detail["property"] is not None:
+        detail["property"]["dwelling_mix"] = analysis.dwelling_mix(
+            rows[0]["block_id"]
+        )
+    return detail
+
+
+@transactions.get("/price-distribution")
+def price_distribution():
+    arguments = request.args.copy()
+    if {"page", "page_size"} & set(arguments):
+        raise InvalidQuery("The price distribution is not paginated.")
+    filters, _, _ = _filters_and_page(arguments)
+    analysis = current_app.extensions["hdbms_analysis"]()
+    return analysis.price_distribution(filters)
 
 
 @transactions.get("/blocks/<block_id>/sales")

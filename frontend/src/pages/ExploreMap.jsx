@@ -86,7 +86,6 @@ function LayerControls({ layers, visible, setVisible }) {
         {label}{unavailable && <span className="map-layer-note">unavailable</span>}
       </label>;
     })}
-    <p className="map-layer-hint">Zoom in to about town level to see schools, MRT exits and hawker centres.</p>
   </fieldset>;
 }
 
@@ -191,10 +190,9 @@ function NearbySummary({ data }) {
   </div>;
 }
 
-function BlockSelection({ selected, scope, filters, returnTo, onOpen }) {
+function BlockSelection({ selected, scope, filters, returnTo, onOpen, radius, setRadius }) {
   const block = selected.feature.properties;
   const blockId = block.block_id;
-  const [radius, setRadius] = useState(1000);
   const [page, setPage] = useState(1);
   const [sales, setSales] = useState({ kind: "loading" });
   const [nearby, setNearby] = useState({ kind: "loading" });
@@ -268,6 +266,7 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
   const [retry, setRetry] = useState(0);
   const [visible, setVisible] = useState({ hdb_blocks: true, schools: true, mrt_exits: true, hawker_centres: true });
   const [selected, setSelected] = useState(null);
+  const [blockRadius, setBlockRadius] = useState(1000);
   const searched = filters !== "";
   const [radiusIndex, setRadiusIndex] = useState(() => defaultRadius(searched));
   const [radiusSearched, setRadiusSearched] = useState(searched);
@@ -314,40 +313,48 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
     window.setTimeout(() => detailRef.current?.focus({ preventScroll: true }), 0);
   }
 
+  const ready = request.kind === "ready";
+  const blockRing = selected?.kind === "hdb_blocks" ? blockRadius : null;
   return <div className="explore-map">
-    <div className="map-scope panel" role="group" aria-label="Map scope">
-      <div><strong>Show on map</strong><p>Choose which HDB blocks to explore.</p></div>
-      <div className="map-scope-options">
-        <button type="button" aria-pressed={scope === "matching"} onClick={() => setScope("matching")}>Matching past sales</button>
-        <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>All HDB blocks</button>
-      </div>
-    </div>
-    {scope === "all" && <p className="section-help">Showing every available HDB block, including blocks with no recorded sales. Transaction filters do not apply in this view.</p>}
-    {request.kind === "loading" && <div className="feedback" role="status">Loading map locations…</div>}
-    {request.kind === "error" && <div className="feedback" role="alert">
-      <h3>{request.error.status === 400 ? "Check your filters" : "Map locations are unavailable"}</h3>
-      <p>{request.error.status === 400 ? request.error.message : "The map could not load. Your search results remain available."}</p>
-      <button type="button" onClick={() => setRetry((n) => n + 1)}>Try again</button>
+    {ready && request.data.notices.length > 0 && <div className="map-notices" role="status">
+      {request.data.notices.map((notice) => <p key={notice}>{notice}</p>)}
     </div>}
-    {request.kind === "ready" && <>
-      {request.data.notices.length > 0 && <div className="map-notices" role="status">
-        {request.data.notices.map((notice) => <p key={notice}>{notice}</p>)}
-      </div>}
-      <LayerControls layers={request.data.layers} visible={visible} setVisible={setVisible} />
-      <RadiusControl index={radiusIndex} setIndex={setRadiusIndex} layers={layers} blockCount={blocks.length} />
-      {blocks.length === 0 && <p className="map-empty">No HDB blocks with mapped coordinates are available in this scope.</p>}
-      <div className={`map-stage${selected ? " has-selection" : ""}`}>
-        <Suspense fallback={<div className="feedback" role="status">Starting map…</div>}>
-          <MapCanvas layers={layers} visible={visible} selected={selected} onSelect={chooseLocation} />
-        </Suspense>
-        {selected && <div className="map-selection" ref={detailRef} tabIndex={-1}>
-          {selected.kind === "hdb_blocks" ? <BlockSelection key={selected.feature.properties.block_id}
-            selected={selected} scope={scope} filters={filters} returnTo={returnTo} onOpen={onOpen} />
-            : <AmenitySelection key={`${selected.kind}-${featureId(selected.feature.properties)}`}
-              selected={selected} layers={request.data.layers} onSelect={chooseLocation}
-              filters={effectiveFilters} />}
+    <div className={`map-stage${selected ? " has-selection" : ""}`}>
+      <aside className="map-controls panel" aria-label="Map options">
+        <div className="map-scope" role="group" aria-label="Map scope">
+          <div><strong>Show on map</strong><p>Choose which HDB blocks to explore.</p></div>
+          <div className="map-scope-options">
+            <button type="button" aria-pressed={scope === "matching"} onClick={() => setScope("matching")}>Matching past sales</button>
+            <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>All HDB blocks</button>
+          </div>
+        </div>
+        {scope === "all" && <p className="section-help">Showing every available HDB block, including blocks with no recorded sales. Transaction filters do not apply in this view.</p>}
+        {ready && <>
+          <LayerControls layers={request.data.layers} visible={visible} setVisible={setVisible} />
+          <RadiusControl index={radiusIndex} setIndex={setRadiusIndex} layers={layers} blockCount={blocks.length} />
+        </>}
+      </aside>
+      <div className="map-main">
+        {request.kind === "loading" && <div className="feedback" role="status">Loading map locations…</div>}
+        {request.kind === "error" && <div className="feedback" role="alert">
+          <h3>{request.error.status === 400 ? "Check your filters" : "Map locations are unavailable"}</h3>
+          <p>{request.error.status === 400 ? request.error.message : "The map could not load. Your search results remain available."}</p>
+          <button type="button" onClick={() => setRetry((n) => n + 1)}>Try again</button>
         </div>}
+        {ready && blocks.length === 0 && <p className="map-empty">No HDB blocks with mapped coordinates are available in this scope.</p>}
+        {ready && <Suspense fallback={<div className="feedback" role="status">Starting map…</div>}>
+          <MapCanvas layers={layers} visible={visible} selected={selected} onSelect={chooseLocation}
+            ringRadius={blockRing} />
+        </Suspense>}
       </div>
-    </>}
+      {ready && selected && <div className="map-selection" ref={detailRef} tabIndex={-1}>
+        {selected.kind === "hdb_blocks" ? <BlockSelection key={selected.feature.properties.block_id}
+          selected={selected} scope={scope} filters={filters} returnTo={returnTo} onOpen={onOpen}
+          radius={blockRadius} setRadius={setBlockRadius} />
+          : <AmenitySelection key={`${selected.kind}-${featureId(selected.feature.properties)}`}
+            selected={selected} layers={request.data.layers} onSelect={chooseLocation}
+            filters={effectiveFilters} />}
+      </div>}
+    </div>
   </div>;
 }

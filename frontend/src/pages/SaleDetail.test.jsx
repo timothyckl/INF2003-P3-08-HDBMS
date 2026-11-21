@@ -4,6 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { BrowserRouter } from "react-router";
 import App from "../App";
 
+// The map library needs WebGL, so tests replace the mini map with its label.
+vi.mock("./MapCanvas", () => ({
+  default: () => null,
+  MiniMap: ({ label, radius }) => <div role="img" aria-label={label} data-radius={radius} />,
+}));
+
 const listSale = {
   resale_id: 7, block_id: 3, registration_month: "2025-01", town: "ANG MO KIO",
   blk_no: "406", street_name: "ANG MO KIO AVE 10", flat_type: "4 ROOM",
@@ -36,13 +42,16 @@ function json(body, status = 200) {
   return { ok: status < 400, status, json: async () => body };
 }
 
-function mockApi({ nearbyFailure = false, relatedFailure = false, nearbyData = nearby } = {}) {
+function mockApi({ nearbyFailure = false, relatedFailure = false, nearbyData = nearby, detail = saleDetail } = {}) {
   const fetcher = vi.fn((url) => {
     if (url === "/api/filter-options") return Promise.resolve(json(options));
+    if (url.startsWith("/api/price-distribution?") || url === "/api/insights/places") {
+      return Promise.resolve(json({ total: 0, bands: [], items: [] }));
+    }
     if (url.startsWith("/api/transactions?")) return Promise.resolve(json({
       items: [listSale], total: 1, page: 2, page_size: 20,
     }));
-    if (url === "/api/transactions/7") return Promise.resolve(json(saleDetail));
+    if (url === "/api/transactions/7") return Promise.resolve(json(detail));
     if (url.includes("/nearby")) return Promise.resolve(nearbyFailure
       ? json({ error: { message: "Unavailable" } }, 503) : json(nearbyData));
     if (url.includes("/sales?")) return Promise.resolve(relatedFailure
@@ -72,13 +81,14 @@ test("card link opens details while selection stays on Explore", async () => {
   const card = await screen.findByRole("article", { name: "Past sale 7" });
   fireEvent.click(within(card).getByRole("button", { name: "Add to comparison" }));
   expect(window.location.pathname).toBe("/");
-  expect(screen.getByText("Selected for comparison: 1 of 4")).toBeTruthy();
+  const dock = screen.getByRole("complementary", { name: "Selected past sales" });
+  expect(within(dock).getByText("Selected for comparison")).toBeTruthy();
+  expect(within(dock).getByText("1 of 4")).toBeTruthy();
   const link = within(card).getByRole("link", { name: "406 ANG MO KIO AVE 10" });
   expect(link.getAttribute("href")).toContain("/sales/7?from=");
   fireEvent.click(link);
   expect(await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" })).toBeTruthy();
   expect(window.location.pathname).toBe("/sales/7");
-  expect(screen.getByText(/not a home currently for sale/i)).toBeTruthy();
 });
 
 test("selection persists across navigation and reload, then removes", async () => {
@@ -104,7 +114,9 @@ test("selection storage is validated on reload", async () => {
   mockApi();
   openApp("/sales/7");
   await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" });
-  expect(screen.getByText("Selected for comparison: 4 of 4")).toBeTruthy();
+  const dock = screen.getByRole("complementary", { name: "Selected past sales" });
+  expect(within(dock).getByText("Selected for comparison")).toBeTruthy();
+  expect(within(dock).getByText("4 of 4")).toBeTruthy();
   expect(screen.getAllByRole("button", { name: /^Remove sale #/ }).map((button) => button.getAttribute("aria-label")))
     .toEqual(["Remove sale #3", "Remove sale #2", "Remove sale #1", "Remove sale #7"]);
 });
@@ -165,13 +177,26 @@ test("missing property, zero and unavailable amenities remain distinct", async (
   mockApi();
   openApp("/sales/7");
   expect(await screen.findByText("Property information is not recorded for this block.")).toBeTruthy();
-  expect(screen.getByText("0 months")).toBeTruthy();
+  expect(screen.getByText("0 mths (0 months)")).toBeTruthy();
   const school = await screen.findByRole("region", { name: "Schools" });
   expect(within(school).getByText("0 within radius")).toBeTruthy();
   expect(within(school).getByText(/Partial data/)).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "MRT exits" })).getByText("Unavailable")).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "MRT stations" })).queryByText(/Nearest recorded exit/)).toBeNull();
   expect(screen.getByText(/Distances are geographical, not walking distances/)).toBeTruthy();
+});
+
+test("radius buttons reload nearby places and redraw the mini map", async () => {
+  const fetcher = mockApi();
+  openApp("/sales/7");
+  const map = await screen.findByRole("img", { name: "Map of this block and the amenities within 1 km" });
+  expect(map.dataset.radius).toBe("1000");
+  const radius = screen.getByRole("group", { name: "Nearby radius" });
+  expect(within(radius).getByRole("button", { name: "1 km" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(within(radius).getByRole("button", { name: "2 km" }));
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url === "/api/blocks/3/nearby?radius_m=2000")).toBe(true));
+  expect(await screen.findByRole("img", { name: "Map of this block and the amenities within 2 km" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open in map" }).getAttribute("href")).toBe("/?view=map&map_block=3");
 });
 
 test("station distance names the nearest recorded exit", async () => {
@@ -205,4 +230,25 @@ test("invalid and missing sale IDs show separate states without secondary reques
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ error: { message: "Past sale not found." } }, 404))));
   openApp("/sales/999");
   expect(await screen.findByText("Past sale not found")).toBeTruthy();
+});
+
+test("property information shows block uses, the lease bar and the unit mix", async () => {
+  const property = {
+    year_completed: 1978, max_floor_lvl: 12, total_dwelling_units: 220,
+    residential: true, commercial: false, market_hawker: false, miscellaneous: false,
+    multistorey_carpark: false, precinct_pavilion: null,
+    dwelling_mix: [
+      { dwelling_type: "2room", tenure: "rental", unit_count: 139 },
+      { dwelling_type: "2room", tenure: "sold", unit_count: 81 },
+    ],
+  };
+  mockApi({ detail: { ...saleDetail, sale: { ...saleDetail.sale, remaining_lease_months: 736 }, property } });
+  openApp("/sales/7");
+  const uses = await screen.findByRole("list", { name: "Block uses" });
+  expect(within(uses).getByText("Residential: Yes")).toBeTruthy();
+  expect(within(uses).getByText("Precinct pavilion: Not recorded")).toBeTruthy();
+  expect(screen.getByText("Unit mix · 220 dwelling units")).toBeTruthy();
+  expect(screen.getByRole("img", { name: "2-room rental: 139, 2-room sold: 81" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: "61 yrs 4 mths of a 99-year lease remained" })).toBeTruthy();
+  expect(screen.getByText("Lease ends 2079")).toBeTruthy();
 });
