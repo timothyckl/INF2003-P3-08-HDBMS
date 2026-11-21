@@ -1,7 +1,7 @@
 # Data-quality audit
 
 The current project databases contain 240,807 recorded HDB resale
-transactions. The read-only source audit passes 48 of 48 checks against the
+transactions. The read-only source audit passes 53 of 53 checks against the
 five supplied datasets. Run it from the repository root with the local
 PostgreSQL and MongoDB services available:
 
@@ -35,9 +35,11 @@ to three missing and extra fact samples.
 | Schools | 337 |
 | School contacts | 1,026 |
 | School leaders | 1,245 |
+| Languages | 3 |
 | School languages | 955 |
 | Hawker-centre documents | 129 |
 | MRT-exit documents | 613 |
+| MRT-station summary documents | 190 |
 
 The transaction source includes 318 duplicate occurrences beyond the first
 matching source row. PostgreSQL keeps each as a separate transaction with its
@@ -48,7 +50,9 @@ include three school bus descriptions and two MRT descriptions.
 
 The import ledger matches the supplied source checksums and row counts.
 The audit also checks the MongoDB source identifiers and `2dsphere` geometry
-indexes. The [2022 correction](2022_transaction_correction.md) records the
+indexes. It rebuilds the expected MRT-station summary from the stored exits
+and compares it with `station_summary`, so a summary left stale after an exit
+change fails the audit. The [2022 correction](2022_transaction_correction.md) records the
 official source snapshot, the added transactions, and its backup procedure.
 
 ## Coordinate coverage

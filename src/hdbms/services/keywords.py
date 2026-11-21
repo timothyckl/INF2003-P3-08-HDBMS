@@ -38,6 +38,10 @@ MONTH = re.compile(rf"(?<![\w-])({MONTH_WORD})\s+(\d{{4}})(?![\w-])")
 PRICE = re.compile(r"(?:S?\$)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
 # Block, street and floor-area numbers stay below this; larger is a price.
 LEAST_PLAIN_PRICE = 10000
+# A sale number: #214086, optionally after the word SALE.
+SALE_ID = re.compile(r"(?:\bSALE\s*)?#\s*(\d+)\b")
+# The largest record number the database can hold (a signed 64-bit integer).
+LARGEST_ID = 2**63 - 1
 
 
 class InvalidSearch(ValueError):
@@ -101,12 +105,27 @@ def _price(token):
     return price if marked or price >= LEAST_PLAIN_PRICE else None
 
 
+def take_sale_ids(text):
+    """Return the sale numbers in upper-case text and the text left over.
+
+    A sale number is written with #, as Explore shows it: #214086 or
+    SALE #214086. A plain number stays a price or an address number.
+    """
+    sale_ids = tuple(int(number) for number in SALE_ID.findall(text))
+    if any(sale_id > LARGEST_ID for sale_id in sale_ids):
+        raise InvalidSearch("A sale number is too large.")
+    return sale_ids, SALE_ID.sub(" ", text)
+
+
 def parse_record_search(text, sales=False):
-    """Words match names or addresses; sales also match prices and months."""
+    """Words match names or addresses; sales also match prices, months and
+    sale numbers."""
     text = text.upper().replace("'", "")
     months: tuple[str, ...] = ()
+    sale_ids: tuple[int, ...] = ()
     if sales:
         months, text = take_months(text)
+        sale_ids, text = take_sale_ids(text)
     words: list[tuple[str, ...]] = []
     prices: list[float] = []
     for token in text.split():
@@ -119,4 +138,4 @@ def parse_record_search(text, sales=False):
             for word in re.findall(r"[A-Z0-9]+", token)
             if word not in IGNORED
         )
-    return RecordSearch(tuple(words), tuple(prices), months)
+    return RecordSearch(tuple(words), tuple(prices), months, sale_ids)

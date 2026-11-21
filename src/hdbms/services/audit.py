@@ -12,6 +12,7 @@ from hdbms.models.records import (
     PROPERTY_FLAGS,
     SCHOOL_FLAGS,
     SCHOOL_TEXT,
+    STATION_SUMMARY,
 )
 from hdbms.services.imports import prepare_amenities, prepare_relational
 from hdbms.services.source_data import (
@@ -51,6 +52,31 @@ def multiset_digest(rows):
     for row_hash in row_hashes:
         digest.update(row_hash)
     return digest.hexdigest()
+
+
+def expected_station_summary(exits):
+    """Each station's exits and points, rebuilt without MongoDB's $group."""
+    stations: dict[str, dict] = {}
+    for item in sorted(exits, key=lambda item: item["source_id"]):
+        name = item["properties"]["STATION_NA"]
+        station = stations.setdefault(
+            name,
+            dict(
+                name=name,
+                exits=[],
+                geometry=dict(type="MultiPoint", coordinates=[]),
+            ),
+        )
+        station["exits"].append(
+            dict(
+                source_id=item["source_id"],
+                exit_code=item["properties"]["EXIT_CODE"],
+            )
+        )
+        station["geometry"]["coordinates"].append(
+            item["geometry"]["coordinates"]
+        )
+    return list(stations.values())
 
 
 def _expected_property_relations(prepared):
@@ -158,6 +184,9 @@ def _expected_school_relations(prepared):
         relations["school_language"].extend(
             (name, item["language_code"]) for item in languages
         )
+    relations["language"] = [
+        (code,) for code in {row[1] for row in relations["school_language"]}
+    ]
     return relations
 
 
@@ -281,12 +310,35 @@ class DataAuditService:
                 ]
             )
 
+    def _check_station_summary(self, exits, checks, notes):
+        """The stored summary must match the MRT exits stored now."""
+        self._compare_relation(
+            STATION_SUMMARY,
+            expected_station_summary(exits),
+            self.repository.amenity_documents(STATION_SUMMARY),
+            checks,
+            notes,
+        )
+        geometry = self.repository.amenity_indexes(STATION_SUMMARY).get(
+            "geometry_2dsphere", {}
+        )
+        checks.append(
+            AuditCheck(
+                STATION_SUMMARY,
+                "2dsphere geometry index",
+                [("geometry", "2dsphere")],
+                geometry.get("key"),
+            )
+        )
+
     def _check_amenities(self, checks, notes):
         for name in AMENITIES:
             path = self.directory / FILES[name]
             expected = prepare_amenities(path, name)
             actual = self.repository.amenity_documents(name)
             self._compare_relation(name, expected, actual, checks, notes)
+            if name == "mrt_exits":
+                self._check_station_summary(actual, checks, notes)
             stored = self.repository.amenity_import(name) or {}
             checks.extend(
                 [

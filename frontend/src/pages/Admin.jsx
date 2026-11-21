@@ -21,7 +21,7 @@ const SORTS = [
   ["price", "Price"],
 ];
 const SEARCH_LABELS = {
-  transactions: ["Address, price or month", "e.g. 406 Ang Mo Kio Ave 10, 300,000 or Jan 2017"],
+  transactions: ["Address, price, month or sale number", "e.g. 406 Ang Mo Kio Ave 10, 300,000, Jan 2017 or #214086"],
   properties: ["Address", "e.g. 406 Ang Mo Kio Avenue 10"],
 };
 
@@ -179,7 +179,7 @@ function RecordEditor({ kind, editor, onClose, csrfToken, choices, onSaved, onDe
     try {
       const response = await sendJson(creating ? path : `${path}/${editor.id}`,
         creating ? "POST" : "PUT", record, csrfToken);
-      onSaved(response.id, creating);
+      onSaved(response.id, creating, response.warning);
     } catch (failure) {
       if (failure.status === 401) onUnauthorized();
       else setError(failure.message);
@@ -193,8 +193,8 @@ function RecordEditor({ kind, editor, onClose, csrfToken, choices, onSaved, onDe
     setBusy(true);
     setError("");
     try {
-      await sendJson(`${path}/${editor.id}`, "DELETE", { confirmed: true }, csrfToken);
-      onDeleted();
+      const response = await sendJson(`${path}/${editor.id}`, "DELETE", { confirmed: true }, csrfToken);
+      onDeleted(response.warning);
     } catch (failure) {
       if (failure.status === 401) onUnauthorized();
       else setError(failure.message);
@@ -399,15 +399,18 @@ export default function Admin() {
     }
   }
 
-  function saved(id, created) {
+  // A warning means the change stood but something derived from it did not update.
+  const withWarning = (message, warning) => (warning ? `${message} ${warning}` : message);
+
+  function saved(id, created, warning) {
     // Reopening the editor clears the notice, so it is set afterwards.
     if (created) openEditor("edit", { id });
-    setNotice(created ? `Record #${id} created.` : `Record #${id} saved.`);
+    setNotice(withWarning(created ? `Record #${id} created.` : `Record #${id} saved.`, warning));
     setBrowseRetry((value) => value + 1);
   }
 
-  function deleted() {
-    setNotice("Record deleted.");
+  function deleted(warning) {
+    setNotice(withWarning("Record deleted.", warning));
     closeEditor();
     setBrowseRetry((value) => value + 1);
   }

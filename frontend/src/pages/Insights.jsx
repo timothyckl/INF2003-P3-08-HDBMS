@@ -271,7 +271,7 @@ export default function Insights() {
     </aside><div className="trends-content">
       {result.kind === "loading" && <div className="feedback" role="status">Calculating price groups…</div>}
       {result.kind === "error" && <div className="feedback" role="alert">
-        <h2>{notFound ? "Place not found" : invalid ? "Check the filters" : "Insights are unavailable"}</h2>
+        <h2>{notFound ? "Place not found" : invalid ? "Check your filters" : "Insights are unavailable"}</h2>
         <p>{notFound || invalid ? result.error.message : "The analysis could not load. Try again."}</p>
         {!notFound && <button type="button" onClick={() => setResultRetry((number) => number + 1)}>Try again</button>}
       </div>}

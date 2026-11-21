@@ -89,8 +89,12 @@ function TrendsChart({ items, by }) {
   </section>;
 }
 
+// The first month has nothing above it to compare with.
+const signedPercent = (value) => (value == null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`);
+
 function TrendsTable({ items, by }) {
   const [open, setOpen] = useState(true);
+  const monthly = by === "month";
   return <section className="trend-table-panel panel" aria-label="Historical resale figures">
     <div className="trend-table-heading">
       <div><p className="eyebrow">Exact figures</p><h2>All {by === "month" ? "months" : "towns"}</h2></div>
@@ -99,15 +103,19 @@ function TrendsTable({ items, by }) {
         {open ? "Collapse table" : "Show table"}<RiArrowDownSLine aria-hidden="true" className={open ? "flipped" : undefined} />
       </button>
     </div>
-    <p className="section-help">Mean is the average price. Median is the middle price when sales are ordered by price.</p>
+    <p className="section-help">Mean is the average price. Median is the middle price when sales are ordered by price.
+      {monthly && " Monthly change compares each month's median with the month listed above it."}</p>
     <div className="trend-table-scroll" id="trend-table" hidden={!open}><table>
-      <thead><tr><th scope="col">{by === "month" ? "Sale month" : "Town"}</th>
+      <thead><tr><th scope="col">{monthly ? "Sale month" : "Town"}</th>
         <th scope="col">Sales</th><th scope="col">Mean price</th><th scope="col">Median price</th>
+        {monthly && <th scope="col">Monthly change</th>}
         <th scope="col">Mean price per m²</th></tr></thead>
       <tbody>{items.map((item, index) => <tr key={`${item[by]}-${index}`}>
-        <th scope="row">{by === "month" ? saleMonth(item.month) : item.town ?? "Town not recorded"}</th>
+        <th scope="row">{monthly ? saleMonth(item.month) : item.town ?? "Town not recorded"}</th>
         <td>{recorded(item.transactions)}</td><td>{money(item.mean_price)}</td>
-        <td>{money(item.median_price)}</td><td>{money(item.mean_price_per_sqm)}</td>
+        <td>{money(item.median_price)}</td>
+        {monthly && <td>{signedPercent(item.median_change_percent)}</td>}
+        <td>{money(item.mean_price_per_sqm)}</td>
       </tr>)}</tbody>
     </table></div>
   </section>;
@@ -137,7 +145,7 @@ function trendMetrics(items, by, total) {
       detail: items.length ? `${saleMonth(first.month)}–${saleMonth(latest.month)}` : null },
     { label: "Latest median", value: latest?.median_price == null ? "Not available" : money(latest.median_price),
       detail: latest ? saleMonth(latest.month) : null },
-    { label: "Median change", value: change == null ? "Not available" : `${change >= 0 ? "+" : ""}${change.toFixed(1)}%`,
+    { label: "Median change", value: change == null ? "Not available" : signedPercent(change),
       detail: items.length > 1 ? "First to latest month shown" : "More months needed" },
   ];
 }

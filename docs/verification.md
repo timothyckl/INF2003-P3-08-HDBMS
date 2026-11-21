@@ -16,22 +16,21 @@ python -m pytest -q
 python -m black --check --line-length 79 src
 python -m flake8 src
 python -m mypy src/hdbms
-python -m hdbms.cli benchmark --runs 5
+python -m hdbms.cli benchmark --runs 5 --throughput-seconds 5
 git diff --check
 cd frontend
 npm test
 npm run build
 ```
 
-On 18 November 2026, the default suite passed 378 tests and skipped 22
-integration tests. The React suite passed 110 tests. Black, Flake8, mypy, the
-production build, and `git diff --check` also passed. A clean `npm ci` install
-produced the same test and build results.
+On 21 November 2026, the default suite passed 402 tests and skipped 24
+integration tests. The React suite (Vitest 5.1.1) passed 126 tests. Black,
+Flake8, mypy, the production build, and `git diff --check` also passed.
 
 Run `python -m hdbms.cli audit` from the repository root when the local
 databases contain the supplied source data. This command reads the databases
 and source files. The [data-quality record](data_quality_audit.md) explains
-its 48 checks and the current coordinate coverage.
+its 53 checks and the current coordinate coverage.
 
 Set `HDBMS_INTEGRATION=1` only for read-only integration tests against the
 imported project databases. The four excluded test names can write records
@@ -51,20 +50,20 @@ responses. The administrator tests use isolated databases for write and
 rollback checks. Never run write-producing integration tests against the
 imported project databases.
 
-On 18 November 2026, the read-only command above passed 18 integration tests
-against the complete project databases. The database audit passed all 48
+On 21 November 2026, the read-only command above passed 20 integration tests
+against the complete project databases. The database audit passed all 50
 source, index, import-ledger, and coordinate checks.
 
 ## Requirements and regression coverage
 
 | Requirement | Implementation and evidence |
 |---|---|
-| FR-01 to FR-05 | Explore search, filters, sale details, Compare, Trends, and Insights use joined SQL queries and aggregates. API and React tests cover navigation, ordering, pagination, missing property data, and summary values. |
+| FR-01 to FR-05 | Explore search, filters, sale details, Compare, Trends, and Insights use joined SQL queries and aggregates. Trends adds each month's median change with a window function (`LAG() OVER (ORDER BY month)`) in the same query as the medians; an integration test checks every month against its medians. API and React tests cover navigation, ordering, pagination, missing property data, and summary values. |
 | FR-06 to FR-09 | The Map shows HDB, school, MRT-exit, and hawker layers. Nearby, Compare, and Insights combine prices, property details, and geographical distances. Map, nearby, comparison, insights, and React tests cover scope and partial-data states. |
 | FR-10 to FR-13 | PostgreSQL holds transactions, blocks, properties, and schools. MongoDB holds separate amenity documents. SQL joins, aggregates, constraints, and indexed geospatial queries support the workflows. The read-only views `block_address`, `sale_details`, and `school_profile` hold the block, sale, and school joins that searches, Compare, Trends, the map, Admin, imports, and the audit reuse. `test_views.py` checks them, and the read-only integration test `test_views_cover_every_base_row` checks that each keeps one row per block, sale, or school in PostgreSQL. Tests fail on any SQLAlchemy warning, and the application refuses to run a query that names a table it never joins, so a query cannot silently mix a view with a table. Schema, integration, and audit tests cover these rules. |
 | FR-14 to FR-21 | Admin uses session login, CSRF protection, validation, and source-record CRUD. Isolated API, repository, rollback, import, and React tests cover authorized and rejected changes. |
 | MI-01 to MI-04 | Each amenity feature is a MongoDB document with its source ID and GeoJSON Point. The audit checks the unique and `2dsphere` indexes; isolated tests check validation and CRUD. |
-| MI-05 to MI-10 | Coordinate rows keep provenance and unresolved status. Services combine PostgreSQL and MongoDB results. Tests check geocoding, the verified correction, school and amenity distances, and distinct MRT stations. |
+| MI-05 to MI-10 | Coordinate rows keep provenance and unresolved status. PostgreSQL measures and filters school distances with a haversine query, and MongoDB `$geoNear` measures amenity distances. MRT exits stay distinct documents. A stored `station_summary` collection, built from them with `$group`, holds one document per station whose exits form one `MultiPoint`; `$geoNear` measures a station to its nearest exit. Services combine the PostgreSQL and MongoDB results. Tests check geocoding, the verified correction, school and amenity distances, distinct MRT stations, and the summary's refresh rule, including integration tests against MongoDB. |
 | NFR-01 to NFR-14 | React provides the local web interface; Flask enforces API contracts and service authorization. Pagination, database queries, constraints, error handling, setup instructions, layer boundaries, and quality checks support the non-functional requirements. |
 | AF-05 | Insights compares fixed distance bands around a selected school, MRT station, or hawker centre. It calculates SQL medians and a block-level Pearson correlation, reports coordinate coverage, and states the minimum sample rule. API, service, SQL, integration, and React tests cover the analysis. |
 
@@ -99,22 +98,166 @@ property joins and the dwelling-unit subquery.
 
 Keyword search matches word prefixes across a combined address expression, so
 it reads every sale rather than an index. On the 240,807-sale database
-(November 2026, local Docker, median of five runs through `AnalysisService`),
-one Explore results page took about 26 ms without keywords, 120–260 ms for
-address searches such as `yishun ring road`, and 500–670 ms for place-name
-searches such as `Yishun Secondary School` or `Yishun MRT`. A search that
-matches nothing took about 350 ms, because it first checks addresses and then
-place names. Map points for the same searches took 80–350 ms. These times are
+(21 November 2026, local Docker, median of five runs through
+`AnalysisService`), one Explore results page took about 24 ms without
+keywords, 140–240 ms for address searches such as `tampines` or
+`yishun ring road`, and 450–540 ms for place-name searches such as
+`Yishun Secondary School` or `Yishun MRT`. A search that matches nothing took
+about 146 ms, because it first checks addresses and then place names. Map points for the same searches took 80–350 ms. These times are
 acceptable for interactive use; an index or cache is not yet justified.
 
+A `pg_trgm` trial measured this (November 2026, median of five
+`EXPLAIN ANALYZE` runs, inside a transaction that was rolled back). GIN
+trigram indexes on `street.street_name` and `hdb_block.blk_no` were not used:
+the count for `yishun ring road` took 117 ms before and after, and `tampines`
+110 ms before and 114 ms after. The searched text joins the block number,
+street, town, flat type and flat model from three tables and is rebuilt for
+every sale, so no single-table index matches it. The scan of the 240,807 sales
+itself takes about 7 ms; the rest is building that text. The indexes were
+therefore not kept.
+
+Keyword searches now build each address once per block (13,358 blocks)
+instead of once per sale, then keep the sales in the matching blocks. A word
+can also name a flat type or flat model, so those two columns are still
+matched for each sale. On 20 searches the results were identical before and
+after, in the same order for every sort (21 November 2026, median of five
+`EXPLAIN ANALYZE` runs of the count). The counts took 33–99 ms instead of
+55–182 ms: `yishun ring road` 117 to 77 ms, `tampines` 111 to 55 ms, and
+`406` 119 to 33 ms. Whole results pages gained less: `tampines` 351 to
+140 ms, a search that matches nothing 307 to 146 ms, and `Yishun MRT` 632 to
+538 ms, while `yishun ring road` stayed about 235 ms. Matching the flat words
+against the distinct flat types and models instead was slower (94–370 ms),
+because each word scanned the sales again, so it was not kept.
+
+Three candidate B-tree indexes on `resale_transaction` were measured the same
+way (November 2026, median of five `EXPLAIN ANALYZE` runs through the Explore
+queries, before and after creating them in a rolled-back transaction):
+
+| Query | Before | After | Index used |
+|---|---:|---:|---|
+| Result page, highest price first | 192.9 ms | 0.4 ms | `resale_price` |
+| Result page, lowest price first | 197.1 ms | 0.5 ms | `resale_price` |
+| Count, price at least $1.2M | 12.6 ms | 2.0 ms | `resale_price` |
+| Count, floor area at least 150 m² | 11.9 ms | 2.9 ms | `floor_area_sqm` |
+| One block's sales page | 0.2 ms | 0.2 ms | `(block_id, registration_month)` |
+| Result page, newest first | 4.7 ms | 4.2 ms | none |
+
+The `resale_price` and `floor_area_sqm` indexes are kept in
+`src/hdbms/models/schema.py`, and `python -m hdbms.cli setup` adds them to an
+existing database. A price sort no longer sorts every sale, because the index
+already holds the order. The `(block_id, registration_month)` index was not
+kept: the existing `block_id` index already narrows a block to a few dozen
+sales, so sorting them costs nothing measurable.
+
 The repeatable read-only benchmark uses Yishun four-room sales from January
-2020 near Yishun MRT. On the 240,807-sale database (November 2026, five runs
-after one warm-up), the median times were 13.7 ms for a filtered count,
-27.5 ms for a result page, 22.5 ms for monthly trends, 33.8 ms for map blocks,
-145.8 ms for amenity insights, and 2.1 ms for nearby hawker centres. The
+2020 near Yishun MRT. On the 240,807-sale database (21 November 2026, five
+runs after one warm-up), the median times were 7.3 ms for a filtered count,
+14.5 ms for a result page, 11.3 ms for monthly trends, 17.1 ms for map blocks,
+68.2 ms for amenity insights, and 0.9 ms for nearby hawker centres. The
 PostgreSQL plan reports the scans used by Insights. The MongoDB plan reports
 `GEO_NEAR_2DSPHERE`, 17 examined keys, and four examined documents. These are
 local measurements, not response-time guarantees.
+
+### SQL versus NoSQL
+
+The benchmark also asks both databases the same proximity question on the
+same data: which hawker centres and MRT exits lie within a radius of Yishun
+MRT, nearest first, and how many are there. MongoDB answers from its
+collections with `$geoNear` (nearest first) and `$geoWithin` with
+`$centerSphere` (count), both using the `2dsphere` index. PostgreSQL answers
+from a temporary table holding the same 742 points copied from MongoDB, with a
+B-tree index on latitude and longitude. A bounding box lets that index narrow
+the candidates before a haversine expression measures them. Both sides measure
+on MongoDB's 6,378.1 km sphere, so the answers can be compared exactly. The
+temporary table disappears when the benchmark's connection closes, so no
+stored data changes. Each database queries the two collections separately.
+
+| Question (21 November 2026, median of five) | Rows | Answers | MongoDB | PostgreSQL |
+|---|---:|---|---:|---:|
+| Nearest first within 1 km | 7 | identical | 2.2 ms | 2.6 ms |
+| Count within 1 km | 7 | identical | 1.6 ms | 2.0 ms |
+| Nearest first within 5 km | 38 | identical | 2.9 ms | 2.9 ms |
+| Count within 5 km | 38 | identical | 1.8 ms | 2.3 ms |
+
+"Identical" means the same source IDs in the same order and distances equal
+to the millimetre (they differ by under a nanometre). The count plans show
+both databases using their index: MongoDB `FETCH > IXSCAN` examined 10 keys
+and 5 documents for the 1 km MRT-exit count, and PostgreSQL used a
+`Bitmap Index Scan` under a `Bitmap Heap Scan`.
+
+The times are close because the data is small and both queries are indexed.
+The difference lies in the work each needs. MongoDB's `2dsphere` index
+understands distance on a sphere, so one stage finds, measures and sorts the
+points. Plain PostgreSQL has no spherical index without the PostGIS extension.
+It needs a hand-written bounding box for its B-tree index and a haversine
+expression for the exact distance, and it measures every candidate in the box.
+On the other hand, PostgreSQL joins these distances to sales, blocks and
+schools in one query (as Insights and keyword place searches do). MongoDB holds
+no relational data, so the application combines its results with PostgreSQL's
+in the service layer. The application uses each for that strength: MongoDB for
+amenity proximity (MI-03) and PostgreSQL for school distances and price
+analysis (MI-08, FR-12).
+
+### Stored station summary
+
+`station_summary` is a MongoDB collection that stores one document per MRT
+station: its name, its exits (source ID and exit code), and all their points
+as one GeoJSON `MultiPoint` with a `2dsphere` index. One pipeline builds it
+from `mrt_exits`: `$sort` by source ID, `$group` by station name, and `$out`.
+`$out` replaces the whole collection at once, so a station whose last exit is
+removed disappears, and readers never see a half-built summary. The refresh
+rule rebuilds it after `setup`, after an MRT-exit import, and after every
+administrator create, edit, or delete of an exit. The 190 stations take well
+under a second to rebuild. `mrt_exits` stays the source record (MI-10).
+
+The Nearby station list and the Insights and keyword place searches read the
+summary. `$geoNear` on a `MultiPoint` measures to its nearest point, so a
+station's distance is still that of its nearest exit. Before switching, 630
+station rows around 60 places at 500 m, 1 km, and 2 km matched the previous
+per-exit grouping exactly (largest difference 0.0 m). The audit rebuilds the
+expected summary from the stored exits without `$group` and compares row
+count, content, and the `2dsphere` index, so a stale summary fails the audit.
+
+Like the two source collections, `station_summary` has a `$jsonSchema`
+validator: a non-empty name, at least one exit with a positive source ID and
+exit code, and a `MultiPoint` of two-number positions. `$out` keeps an existing
+collection's validator when it rebuilds it, so the rules hold after every
+refresh; the disposable-database admin test checks this. If an exit change is
+saved but the rebuild fails, the change stands and Admin says the summary
+could not be refreshed, with `setup` as the fix, instead of a general database
+error.
+
+### Throughput
+
+The benchmark then runs concurrent workers for five seconds each. Every
+worker repeats one request as soon as the last one finishes, so the result
+shows how much work the databases complete at once, not only how fast one
+request is. The workers call the database layer in-process with the
+application's connection pool (no HTTP server). On 21 November 2026:
+
+| Request | Workers | Requests/s | p50 | p95 |
+|---|---:|---:|---:|---:|
+| Explore results page (PostgreSQL) | 1 | 71.5 | 13.9 ms | 15.1 ms |
+| Explore results page (PostgreSQL) | 4 | 196.6 | 19.0 ms | 28.9 ms |
+| Explore results page (PostgreSQL) | 8 | 234.6 | 32.1 ms | 51.8 ms |
+| Nearby hawker centres (MongoDB) | 1 | 956.4 | 1.0 ms | 1.5 ms |
+| Nearby hawker centres (MongoDB) | 4 | 2,801.5 | 1.3 ms | 2.1 ms |
+| Nearby hawker centres (MongoDB) | 8 | 2,998.5 | 2.5 ms | 4.4 ms |
+
+Four workers nearly triple both throughputs, so both databases serve
+requests in parallel. From four to eight workers, throughput grows by only
+19% for PostgreSQL and 7% for MongoDB, while median times rise by 70–90%:
+the local machine is near its limit, and further requests queue. Even at eight
+workers, the slowest 5% of results pages took under 52 ms, which is well
+within interactive use for a local demonstration.
+
+### Distance measures
+
+The application's own school distances use the mean Earth radius
+(6,371.0 km), and MongoDB's amenity distances use 6,378.1 km. The two differ
+by 0.11%, about 1 m per kilometre. This is small beside the uncertainty of
+a block's or school's mapped point, so the application leaves both as they
+are.
 
 The Insights bands are fixed at 500 m, 1 km, 2 km, and 5 km. A comparison
 group needs 30 sales from five blocks. Fixed bands keep results comparable.
@@ -122,11 +265,48 @@ The minimum rule reduces weak comparisons but does not prove statistical
 significance. Correlation uses one median price per m² for each block, so a
 block with many sales does not control the result.
 
-The Map loads its MapLibre code only when opened. Its production chunk remains
-above Vite's 500 kB warning threshold. The local map and search workflows
-remain usable on the full dataset. `npm audit --omit=dev` reports no production
-dependency advisories. Vite 8.3.8 and Vitest 5.1.0 remove the earlier critical
-and moderate development findings. The full audit still reports five high
-development findings through `picomatch` 4.0.7. No fixed package release is
-available as of 18 November 2026. The findings affect local build and test
-tools, not the production dependency set.
+### Security
+
+The application protects administrator changes, keeps user input out of
+query text, and does not reveal database details in errors. Each measure
+below names the code that does it and the test that checks it.
+
+| Measure | Code | Test |
+|---|---|---|
+| Admin sign-in compares the username and password with `secrets.compare_digest`, which is built so that response times do not reveal how much of a guess was right. An empty configured password refuses every sign-in, so there is no default password. | `services/auth.py:15-21` | `test_login_session_and_csrf_are_per_browser` (`test_admin_api.py`) checks a wrong password. No test signs in with an empty configured password. |
+| Every administrator service call checks the signed-in session first, also for requests that bypass the page (FR-18). | `services/administration.py` (`_check` calls `auth.require()`) | `test_unauthorised_writes_never_reach_database`, `test_logout_revokes_write_access` (`test_administration.py`); `test_viewer_service_cannot_write` (`test_integration.py`) |
+| Every administrator write needs a CSRF token, a secret the page sends in the `X-CSRF-Token` header, so another website cannot make the change through the browser. | `api/admin.py:42` (`_csrf`) | `test_login_session_and_csrf_are_per_browser` |
+| Only the administrator API has routes that change data; every viewer route is a `GET` route that only reads (NFR-05). | `api/*.py` | No test lists the routes; `test_unauthorised_writes_never_reach_database` checks that the service refuses writes without a session. |
+| SQLAlchemy sends every value as a bound parameter, never as SQL text. Search words keep only letters, digits, and (in Explore) full stops, so a quote or `%` never reaches a query. | `database/queries.py`, `database/records.py`; `services/keywords.py` | `test_parse_ignores_apostrophes_and_punctuation` (`test_keyword_search.py`). No test sends a quote or `%` through to the database. |
+| MongoDB name searches escape every letter of a search word before using it in a regular expression. | `database/locations.py:141-145` (`name_filter`, `re.escape`) | `test_mongodb_name_filter_matches_word_starts_and_apostrophes` (`test_keyword_search.py`) |
+| Searches are limited to 100 characters and 8 terms, and a sale number too large for any record is refused. | `models/keywords.py:5-6`; `services/keywords.py` (`take_sale_ids`, `LARGEST_ID`) | `test_parse_limits_search_size`, `test_service_rejects_oversized_search_as_bad_request` (`test_keyword_search.py`); `test_a_sale_number_beyond_any_record_is_rejected` (`test_record_search.py`) |
+| Database errors become `DatabaseUnavailable` or `RecordConflict`, and the API answers with a fixed message, never the driver's text. | `database/connections.py:46` (`translate_errors`); `api/__init__.py` error handlers | `test_postgresql_failure_has_safe_response` (`test_trends_api.py`), `test_safe_database_and_conflict_errors` (`test_admin_api.py`), `test_database_failure_has_no_sensitive_details` (`test_api.py`) |
+| Layer rules stop the API and services from importing the database drivers (NFR-14). | — | `test_layer_dependencies` (`test_layers.py`) |
+| PostgreSQL and MongoDB accept connections only from the local computer. | `compose.yaml:9` and `:23` (`127.0.0.1:5432`, `127.0.0.1:27017`) | — |
+| The session cookie is signed with a secret key, and can be marked secure for HTTPS. | `HDBMS_FLASK_SECRET_KEY` and `HDBMS_COOKIE_SECURE` (see the README) | — |
+
+**Limits.** This is a local demonstration with one administrator account
+whose password is compared as plain text from `.env` (see "Users" in the
+[requirements](requirements.md)). The application uses one database account
+for every role; NFR-04 does not require separate accounts. The Flask and
+Vite development servers are not built for public use, so do not expose them
+to the internet.
+
+Lighthouse 13.6.0 accessibility audits ran in mobile mode (November 2026,
+headless Chrome) on Explore, the Map, a sale's details, Compare, Trends,
+Insights, and Admin both signed out and signed in. The first run scored 100 on
+every page except sale details (97): the "This sale" chart key's orange text
+had a contrast ratio of 4.18 against white, below the 4.5 minimum. That orange
+is now `#9e5a2f` (5.3 against white) wherever it is used as text, and every
+page scores 100. A browser check at 375 px width found no horizontal scrolling
+on any page, and Compare with two sales, with and without highlighting, had no
+text below the contrast minimum.
+
+The Map loads its MapLibre code only when opened. The build puts
+`maplibre-gl` in its own file (about 1,050 kB, plus a 520 kB worker), separate
+from the app's 7 kB map code, so a change to the app does not invalidate the
+cached library. The library cannot be split further, so the warning threshold
+is 1,100 kB; the app's own files stay under Vite's default 500 kB. The local
+map and search workflows remain usable on the full dataset. On 21 November
+2026, with Vite 8.3.8 and Vitest 5.1.1, both `npm audit` and
+`npm audit --omit=dev` reported no vulnerabilities.

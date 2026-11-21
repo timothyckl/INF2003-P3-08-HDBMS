@@ -12,4 +12,17 @@ export default defineConfig({
   },
   // Some tests wait up to 10 s for an element, so each test gets 15 s in all.
   test: { environment: "jsdom", testTimeout: 15000 },
+  build: {
+    rolldownOptions: {
+      output: {
+        // The map library gets its own file, so changes to the app's map code
+        // do not make browsers download the library again.
+        codeSplitting: { groups: [{ name: "maplibre", test: /node_modules[\/]maplibre-gl/ }] },
+      },
+    },
+    // maplibre-gl is about 1,050 kB on its own (plus its 520 kB worker) and
+    // cannot be split further. Both load only on pages with a map; the app's
+    // own files stay under 500 kB.
+    chunkSizeWarningLimit: 1100,
+  },
 });

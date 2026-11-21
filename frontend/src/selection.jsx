@@ -105,7 +105,9 @@ export function useSelection() {
 export function SelectionBar() {
   const { ids, labels, notice, remove, clear } = useSelection();
   const location = useLocation();
-  if (!ids.length || location.pathname === "/compare") {
+  // Only Explore (its list and map) shows the bar; other pages keep the
+  // selection and the header's Compare count without it covering the page.
+  if (!ids.length || location.pathname !== "/") {
     return <span className="visually-hidden" role="status">{notice}</span>;
   }
   return (

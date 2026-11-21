@@ -152,8 +152,8 @@ test("resale search, filters and sort reach the records request", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   const recordCalls = () => fetcher.mock.calls.map(([url]) => url)
     .filter((url) => url.startsWith("/api/admin/records/"));
-  const search = await screen.findByLabelText("Address, price or month");
-  expect(search.placeholder).toBe("e.g. 406 Ang Mo Kio Ave 10, 300,000 or Jan 2017");
+  const search = await screen.findByLabelText("Address, price, month or sale number");
+  expect(search.placeholder).toBe("e.g. 406 Ang Mo Kio Ave 10, 300,000, Jan 2017 or #214086");
   fireEvent.change(search, { target: { value: "Jan 2017" } });
   fireEvent.click(within(screen.getByRole("region", { name: "Source records" }))
     .getByRole("button", { name: "Search" }));
@@ -321,4 +321,23 @@ test("the dataset list shows each dataset's record count", async () => {
   expect(await datasets.findByText("240,807")).toBeTruthy();
   expect(datasets.getByRole("radio", { name: /^Resale transactions/ }).checked).toBe(true);
   expect(datasets.queryByText("null")).toBeNull();
+});
+
+test("a saved change that left the station summary stale says so", async () => {
+  const fetcher = mockAdmin();
+  const base = fetcher.getMockImplementation();
+  const warning = "The change was saved, but the MRT station summary could not be refreshed.";
+  fetcher.mockImplementation((url, options = {}) => (options.method === "DELETE"
+    ? Promise.resolve(response({ id: 1, deleted: true, warning }))
+    : base(url, options)));
+  render(<BrowserRouter><App /></BrowserRouter>);
+  await screen.findByLabelText("Password");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open record" }));
+  await screen.findByLabelText("Resale price (S$)");
+  fireEvent.click(screen.getByLabelText(/I confirm deletion/));
+  fireEvent.click(screen.getByRole("button", { name: "Delete record" }));
+  expect(await screen.findByText(`Record deleted. ${warning}`)).toBeTruthy();
 });

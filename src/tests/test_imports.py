@@ -14,6 +14,8 @@ from hdbms.models.schema import Base, ResaleTransaction, School
 from hdbms.services.imports import Importer, prepare_amenities
 from hdbms.services.source_data import example_record
 
+from conftest import RecordingMongo
+
 
 def test_small_snapshot_import_and_rerun(tmp_path, transaction, school):
     property_row = example_record("properties")
@@ -70,3 +72,16 @@ def test_amenity_import_reads_utf8_text(tmp_path):
     assert (
         documents[0]["properties"]["NAME"] == "Market\N{NO-BREAK SPACE}Centre"
     )
+
+
+def test_exit_import_rebuilds_the_station_summary_before_completing():
+    mongo = RecordingMongo()
+    repository = ImportRepository(SimpleNamespace(mongo=mongo))
+
+    repository.amenities("mrt_exits", "digest", [{"source_id": 1}])
+
+    calls = [(name, method) for name, method, _ in mongo.calls]
+    rebuild = calls.index(("mrt_exits", "aggregate"))
+    assert calls[rebuild + 1] == ("station_summary", "create_index")
+    assert calls[-1] == ("import_runs", "update_one")
+    assert rebuild < len(calls) - 1

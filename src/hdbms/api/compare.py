@@ -2,13 +2,13 @@
 
 from flask import Blueprint, current_app, request
 
-from hdbms.api.nearby import _radius_m
+from hdbms.api.nearby import radius_m
 from hdbms.api.transactions import (
     MAX_ID,
     InvalidQuery,
-    _not_found,
+    not_found,
     _sale_detail,
-    _whole_number,
+    whole_number,
 )
 
 
@@ -26,17 +26,17 @@ def compare_sales():
     if not 1 <= len(parts) <= 4:
         raise InvalidQuery("Select one to four past sales.")
     identifiers = [
-        _whole_number("ids", value, minimum=1, maximum=MAX_ID)
+        whole_number("ids", value, minimum=1, maximum=MAX_ID)
         for value in parts
     ]
     if len(set(identifiers)) != len(identifiers):
         raise InvalidQuery("Selected past sales must be distinct.")
-    radius = _radius_m(request.args)
+    radius = radius_m(request.args)
 
     analysis = current_app.extensions["hdbms_analysis"]()
     selected = analysis.compare_selected(identifiers, radius)
     if selected is None:
-        return _not_found(
+        return not_found(
             "sale_not_found", "A selected past sale was not found."
         )
     items = []

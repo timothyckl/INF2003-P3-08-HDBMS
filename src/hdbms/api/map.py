@@ -2,7 +2,7 @@
 
 from flask import Blueprint, current_app, request
 
-from hdbms.api.transactions import InvalidQuery, _filters_and_page
+from hdbms.api.transactions import InvalidQuery, filters_and_page
 from hdbms.models.records import SearchFilters
 
 
@@ -37,7 +37,7 @@ def points():
     arguments.pop("scope", None)
     if "page" in arguments or "page_size" in arguments:
         raise InvalidQuery("Map data does not accept pagination parameters.")
-    filters, _, _ = _filters_and_page(arguments)
+    filters, _, _ = filters_and_page(arguments)
     if scope == "all" and filters != SearchFilters():
         raise InvalidQuery("scope=all does not accept sale filters.")
 

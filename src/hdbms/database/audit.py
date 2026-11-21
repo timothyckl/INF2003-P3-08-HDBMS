@@ -8,6 +8,7 @@ from hdbms.models.schema import (
     ContractTown,
     DwellingStock,
     ImportRun,
+    Language,
     PropertyInformation,
     ResaleTown,
     ResaleTransaction,
@@ -97,6 +98,9 @@ class AuditRepository:
                     )
                     .select_from(SchoolLeader)
                     .join(School)
+                ).all(),
+                "language": session.execute(
+                    select(Language.language_code)
                 ).all(),
                 "school_language": session.execute(
                     select(

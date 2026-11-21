@@ -109,6 +109,8 @@ def test_words_match_address_prefixes_and_flat_types(sales):
         ("406A", "EXECUTIVE", 140)
     ]
     assert [row[0] for row in addresses(sales, "ang mo")] == ["406", "406"]
+    # Address words match per block; flat-model words still match per sale.
+    assert addresses(sales, "apartment bedok") == [("90", "3 ROOM", 70)]
 
 
 def test_numbers_rank_exact_places_before_nearest_areas(sales):
@@ -169,16 +171,20 @@ class Places:
         self.documents = documents
         self.fail = fail
 
-    def find(self, *_):
+    def aggregate(self, _pipeline):
         if self.fail:
             raise ConnectionFailure("mongo-down")
-        return list(self.documents)
+        return iter(self.documents)
 
 
-def exit_document(latitude, longitude):
+def station_document(*points):
+    """A stored station summary row: one MultiPoint of its exits."""
     return {
-        "properties": {"STATION_NA": "KEMBANGAN MRT STATION"},
-        "geometry": {"coordinates": [longitude, latitude]},
+        "name": "KEMBANGAN MRT STATION",
+        "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [[lon, lat] for lat, lon in points],
+        },
     }
 
 
@@ -215,7 +221,7 @@ def places(db, sales):
                 ),
             ]
         )
-    db.mongo = {"mrt_exits": Places(), "hawker_centres": Places()}
+    db.mongo = {"station_summary": Places(), "hawker_centres": Places()}
     return AnalysisService(Queries(db), None, LocationRepository(db))
 
 
@@ -254,8 +260,8 @@ def test_addresses_take_priority_over_place_names(places):
 def test_station_distance_uses_the_nearest_exit(db, places):
     # The second exit is about 2.2 km east. Averaging the two exits would put
     # both Bedok blocks just over 1 km away; the nearest exit keeps them.
-    db.mongo["mrt_exits"] = Places(
-        [exit_document(1.333, 103.9302), exit_document(1.333, 103.9502)]
+    db.mongo["station_summary"] = Places(
+        [station_document((1.333, 103.9302), (1.333, 103.9502))]
     )
     page = places.search_page(SearchFilters(keywords="Kembangan MRT"))
     assert page["place"].kind == "MRT station"
@@ -269,7 +275,7 @@ def test_station_distance_uses_the_nearest_exit(db, places):
 
 def test_school_names_still_resolve_when_mongodb_is_down(db, places):
     db.mongo = {
-        "mrt_exits": Places(fail=True),
+        "station_summary": Places(fail=True),
         "hawker_centres": Places(fail=True),
     }
     assert found(places, "Green Secondary")[0] == ("90", "3 ROOM", 70)

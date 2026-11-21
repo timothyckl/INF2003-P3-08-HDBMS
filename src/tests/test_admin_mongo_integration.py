@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from pymongo import MongoClient
+from pymongo.errors import WriteError
 
 from hdbms.api import create_app
 from hdbms.config import Settings
@@ -36,6 +37,9 @@ def test_admin_mongo_crud_in_disposable_database(db, kind, name_fields):
     try:
         isolated = SimpleNamespace(engine=db.engine, mongo=temporary)
         configure_databases(isolated)
+        # The summary keeps its validator through every $out rebuild.
+        with pytest.raises(WriteError):
+            temporary.station_summary.insert_one({"_id": "X", "name": ""})
         app = create_app(
             admin_repository=RecordRepository(isolated),
             admin_credentials=("admin", "test-password-long"),
@@ -56,10 +60,16 @@ def test_admin_mongo_crud_in_disposable_database(db, kind, name_fields):
             "properties": {"OBJECTID": 987654321, **name_fields},
         }
         path = f"/api/admin/records/{kind}"
+
+        def stations():
+            return sorted(temporary.station_summary.distinct("name"))
+
         assert (
             browser.post(path, json=feature, headers=headers).status_code
             == 201
         )
+        if kind == "mrt_exits":
+            assert stations() == ["TEST STATION"]
         assert (
             browser.get(f"{path}?q=TEST").json["items"][0]["id"] == 987654321
         )
@@ -84,6 +94,8 @@ def test_admin_mongo_crud_in_disposable_database(db, kind, name_fields):
             browser.get(f"{path}/987654321").json["record"]["properties"]
             == feature["properties"]
         )
+        if kind == "mrt_exits":
+            assert stations() == ["UPDATED"]
         feature["geometry"]["coordinates"] = [999, 1.3]
         assert (
             browser.put(
@@ -98,6 +110,8 @@ def test_admin_mongo_crud_in_disposable_database(db, kind, name_fields):
             == 200
         )
         assert browser.get(f"{path}/987654321").status_code == 404
+        assert stations() == []
+        assert "validator" in temporary.station_summary.options()
     finally:
         client.drop_database(database_name)
         client.close()

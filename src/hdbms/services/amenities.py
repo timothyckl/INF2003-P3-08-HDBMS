@@ -1,6 +1,5 @@
 """Combine relational locations and MongoDB proximity results."""
 
-import math
 from typing import Any
 
 from hdbms.models.records import AMENITIES
@@ -12,50 +11,18 @@ COLLECTIONS = (
 )
 
 
-def distance_metres(lat1, lon1, lat2, lon2):
-    a, b = math.radians(lat1), math.radians(lat2)
-    dlat, dlon = b - a, math.radians(lon2 - lon1)
-    h = math.sin(dlat / 2) ** 2 + (
-        math.cos(a) * math.cos(b) * math.sin(dlon / 2) ** 2
-    )
-    return 6371008.8 * 2 * math.asin(math.sqrt(min(1, max(0, h))))
-
-
-def _school_amenities(schools, latitude, longitude, radius):
-    results = []
-    for identifier, name, school_latitude, school_longitude in schools:
-        distance = distance_metres(
-            latitude,
-            longitude,
-            float(school_latitude),
-            float(school_longitude),
+def _school_amenities(schools):
+    return [
+        dict(
+            kind="School",
+            identifier=row.school_id,
+            name=row.school_name,
+            latitude=float(row.latitude),
+            longitude=float(row.longitude),
+            distance_metres=float(row.distance_metres),
         )
-        if distance <= radius:
-            results.append(
-                dict(
-                    kind="School",
-                    identifier=identifier,
-                    name=name,
-                    latitude=float(school_latitude),
-                    longitude=float(school_longitude),
-                    distance_metres=distance,
-                )
-            )
-    return results
-
-
-def _station_summaries(amenities):
-    stations: dict[str, dict] = {}
-    for item in amenities:
-        if "station" in item:
-            stations.setdefault(
-                item["station"],
-                dict(
-                    name=item["station"],
-                    distance_metres=item["distance_metres"],
-                ),
-            )
-    return list(stations.values())
+        for row in schools
+    ]
 
 
 class AmenityService:
@@ -81,21 +48,21 @@ class AmenityService:
             return result
         result["location"] = coordinate
         lat, lon = coordinate["latitude"], coordinate["longitude"]
-        schools, total_schools = self.repository.schools()
+        mapped_schools, total_schools = self.repository.school_coverage()
         result["school_coordinate_coverage"] = dict(
             total=total_schools,
-            mapped=len(schools),
-            unmapped=total_schools - len(schools),
+            mapped=mapped_schools,
+            unmapped=total_schools - mapped_schools,
         )
-        result["school_coordinates_available"] = bool(schools) or not (
+        result["school_coordinates_available"] = bool(mapped_schools) or not (
             total_schools
         )
         result["amenities"].extend(
-            _school_amenities(schools, lat, lon, radius)
+            _school_amenities(self.repository.schools_within(lat, lon, radius))
         )
-        if len(schools) < total_schools:
+        if mapped_schools < total_schools:
             result["notices"].append(
-                f"{total_schools - len(schools)} schools lack "
+                f"{total_schools - mapped_schools} schools lack "
                 "coordinates; "
                 "school proximity results are incomplete."
             )
@@ -104,6 +71,10 @@ class AmenityService:
                 docs = self.repository.nearby_documents(
                     collection, lon, lat, radius
                 )
+                if collection == "mrt_exits":
+                    result["stations"] = self.repository.nearby_stations(
+                        lon, lat, radius
+                    )
                 result["amenities"].extend(
                     self._document_items(docs, kind, name_field)
                 )
@@ -113,7 +84,6 @@ class AmenityService:
                     f"{kind} data is temporarily unavailable."
                 )
         result["amenities"].sort(key=lambda item: item["distance_metres"])
-        result["stations"] = _station_summaries(result["amenities"])
         result["summary"] = self._summary(result)
         return result
 

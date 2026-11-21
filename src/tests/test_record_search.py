@@ -4,7 +4,7 @@ import pytest
 
 from hdbms.database.records import SALE_COLUMNS
 from hdbms.models.records import SALE_SORTS
-from hdbms.services.keywords import parse_record_search
+from hdbms.services.keywords import InvalidSearch, parse_record_search
 
 
 def test_road_words_match_either_form():
@@ -69,10 +69,39 @@ def test_other_month_formats_stay_words(text):
 
 
 def test_other_datasets_only_search_words():
-    search = parse_record_search("Jun 2021 300,000")
+    search = parse_record_search("Jun 2021 300,000 #7")
     assert search.months == () and search.prices == ()
-    assert search.words == (("JUN",), ("2021",), ("300",), ("000",))
+    assert search.sale_ids == ()
+    assert search.words == (
+        ("JUN",),
+        ("2021",),
+        ("300",),
+        ("000",),
+        ("7",),
+    )
 
 
 def test_every_sort_has_an_order():
     assert set(SALE_COLUMNS) == set(SALE_SORTS)
+
+
+@pytest.mark.parametrize(
+    "text", ["#214086", "Sale #214086", "sale#214086", "# 214086"]
+)
+def test_sale_numbers_are_written_with_a_hash(text):
+    search = parse_record_search(text, sales=True)
+    assert search.sale_ids == (214086,)
+    assert search.words == () and search.prices == ()
+
+
+def test_plain_numbers_stay_prices_or_address_numbers():
+    search = parse_record_search("214086 406 #12 Jan 2017", sales=True)
+    assert search.sale_ids == (12,)
+    assert search.prices == (214086.0,)
+    assert search.months == ("2017-01",)
+    assert search.words == (("406",),)
+
+
+def test_a_sale_number_beyond_any_record_is_rejected():
+    with pytest.raises(InvalidSearch, match="too large"):
+        parse_record_search("#" + "9" * 20, sales=True)

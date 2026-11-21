@@ -8,15 +8,21 @@ from flask import Blueprint, current_app, request, session
 from hdbms.api.transactions import (
     MAX_ID,
     InvalidQuery,
-    _filters_and_page,
-    _whole_number,
+    filters_and_page,
+    not_found,
+    whole_number,
 )
+from hdbms.errors import StaleSummary
 from hdbms.models.records import FILES, SALE_SORTS, SORT_ORDERS
 from hdbms.services.administration import AdministrationService
 from hdbms.services.auth import AuthService
 
 
 admin = Blueprint("admin", __name__)
+SUMMARY_WARNING = (
+    "The change was saved, but the MRT station summary could not be "
+    "refreshed. Run python -m hdbms.cli setup to rebuild it."
+)
 
 
 def _auth():
@@ -61,7 +67,7 @@ def _kind(kind):
 
 
 def _identifier(value):
-    return _whole_number("id", value, minimum=1, maximum=MAX_ID)
+    return whole_number("id", value, minimum=1, maximum=MAX_ID)
 
 
 @admin.get("/session")
@@ -130,8 +136,8 @@ def browse(kind):
     text = arguments.pop("q", "")
     if text != text.strip() or len(text) > 100:
         raise InvalidQuery("Search text must be at most 100 characters.")
-    page = _whole_number("page", arguments.pop("page", "1"), minimum=1)
-    page_size = _whole_number(
+    page = whole_number("page", arguments.pop("page", "1"), minimum=1)
+    page_size = whole_number(
         "page_size", arguments.pop("page_size", "20"), minimum=1, maximum=50
     )
     sort = arguments.pop("sort", "id")
@@ -142,7 +148,7 @@ def browse(kind):
         raise InvalidQuery("order must be asc or desc.")
     filters = None
     if kind == "transactions":
-        filters = _filters_and_page(arguments)[0]
+        filters = filters_and_page(arguments)[0]
     elif arguments or (sort, order) != ("id", "asc"):
         raise InvalidQuery("Only resale transactions have filters or sorts.")
     items, has_more = service.browse(
@@ -173,9 +179,7 @@ def read(kind, identifier):
         record = service.read(kind, record_id)
     except ValueError as exc:
         if str(exc) == "Record not found.":
-            return {
-                "error": {"code": "not_found", "message": "Record not found."}
-            }, 404
+            return not_found("not_found", "Record not found.")
         raise
     return {"kind": kind, "id": record_id, "record": record}
 
@@ -203,9 +207,7 @@ def update(kind, identifier):
         service.save(kind, _json_object(), record_id)
     except ValueError as exc:
         if str(exc) == "Record not found.":
-            return {
-                "error": {"code": "not_found", "message": "Record not found."}
-            }, 404
+            return not_found("not_found", "Record not found.")
         raise
     return {"kind": kind, "id": record_id}
 
@@ -225,11 +227,22 @@ def delete(kind, identifier):
         service.remove(kind, record_id, confirmed=True)
     except ValueError as exc:
         if str(exc) == "Record not found.":
-            return {
-                "error": {"code": "not_found", "message": "Record not found."}
-            }, 404
+            return not_found("not_found", "Record not found.")
         raise
     return {"kind": kind, "id": record_id, "deleted": True}
+
+
+@admin.errorhandler(StaleSummary)
+def saved_with_stale_summary(exc):
+    """The change was saved; only the derived station summary is stale."""
+    body = {
+        "kind": (request.view_args or {}).get("kind"),
+        "id": exc.identifier,
+        "warning": SUMMARY_WARNING,
+    }
+    if request.method == "DELETE":
+        body["deleted"] = True
+    return body, 201 if request.method == "POST" else 200
 
 
 @admin.errorhandler(PermissionError)

@@ -136,3 +136,14 @@ def test_sale_details_adds_address_property_facts_and_measures(db):
     assert bare.property_block_id is None
     assert bare.total_dwelling_units is None
     assert float(bare.price_per_sqm) == 4000
+
+
+def test_setup_adds_indexes_missing_from_an_existing_table(db):
+    from hdbms.database.setup import initialise_relational
+
+    name = "ix_resale_transaction_resale_price"
+    with db.engine.begin() as connection:
+        connection.exec_driver_sql(f"DROP INDEX {name}")
+        initialise_relational(connection)
+        indexes = inspect(connection).get_indexes("resale_transaction")
+    assert name in {index["name"] for index in indexes}

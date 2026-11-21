@@ -119,3 +119,14 @@ test("empty, invalid, and database errors have separate feedback", async () => {
   expect(await screen.findByText("Trends are unavailable")).toBeTruthy();
   expect(screen.queryByText("private server detail")).toBeNull();
 });
+
+test("monthly figures show each month's median change from the month above", async () => {
+  const february = { ...monthRow, month: "2025-02", median_price: 502250, median_change_percent: 2.5 };
+  mockApi({ month: [{ ...monthRow, median_change_percent: null }, february], town: [townRow] });
+  render(<BrowserRouter><App /></BrowserRouter>);
+  const table = await screen.findByRole("table", {}, { timeout: 10000 });
+  expect(within(table).getByRole("columnheader", { name: "Monthly change" })).toBeTruthy();
+  const [, january, feb] = within(table).getAllByRole("row");
+  expect(within(january).getByText("–")).toBeTruthy();
+  expect(within(feb).getByText("+2.5%")).toBeTruthy();
+});

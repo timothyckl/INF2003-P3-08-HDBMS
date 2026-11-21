@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from hdbms.config import ROOT, Settings
 from hdbms.database.audit import AuditRepository
+from hdbms.database.comparison import AmenityComparison
 from hdbms.database.connections import Database
 from hdbms.database.imports import ImportRepository
 from hdbms.database.locations import LocationRepository
@@ -44,6 +45,12 @@ def _build_parser():
         "benchmark", help="Measure the main read-only database workflows."
     )
     benchmark.add_argument("--runs", type=int, default=5)
+    benchmark.add_argument(
+        "--throughput-seconds",
+        type=int,
+        default=5,
+        help="Seconds per throughput run; 0 skips throughput.",
+    )
     backfill = sub.add_parser(
         "backfill-2022", help="Append verified missing 2022 transactions."
     )
@@ -149,7 +156,9 @@ def _benchmark(args, _settings, db, _parser):
     queries = Queries(db)
     locations = LocationRepository(db)
     analysis = AnalysisService(queries, None, locations)
-    report = BenchmarkService(queries, locations, analysis).run(args.runs)
+    report = BenchmarkService(
+        queries, locations, analysis, AmenityComparison(db)
+    ).run(args.runs, args.throughput_seconds)
     print("\n".join(report.lines()))
 
 

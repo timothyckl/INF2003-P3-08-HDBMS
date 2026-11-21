@@ -2,7 +2,7 @@
 
 from flask import Blueprint, current_app, request
 
-from hdbms.api.transactions import InvalidQuery, _filters_and_page
+from hdbms.api.transactions import InvalidQuery, filters_and_page
 
 
 trends = Blueprint("trends", __name__)
@@ -20,6 +20,6 @@ def resale_trends():
         raise InvalidQuery("Trends do not accept pagination parameters.")
     if "q" in arguments:
         raise InvalidQuery("Trends do not accept a search term.")
-    filters, _, _ = _filters_and_page(arguments)
+    filters, _, _ = filters_and_page(arguments)
     analysis = current_app.extensions["hdbms_analysis"]()
     return {"by": group, "items": analysis.summaries(filters, by=group)}

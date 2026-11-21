@@ -2,9 +2,11 @@
 
 HDBMS helps you explore **recorded HDB resale transactions**. Its prices are
 past sale prices, not asking prices for homes currently on the market. It can
-compare up to four sales, show mapped blocks and nearby amenities, and summarize
-price trends. The React interface uses a Flask API backed by PostgreSQL and
-MongoDB.
+compare up to four sales, show mapped blocks and nearby amenities, summarize
+price trends, and compare recorded prices at different straight-line
+distances from one school, MRT station, or hawker centre. A signed-in
+administrator can also create, read, update, and delete the source records.
+The React interface uses a Flask API backed by PostgreSQL and MongoDB.
 
 ## Start on a local computer
 
@@ -155,12 +157,17 @@ locations could not be confirmed. A sale at an unmapped block remains in
 Explore search even though
 it cannot have a map marker. A block without recorded sales does not offer a
 sale-detail action. A missing amenity collection is labelled unavailable;
-an available collection with no nearby result shows zero.
+an available collection with no nearby result shows zero. The streets and
+place names under the markers come from an online map service. Without an
+internet connection the map says **Map tiles are unavailable offline**; the
+block and amenity markers still come from the local databases.
 
 ## Compare sales
 
-Use **Add to comparison** on Explore cards or sale details. The dock at the
-bottom of the page shows the selection in order and lets you remove a sale.
+Use **Add to comparison** on Explore cards or sale details. On Explore (the
+list and the map), the dock at the bottom of the page shows the selection in
+order and lets you remove a sale. Other pages keep the selection without the
+dock; the number beside **Compare** in the header shows how many are chosen.
 On a phone, the dock shows only the count; remove a sale from its card or from
 the Compare page. Select up to four distinct sales. The selection lasts through page navigation and normal reloads in the
 same browser tab. Open **Compare** to see prices, sale and property facts, and
@@ -179,7 +186,9 @@ exit. Distances are geographical straight-line distances, not walking routes.
 Open **Trends** to view monthly or town-level summaries. Apply the same
 filters used by Explore, then select **Month** or **Town**. The chart gives a
 visual summary; the figures table lists recorded sale counts, mean and median
-sale prices, and mean price per square metre. **Collapse table** hides the
+sale prices, and mean price per square metre. By month, **Monthly change**
+shows how much each month's median moved from the month listed above it; the
+first month shows a dash. **Collapse table** hides the
 figures table. Months without recorded sales
 appear as gaps. These summaries show associations in historical data and do
 not establish the cause of a price change.
@@ -224,6 +233,8 @@ so `Avenue` finds `AVE`. For resale transactions, the search also accepts a
 price, such as `300,000`, `300000` or `S$300,000`, and a sale month written
 as a month name and a four-digit year, such as `Jan 2017` or
 `December 2021`. Other month forms, such as `2017-01`, are read as numbers.
+A sale number written with `#`, such as `#214086` or `Sale #214086` as
+Explore shows it, finds that sale.
 A number below 10,000 matches a block or street number rather than a price.
 Resale transactions also have **Sort by** (record number, sale month or
 price), with an arrow beside it that switches between ascending and
@@ -246,6 +257,11 @@ records must be unique. Record IDs for editing are selected from the list,
 not typed manually. To delete a record, review it and tick the explicit
 confirmation box. Deletion may also remove owned child records.
 
+MRT stations on Nearby and in place searches come from a station summary
+built from the MRT exits. Creating, editing, or deleting an MRT exit rebuilds
+that summary. If the exit is saved but the summary cannot be rebuilt, the
+notice says so; run `python -m hdbms.cli setup` to rebuild it.
+
 Admin writes change the connected databases. For demonstrations, browse
 records in the imported project databases and perform create/update/delete
 tests only against separate, disposable test databases. Choose **Sign out**
@@ -264,6 +280,8 @@ and CSRF checks for changes even when requests bypass the page.
 - **Map or nearby data unavailable:** Check the map notices and source status.
   Unresolved block coordinates and failed amenity collections do not delete
   sale records.
+- **Map tiles are unavailable offline:** The background map needs the
+  internet. Reconnect and reload the page; the markers work either way.
 - **Admin sign-in fails:** Check the configured username and password in the
   local `.env`; no default password is supplied.
 

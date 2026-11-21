@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
+from pymongo.errors import ConnectionFailure
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
@@ -79,3 +80,66 @@ def school():
         mothertongue1_code="CHINESE",
         mothertongue2_code="MALAY",
     )
+
+
+class RecordingMongo(dict):
+    """Stands in for a MongoDB database and records every collection call.
+
+    Calls return an empty lookup and an acknowledged one-document write;
+    methods named in ``fail`` raise a connection failure instead.
+    """
+
+    def __init__(self, fail=()):
+        super().__init__()
+        self.calls = []
+        self.fail = set(fail)
+
+    def __missing__(self, name):
+        return _RecordingCollection(self, name)
+
+
+class _RecordingCollection:
+    RESULTS = {"find_one": None, "estimated_document_count": 0}
+
+    def __init__(self, mongo, name):
+        self.mongo = mongo
+        self.name = name
+
+    def __getattr__(self, method):
+        def call(*args, **_):
+            self.mongo.calls.append((self.name, method, args))
+            if method in self.mongo.fail:
+                raise ConnectionFailure("mongo-secret")
+            return self.RESULTS.get(
+                method, SimpleNamespace(matched_count=1, deleted_count=1)
+            )
+
+        return call
+
+
+class AmenityCollection:
+    """Stands in for a MongoDB collection in the nearby pipelines.
+
+    Items carry their distance; $geoNear's radius keeps the near ones.
+    """
+
+    def __init__(self, items=(), unavailable=False):
+        self.items = items
+        self.unavailable = unavailable
+        self.pipelines = []
+
+    def aggregate(self, pipeline):
+        self.pipelines.append(pipeline)
+        if self.unavailable:
+            raise ConnectionFailure("mongo-secret")
+        radius = pipeline[0]["$geoNear"]["maxDistance"]
+        return iter(
+            sorted(
+                (
+                    item
+                    for item in self.items
+                    if item["distance_metres"] <= radius
+                ),
+                key=lambda item: item["distance_metres"],
+            )
+        )

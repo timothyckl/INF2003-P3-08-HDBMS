@@ -3,7 +3,6 @@ import logging
 import pytest
 import requests
 
-from hdbms.services.amenities import distance_metres
 from hdbms.services.geocoding import Geocoder, normalise_address
 
 
@@ -39,11 +38,6 @@ def block_candidate(
         LATITUDE="1.3",
         LONGITUDE=longitude,
     )
-
-
-def test_geographical_distance():
-    assert distance_metres(1.3, 103.8, 1.3, 103.8) == 0
-    assert distance_metres(0, 0, 0, 1) == pytest.approx(111195, rel=0.001)
 
 
 def test_abbreviated_road_matching():

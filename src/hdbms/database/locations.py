@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 
 from hdbms.database.connections import translate_errors
 from hdbms.database.queries import searchable, word_match
+from hdbms.models.records import STATION_SUMMARY
 from hdbms.models.schema import (
     BlockCoordinate,
     HdbBlock,
@@ -19,6 +20,61 @@ from hdbms.models.schema import (
     block_address,
     school_profile,
 )
+
+
+EARTH_RADIUS_METRES = 6371008.8
+# One document per MRT station: its exits, and all their points as one
+# MultiPoint, so $geoNear measures a station by its nearest exit (MI-10).
+STATION_SUMMARY_PIPELINE = [
+    {"$sort": {"source_id": 1}},
+    {
+        "$group": {
+            "_id": "$properties.STATION_NA",
+            "exits": {
+                "$push": {
+                    "source_id": "$source_id",
+                    "exit_code": "$properties.EXIT_CODE",
+                }
+            },
+            "coordinates": {"$push": "$geometry.coordinates"},
+        }
+    },
+    {
+        "$project": {
+            "name": "$_id",
+            "exits": 1,
+            "geometry": {"type": "MultiPoint", "coordinates": "$coordinates"},
+        }
+    },
+    {"$out": STATION_SUMMARY},
+]
+
+
+def refresh_station_summary(mongo):
+    """Rebuild the stored station summary from the MRT exits.
+
+    Refresh rule: run after setup, after an MRT exit import, and after every
+    admin change to an exit. $out swaps in the whole new collection at once,
+    so a station whose last exit is removed disappears and readers never see
+    a half-built summary.
+    """
+    mongo["mrt_exits"].aggregate(STATION_SUMMARY_PIPELINE)
+    mongo[STATION_SUMMARY].create_index([("geometry", "2dsphere")])
+
+
+def great_circle_metres(
+    latitude_column,
+    longitude_column,
+    latitude,
+    longitude,
+    earth_radius=EARTH_RADIUS_METRES,
+):
+    """The haversine distance from a point to stored coordinates, in SQL."""
+    lat1, lat2 = func.radians(latitude), func.radians(latitude_column)
+    north = func.sin((lat2 - lat1) / 2)
+    east = func.sin(func.radians(longitude_column - longitude) / 2)
+    half_chord = north * north + func.cos(lat1) * func.cos(lat2) * east * east
+    return 2 * earth_radius * func.asin(func.sqrt(half_chord))
 
 
 @translate_errors
@@ -47,6 +103,39 @@ class LocationRepository:
                 select(func.count()).select_from(School)
             )
         return schools, total_schools
+
+    def schools_within(self, latitude, longitude, radius):
+        """Mapped schools within the radius, nearest first, with distances.
+
+        The database measures and filters, so only nearby schools return.
+        """
+        s = school_profile.c
+        distance = great_circle_metres(
+            s.latitude, s.longitude, latitude, longitude
+        )
+        with self.db.session() as session:
+            return session.execute(
+                select(
+                    s.school_id,
+                    s.school_name,
+                    s.latitude,
+                    s.longitude,
+                    distance.label("distance_metres"),
+                )
+                .where(s.coordinate_status == "matched", distance <= radius)
+                .order_by(distance, s.school_id)
+            ).all()
+
+    def school_coverage(self):
+        """How many schools there are and how many have a coordinate."""
+        with self.db.session() as session:
+            mapped = session.scalar(
+                select(func.count())
+                .select_from(school_profile)
+                .where(school_profile.c.coordinate_status == "matched")
+            )
+            total = session.scalar(select(func.count()).select_from(School))
+        return mapped, total
 
     @staticmethod
     def name_filter(field, words):
@@ -90,22 +179,36 @@ class LocationRepository:
         ]
 
     def amenities_named(self, collection, words):
-        """MRT exits by station name, or hawker centres by name."""
-        field = {"mrt_exits": "STATION_NA", "hawker_centres": "NAME"}[
-            collection
-        ]
-        documents = self.db.mongo[collection].find(
-            self.name_filter(f"properties.{field}", words),
-            {"_id": 0, f"properties.{field}": 1, "geometry": 1},
+        """Stations or hawker centres by name, each with its map points.
+
+        A station comes from the stored summary with every exit as a point,
+        so a distance to it is the distance to its nearest exit.
+        """
+        source, field = {
+            "mrt_exits": (STATION_SUMMARY, "name"),
+            "hawker_centres": ("hawker_centres", "properties.NAME"),
+        }[collection]
+        documents = self.db.mongo[source].aggregate(
+            [
+                {"$match": self.name_filter(field, words)},
+                {"$project": {"_id": 0, "name": f"${field}", "geometry": 1}},
+            ]
         )
-        return [
-            dict(
-                name=document["properties"][field],
-                latitude=document["geometry"]["coordinates"][1],
-                longitude=document["geometry"]["coordinates"][0],
+        rows = []
+        for document in documents:
+            geometry = document["geometry"]
+            points = (
+                [geometry["coordinates"]]
+                if geometry["type"] == "Point"
+                else geometry["coordinates"]
             )
-            for document in documents
-        ]
+            rows.append(
+                dict(
+                    name=document["name"],
+                    points=[(lat, lon) for lon, lat in points],
+                )
+            )
+        return rows
 
     def amenity_names(self, collection):
         """Distinct MRT station or hawker-centre names for selection."""
@@ -126,6 +229,18 @@ class LocationRepository:
                 self._nearby_pipeline(lon, lat, radius)
             )
         )
+
+    def nearby_stations(self, lon, lat, radius):
+        """Stations with an exit within the radius, nearest first.
+
+        $geoNear on each station's MultiPoint measures to its nearest exit,
+        so exits stay distinct records while stations count once (MI-10).
+        """
+        pipeline = self._nearby_pipeline(lon, lat, radius) + [
+            {"$sort": {"distance_metres": 1, "_id": 1}},
+            {"$project": {"_id": 0, "name": 1, "distance_metres": 1}},
+        ]
+        return list(self.db.mongo[STATION_SUMMARY].aggregate(pipeline))
 
     def explain_nearby(self, collection, lon, lat, radius):
         """Return safe summary values from the MongoDB execution plan."""

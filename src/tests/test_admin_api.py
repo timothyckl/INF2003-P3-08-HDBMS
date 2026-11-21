@@ -1,5 +1,7 @@
 """Administrator HTTP contracts over isolated in-memory records."""
 
+from types import SimpleNamespace
+
 import pytest
 from pymongo.errors import ConnectionFailure, DuplicateKeyError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -8,6 +10,8 @@ from hdbms.api import create_app
 from hdbms.database.connections import translate_errors
 from hdbms.database.records import RecordRepository
 from hdbms.services.source_data import example_record
+
+from conftest import RecordingMongo
 
 
 @pytest.fixture
@@ -240,6 +244,11 @@ def test_transactions_filter_search_and_sort(app, transaction):
     assert found("q=Ang+Mo+Kio+Avenue+10&price_min=250000") == ids[1:]
     assert found("q=Jun+2021&town=ANG%20MO%20KIO") == ids[1:]
     assert found("q=232%2C000&sort=month&order=desc") == ids[:1]
+    assert found(f"q=%23{ids[1]}") == ids[1:]
+    assert found(f"q=Sale+%23{ids[1]}+Jun+2021") == ids[1:]
+    assert found(f"q=%23{ids[1]}+Jan+2017") == []
+    too_large = client.get(f"{path}?q=%23" + "9" * 20)
+    assert too_large.status_code == 422
     reversed_months = client.get(f"{path}?month_from=2021-06&month_to=2017-01")
     assert reversed_months.status_code == 422
     assert reversed_months.json["error"]["message"] == (
@@ -292,3 +301,38 @@ def test_admin_and_analysis_share_one_lazy_database(monkeypatch):
         assert app.extensions["hdbms_admin_repository"]() is repository
         assert app.extensions["hdbms_analysis"]() is analysis
     assert len(created) == 1
+
+
+def test_exit_changes_report_a_stale_station_summary_as_saved():
+    mongo = RecordingMongo(fail={"aggregate"})
+    client = create_app(
+        admin_repository=RecordRepository(SimpleNamespace(mongo=mongo)),
+        admin_credentials=("admin", "test-password-long"),
+        secret_key="isolated-test-secret",
+    ).test_client()
+    headers = {"X-CSRF-Token": sign_in(client)}
+    feature = {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [103.8, 1.3]},
+        "properties": {
+            "OBJECTID": 987654321,
+            "STATION_NA": "TEST STATION",
+            "EXIT_CODE": "A",
+        },
+    }
+    path = "/api/admin/records/mrt_exits"
+
+    created = client.post(path, json=feature, headers=headers)
+    updated = client.put(f"{path}/987654321", json=feature, headers=headers)
+    deleted = client.delete(
+        f"{path}/987654321", json={"confirmed": True}, headers=headers
+    )
+
+    assert [created.status_code, updated.status_code] == [201, 200]
+    assert deleted.status_code == 200 and deleted.json["deleted"] is True
+    for response in (created, updated, deleted):
+        assert response.json["id"] == 987654321
+        assert "station summary could not be refreshed" in (
+            response.json["warning"]
+        )
+        assert "mongo-secret" not in response.get_data(as_text=True)

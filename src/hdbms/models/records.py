@@ -67,6 +67,8 @@ ROAD_WORDS = {
 }
 
 AMENITIES = ("hawker_centres", "mrt_exits")
+# A stored summary built from mrt_exits: one document per MRT station.
+STATION_SUMMARY = "station_summary"
 # Administrator browsing of resale transactions sorts by one of these fields,
 # in ascending or descending order; record number ascending is the default.
 SALE_SORTS = ("id", "month", "price")

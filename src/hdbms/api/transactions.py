@@ -77,7 +77,7 @@ class InvalidQuery(ValueError):
     """A query parameter has an invalid name or representation."""
 
 
-def _whole_number(name, value, minimum=0, maximum=None):
+def whole_number(name, value, minimum=0, maximum=None):
     if not re.fullmatch(r"\d+", value):
         raise InvalidQuery(f"{name} must be a whole number.")
     try:
@@ -117,12 +117,12 @@ def _filter_value(name, value):
     if name in DECIMAL_FILTERS:
         return _decimal_number(name, value)
     if name in INTEGER_FILTERS:
-        return _whole_number(name, value)
+        return whole_number(name, value)
     if name == "residential":
         if value not in {"true", "false"}:
             raise InvalidQuery("residential must be true or false.")
         return value == "true"
-    return _whole_number(
+    return whole_number(
         name,
         value,
         minimum=1,
@@ -130,7 +130,7 @@ def _filter_value(name, value):
     )
 
 
-def _filters_and_page(args):
+def filters_and_page(args):
     values = {}
     for name, items in args.lists():
         if name not in ALLOWED:
@@ -169,7 +169,7 @@ def _sale_detail(row):
     }
 
 
-def _not_found(code, message):
+def not_found(code, message):
     return {"error": {"code": code, "message": message}}, 404
 
 
@@ -179,7 +179,7 @@ def search_transactions():
     sorts = arguments.poplist("sort")
     if len(sorts) > 1 or (sorts and sorts[0] not in EXPLORE_SORTS):
         raise InvalidQuery(f"sort must be one of {', '.join(EXPLORE_SORTS)}.")
-    filters, page, page_size = _filters_and_page(arguments)
+    filters, page, page_size = filters_and_page(arguments)
     analysis = current_app.extensions["hdbms_analysis"]()
     result = analysis.search_page(
         filters, page, page_size, sorts[0] if sorts else None
@@ -201,13 +201,13 @@ def search_transactions():
 
 @transactions.get("/transactions/<sale_id>")
 def transaction_detail(sale_id):
-    identifier = _whole_number("sale_id", sale_id, minimum=1, maximum=MAX_ID)
+    identifier = whole_number("sale_id", sale_id, minimum=1, maximum=MAX_ID)
     if request.args:
         raise InvalidQuery("Sale details do not accept query parameters.")
     analysis = current_app.extensions["hdbms_analysis"]()
     rows = analysis.selected([identifier])
     if not rows:
-        return _not_found("sale_not_found", "Past sale not found.")
+        return not_found("sale_not_found", "Past sale not found.")
     detail = _sale_detail(rows[0])
     if detail["property"] is not None:
         detail["property"]["dwelling_mix"] = analysis.dwelling_mix(
@@ -221,27 +221,27 @@ def price_distribution():
     arguments = request.args.copy()
     if {"page", "page_size"} & set(arguments):
         raise InvalidQuery("The price distribution is not paginated.")
-    filters, _, _ = _filters_and_page(arguments)
+    filters, _, _ = filters_and_page(arguments)
     analysis = current_app.extensions["hdbms_analysis"]()
     return analysis.price_distribution(filters)
 
 
 @transactions.get("/blocks/<block_id>/sales")
 def block_sales(block_id):
-    identifier = _whole_number("block_id", block_id, minimum=1, maximum=MAX_ID)
+    identifier = whole_number("block_id", block_id, minimum=1, maximum=MAX_ID)
     scopes = request.args.getlist("scope")
     if len(scopes) > 1 or (scopes and scopes[0] not in {"matching", "all"}):
         raise InvalidQuery("scope must be matching or all.")
     scope = scopes[0] if scopes else "matching"
     arguments = request.args.copy()
     arguments.pop("scope", None)
-    filters, page, page_size = _filters_and_page(arguments)
+    filters, page, page_size = filters_and_page(arguments)
     if scope == "all" and filters != SearchFilters():
         raise InvalidQuery("scope=all does not accept sale filters.")
     analysis = current_app.extensions["hdbms_analysis"]()
     result = analysis.block_sales(identifier, filters, page, page_size)
     if result is None:
-        return _not_found("block_not_found", "HDB block not found.")
+        return not_found("block_not_found", "HDB block not found.")
     return {
         "block": result["block"],
         "scope": scope,

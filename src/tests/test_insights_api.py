@@ -186,9 +186,9 @@ class NamedPlaces:
             "MRT" in alternatives for alternatives in words
         ):
             return []
+        # One stored station summary row with each exit as a point.
         return [
-            {"name": "TEST MRT", "latitude": 1.31, "longitude": 103.81},
-            {"name": "TEST MRT", "latitude": 1.32, "longitude": 103.82},
+            {"name": "TEST MRT", "points": [(1.31, 103.81), (1.32, 103.82)]}
         ]
 
 

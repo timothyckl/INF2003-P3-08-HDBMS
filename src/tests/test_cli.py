@@ -193,19 +193,26 @@ def test_benchmark_command_is_read_only_and_prints_report(
         ),
     )
 
+    monkeypatch.setattr(
+        cli,
+        "AmenityComparison",
+        lambda db: (calls.append(db), "comparison")[1],
+    )
+
     class Benchmark:
-        def __init__(self, queries, locations, analysis):
+        def __init__(self, queries, locations, analysis, comparison):
             assert queries == "queries"
             assert locations == "locations"
             assert analysis == ("queries", None, "locations")
+            assert comparison == "comparison"
 
-        def run(self, runs):
-            assert runs == 3
+        def run(self, runs, throughput_seconds):
+            assert (runs, throughput_seconds) == (3, 5)
             return SimpleNamespace(lines=lambda: ["benchmark complete"])
 
     monkeypatch.setattr(cli, "BenchmarkService", Benchmark)
 
     assert cli.main() is None
     assert capsys.readouterr().out == "benchmark complete\n"
-    assert calls == [cli_database, cli_database]
+    assert calls == [cli_database] * 3
     assert cli_database.closed

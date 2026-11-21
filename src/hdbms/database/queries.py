@@ -178,19 +178,25 @@ class Queries:
             raise ValueError("Unknown summary grouping.")
         s = sale_details.c
         group = s.registration_month if by == "month" else s.town
-        statement = (
-            self.joined(
-                select(
-                    group.label(by),
-                    func.count().label("transactions"),
-                    func.avg(s.resale_price).label("mean_price"),
-                    func.percentile_cont(0.5)
-                    .within_group(s.resale_price)
-                    .label("median_price"),
-                    func.avg(s.price_per_sqm).label("mean_price_per_sqm"),
-                ),
-                filters,
+        median = func.percentile_cont(0.5).within_group(s.resale_price)
+        columns = [
+            group.label(by),
+            func.count().label("transactions"),
+            func.avg(s.resale_price).label("mean_price"),
+            median.label("median_price"),
+            func.avg(s.price_per_sqm).label("mean_price_per_sqm"),
+        ]
+        if by == "month":
+            # A window function: each month reads the previous listed
+            # month's median, so the change is computed in the same query.
+            previous = func.lag(median).over(order_by=group)
+            columns.append(
+                ((median - previous) / previous * 100).label(
+                    "median_change_percent"
+                )
             )
+        statement = (
+            self.joined(select(*columns), filters)
             .group_by(group)
             .order_by(group)
         )
@@ -492,17 +498,30 @@ class KeywordSearch:
     def __init__(self, keywords, near=()):
         self.keywords = keywords
         self.near = near
-        s = sale_details.c
-        address = (s.blk_no, s.street_name, func.coalesce(s.town, ""))
-        self.address = searchable(address)
-        self.text = searchable((*address, s.flat_type, s.flat_model))
+        a, s = block_address.c, sale_details.c
+        # An address is built once per block, not once per sale.
+        self.address = searchable(
+            (a.blk_no, a.street_name, func.coalesce(a.town, ""))
+        )
+        self.flat = searchable((s.flat_type, s.flat_model))
 
     @classmethod
     def of(cls, filters):
         return cls(filters.terms, filters.near)
 
+    @staticmethod
+    def _in_blocks(condition):
+        """Sales in the blocks whose address meets the condition."""
+        return sale_details.c.block_id.in_(
+            select(block_address.c.block_id).where(condition)
+        )
+
     def _word(self, alternatives, whole=False):
-        return word_match(self.text, alternatives, whole)
+        """The word starts a word of the sale's address or flat."""
+        return or_(
+            self._in_blocks(word_match(self.address, alternatives, whole)),
+            word_match(self.flat, alternatives, whole),
+        )
 
     def _distances(self):
         """Each block's flat-earth squared metres to each place point.
@@ -533,14 +552,16 @@ class KeywordSearch:
         if not number.is_integer():
             return None
         digits = str(int(number))
-        block = func.upper(sale_details.c.blk_no)
-        return or_(
-            self.address.like(f"% {digits} %"),
-            and_(
-                func.length(block) == len(digits) + 1,
-                func.substr(block, 1, len(digits)) == digits,
-                func.substr(block, len(digits) + 1, 1).between("A", "Z"),
-            ),
+        block = func.upper(block_address.c.blk_no)
+        return self._in_blocks(
+            or_(
+                self.address.like(f"% {digits} %"),
+                and_(
+                    func.length(block) == len(digits) + 1,
+                    func.substr(block, 1, len(digits)) == digits,
+                    func.substr(block, len(digits) + 1, 1).between("A", "Z"),
+                ),
+            )
         )
 
     @staticmethod

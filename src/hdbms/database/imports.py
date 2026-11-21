@@ -5,11 +5,13 @@ from datetime import datetime, timezone
 from pymongo import UpdateOne
 from sqlalchemy import func, insert, select
 
+from hdbms.database.locations import refresh_station_summary
 from hdbms.models.schema import (
     ContractTown,
     DwellingStock,
     HdbBlock,
     ImportRun,
+    Language,
     PropertyInformation,
     ResaleTown,
     ResaleTransaction,
@@ -226,6 +228,20 @@ class ImportRepository:
             School.school_id,
             School.school_name,
         )
+        bulk(
+            session,
+            Language,
+            [
+                dict(language_code=code)
+                for code in sorted(
+                    {
+                        item["language_code"]
+                        for *_, languages in school_rows
+                        for item in languages
+                    }
+                )
+            ],
+        )
         for model, position in (
             (SchoolContact, 2),
             (SchoolLeader, 3),
@@ -278,6 +294,9 @@ class ImportRepository:
                 ],
                 ordered=True,
             )
+        if name == "mrt_exits":
+            # Before "complete", so a failed rebuild is retried on rerun.
+            refresh_station_summary(self.db.mongo)
         ledger.update_one(
             {"_id": name},
             {

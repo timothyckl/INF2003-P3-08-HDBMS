@@ -63,15 +63,14 @@ class AnalysisService:
             except DatabaseUnavailable:
                 mongo_unavailable = True
                 continue  # PostgreSQL schools still resolve without MongoDB.
-            # MRT exits stay separate points so distance uses the nearest one.
+            # A station keeps every exit as a point, so distance uses the
+            # nearest one; hawker centres sharing a name join one place.
             rows.sort(key=itemgetter("name"))
             places += [
                 Place(
                     name,
                     kind,
-                    tuple(
-                        (row["latitude"], row["longitude"]) for row in group
-                    ),
+                    tuple(point for row in group for point in row["points"]),
                 )
                 for name, group in groupby(rows, key=itemgetter("name"))
             ]

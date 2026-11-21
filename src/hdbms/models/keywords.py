@@ -19,7 +19,8 @@ class Keywords:
 
 @dataclass(frozen=True)
 class RecordSearch:
-    """Administrator search: name or address words, sale prices and months.
+    """Administrator search: name or address words, sale prices and months,
+    and sale numbers written as #214086.
 
     Every term must match. Months use YYYY-MM.
     """
@@ -27,6 +28,7 @@ class RecordSearch:
     words: tuple[tuple[str, ...], ...] = ()
     prices: tuple[float, ...] = ()
     months: tuple[str, ...] = ()
+    sale_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

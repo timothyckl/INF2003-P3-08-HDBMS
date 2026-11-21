@@ -94,12 +94,27 @@ class SchoolLeader(Base):
     )
 
 
+# Named so setup can tell whether a database made before the lookup existed
+# already has it.
+LANGUAGE_LINK = "school_language_language_code_fkey"
+
+
+class Language(Base):
+    __tablename__ = "language"
+    language_code: Mapped[str] = mapped_column(String, primary_key=True)
+
+
 class SchoolLanguage(Base):
+    """Junction of the many-to-many between schools and languages."""
+
     __tablename__ = "school_language"
     school_id: Mapped[int] = mapped_column(
         ForeignKey("school.school_id", ondelete="CASCADE"), primary_key=True
     )
-    language_code: Mapped[str] = mapped_column(String, primary_key=True)
+    language_code: Mapped[str] = mapped_column(
+        ForeignKey("language.language_code", name=LANGUAGE_LINK),
+        primary_key=True,
+    )
 
 
 class ContractTown(Base):
@@ -176,11 +191,11 @@ class ResaleTransaction(Base):
     flat_type: Mapped[str]
     storey_lower: Mapped[int]
     storey_upper: Mapped[int]
-    floor_area_sqm: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    floor_area_sqm: Mapped[Decimal] = mapped_column(Numeric(10, 2), index=True)
     flat_model: Mapped[str]
     lease_commence_year: Mapped[int]
     remaining_lease_months: Mapped[int]
-    resale_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    resale_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), index=True)
     __table_args__ = (
         CheckConstraint(
             "registration_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'",

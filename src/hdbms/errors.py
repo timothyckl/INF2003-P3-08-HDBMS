@@ -9,6 +9,14 @@ class DatabaseUnavailable(RuntimeError):
         self.backend = backend
 
 
+class StaleSummary(Exception):
+    """A record change was saved, but its derived summary was not rebuilt."""
+
+    def __init__(self, identifier):
+        super().__init__("The station summary could not be refreshed.")
+        self.identifier = identifier
+
+
 class RecordConflict(Exception):
     """A change conflicted with an existing record or constraint."""
 

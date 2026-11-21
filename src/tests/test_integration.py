@@ -87,7 +87,7 @@ def test_full_source_snapshot_reconciles(database):
         AuditRepository(database), ROOT / "datasets"
     ).run()
     assert report.passed, "\n".join(report.lines())
-    assert len(report.checks) == 48
+    assert len(report.checks) == 53
     assert any("required source values" in note for note in report.notes)
     assert any("Optional source null counts" in note for note in report.notes)
 
@@ -105,7 +105,18 @@ def test_queries_and_source_exceptions(database):
     missing = [r for r in missing if r["blk_no"] == "82"]
     assert missing and all(r["property_block_id"] is None for r in missing)
     assert queries.summaries(SearchFilters(), by="town")
-    assert queries.summaries(SearchFilters())
+    months = queries.summaries(SearchFilters())
+    # LAG() OVER: each month compares its median with the previous one.
+    assert months[0]["median_change_percent"] is None
+    for before, after in zip(months, months[1:]):
+        expected = (
+            (after["median_price"] - before["median_price"])
+            / before["median_price"]
+            * 100
+        )
+        assert after["median_change_percent"] == pytest.approx(
+            expected, abs=0.01
+        )
     with database.session() as session:
         years = session.scalars(
             select(ResaleTransaction.lease_commence_year)
@@ -177,6 +188,48 @@ def test_mongo_nearby_queries(database):
     assert distances[0] == pytest.approx(0, abs=0.01)
     assert distances == sorted(distances)
     assert max(distances) <= 1000
+
+
+def test_stored_stations_sit_at_their_nearest_exit(database):
+    lon, lat = database.mongo.mrt_exits.find_one()["geometry"]["coordinates"]
+    locations = LocationRepository(database)
+    exits = locations.nearby_documents("mrt_exits", lon, lat, 2000)
+    stations = locations.nearby_stations(lon, lat, 2000)
+    nearest: dict[str, float] = {}
+    for item in exits:
+        name = item["properties"]["STATION_NA"]
+        nearest[name] = min(
+            nearest.get(name, item["distance_metres"]),
+            item["distance_metres"],
+        )
+    assert exits and len(stations) == len(nearest) <= len(exits)
+    assert {row["name"]: row["distance_metres"] for row in stations} == (
+        pytest.approx(nearest)
+    )
+    distances = [row["distance_metres"] for row in stations]
+    assert distances == sorted(distances)
+
+
+def test_sql_and_nosql_answer_the_same_proximity_question(database):
+    from sqlalchemy import text
+
+    from hdbms.database.comparison import AmenityComparison
+
+    lon, lat = database.mongo.mrt_exits.find_one()["geometry"]["coordinates"]
+    with AmenityComparison(database) as both:
+        for name in ("hawker_centres", "mrt_exits"):
+            mongo = both.mongo_nearest(name, lon, lat, 3000)
+            sql = both.sql_nearest(name, lon, lat, 3000)
+            assert [key for key, _ in mongo] == [key for key, _ in sql]
+            assert [value for _, value in mongo] == pytest.approx(
+                [value for _, value in sql], abs=0.001
+            )
+            assert both.mongo_count(name, lon, lat, 3000) == len(mongo)
+            assert both.sql_count(name, lon, lat, 3000) == len(sql)
+    with database.engine.connect() as connection:
+        assert not connection.scalar(
+            text("SELECT to_regclass('pg_temp.amenity_point') IS NOT NULL")
+        )
 
 
 def test_nearby_api_combines_existing_postgres_and_mongo_data(database):
@@ -461,7 +514,7 @@ def test_initial_setup_in_rolled_back_schema(database):
             initialise_relational(connection)
             initialise_relational(connection)
             inspector = inspect(connection)
-            assert len(inspector.get_table_names(schema=name)) == 15
+            assert len(inspector.get_table_names(schema=name)) == 16
             assert set(inspector.get_view_names(schema=name)) == {
                 "block_address",
                 "sale_details",

@@ -2,7 +2,7 @@
 
 from flask import Blueprint, current_app, request
 
-from hdbms.api.transactions import InvalidQuery, _filters_and_page, _not_found
+from hdbms.api.transactions import InvalidQuery, filters_and_page, not_found
 from hdbms.services.analysis import PLACE_KINDS
 
 
@@ -34,11 +34,11 @@ def proximity_insights():
     for unsupported in ("q", "page", "page_size"):
         if unsupported in arguments:
             raise InvalidQuery(f"Insights do not accept {unsupported}.")
-    filters, _, _ = _filters_and_page(arguments)
+    filters, _, _ = filters_and_page(arguments)
     analysis = current_app.extensions["hdbms_analysis"]()
     result = analysis.proximity_insights(places[0], filters, kind)
     if result is None:
-        return _not_found(
+        return not_found(
             "place_not_found",
             "No school, MRT station or hawker centre matches that name.",
         )

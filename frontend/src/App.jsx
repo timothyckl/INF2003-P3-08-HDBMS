@@ -93,7 +93,7 @@ function AppContent() {
           <HeaderSearch />
         </div>
       </header>
-      {pathname !== "/admin" && <SelectionBar />}
+      <SelectionBar />
       <main id="main-content">
         <Routes>
           <Route path="/" element={<Explore />} />

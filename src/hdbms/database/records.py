@@ -6,13 +6,18 @@ from pymongo.errors import PyMongoError
 from sqlalchemy import delete, func, select
 
 from hdbms.database.connections import translate_errors
-from hdbms.database.locations import LocationRepository
+from hdbms.database.locations import (
+    LocationRepository,
+    refresh_station_summary,
+)
 from hdbms.database.queries import Queries, searchable, word_match
+from hdbms.errors import StaleSummary
 from hdbms.models.keywords import RecordSearch
 from hdbms.models.schema import (
     ContractTown,
     DwellingStock,
     HdbBlock,
+    Language,
     PropertyInformation,
     ResaleTown,
     ResaleTransaction,
@@ -291,6 +296,9 @@ class RecordRepository:
             location_id=location.location_id, **values
         ).items():
             setattr(school, key, value)
+        for item in languages:
+            if session.get(Language, item["language_code"]) is None:
+                session.add(Language(**item))
         session.flush()
         RecordRepository._replace_school_children(
             session,
@@ -364,7 +372,21 @@ class RecordRepository:
                 {"source_id": identifier}, document
             ).matched_count:
                 raise ValueError("Record not found.")
+        self._refresh_summary(kind, document["source_id"])
         return document["source_id"]
+
+    def _refresh_summary(self, kind, identifier):
+        """Rebuild the station summary after an exit change is saved.
+
+        The change itself stands, so a failed rebuild is reported apart from
+        it: the administrator learns the save worked and how to repair it.
+        """
+        if kind != "mrt_exits":
+            return
+        try:
+            refresh_station_summary(self.db.mongo)
+        except PyMongoError as exc:
+            raise StaleSummary(identifier) from exc
 
     def remove(self, kind, identifier):
         if kind in AMENITIES:
@@ -374,6 +396,7 @@ class RecordRepository:
                 .deleted_count
             ):
                 raise ValueError("Record not found.")
+            self._refresh_summary(kind, identifier)
             return
         if kind not in RELATIONAL:
             raise ValueError("Unknown record type.")
@@ -417,6 +440,7 @@ class RecordRepository:
             *(word_match(address, words) for words in search.words),
             *(s.resale_price == price for price in search.prices),
             *(s.registration_month == month for month in search.months),
+            *(s.resale_id == sale_id for sale_id in search.sale_ids),
         )
         return sales, sale_order(sort, order)
 

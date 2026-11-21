@@ -5,7 +5,6 @@ import weakref
 from types import SimpleNamespace
 
 import pytest
-from pymongo.errors import ConnectionFailure
 from sqlalchemy.exc import SQLAlchemyError
 
 from hdbms.errors import DatabaseUnavailable
@@ -21,21 +20,10 @@ from hdbms.models.schema import (
 from hdbms.services.amenities import AmenityService
 from hdbms.services.analysis import AnalysisService
 
+from conftest import AmenityCollection
 
-class Collection:
-    def __init__(self, items=(), unavailable=False):
-        self.items = items
-        self.unavailable = unavailable
-        self.pipelines = []
 
-    def aggregate(self, pipeline):
-        self.pipelines.append(pipeline)
-        if self.unavailable:
-            raise ConnectionFailure("mongo-secret")
-        radius = pipeline[0]["$geoNear"]["maxDistance"]
-        return (
-            item for item in self.items if item["distance_metres"] <= radius
-        )
+Collection = AmenityCollection
 
 
 @pytest.fixture
@@ -96,6 +84,13 @@ def nearby_data(db):
                     "properties": {"NAME": "TEST HAWKER"},
                     "distance_metres": 300,
                 }
+            ]
+        ),
+        # The stored summary measures each station by its nearest exit.
+        "station_summary": Collection(
+            [
+                {"name": "FIRST STATION", "distance_metres": 100},
+                {"name": "SECOND STATION", "distance_metres": 400},
             ]
         ),
     }
@@ -185,6 +180,7 @@ def test_complete_empty_results_are_zero(nearby_data):
     nearby_data.mongo = {
         "mrt_exits": Collection(),
         "hawker_centres": Collection(),
+        "station_summary": Collection(),
     }
     response = client_for(nearby_data).get("/api/blocks/1/nearby")
 
@@ -361,6 +357,7 @@ def test_factory_reuses_resources_for_nearby_requests(monkeypatch, db):
             self.mongo = {
                 "mrt_exits": Collection(),
                 "hawker_centres": Collection(),
+                "station_summary": Collection(),
             }
             self.close_count = 0
             created.append(self)

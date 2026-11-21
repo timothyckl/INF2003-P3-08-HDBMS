@@ -63,6 +63,9 @@ function mockApi({ nearbyFailure = false, relatedFailure = false, nearbyData = n
   return fetcher;
 }
 
+// An Explore page that lists sale 7, where the comparison bar shows.
+const EXPLORE = "/?town=ANG+MO+KIO&page=2";
+
 function openApp(url = "/") {
   window.history.replaceState({}, "", url);
   return render(<BrowserRouter><App /></BrowserRouter>);
@@ -96,13 +99,15 @@ test("selection persists across navigation and reload, then removes", async () =
   openApp("/sales/7");
   await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" });
   fireEvent.click(screen.getByRole("button", { name: "Add to comparison" }));
+  // Only Explore shows the comparison bar; the details page keeps its own button.
+  expect(screen.queryByRole("complementary", { name: "Selected past sales" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Remove from comparison" }));
   expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[]");
   // A restored selection keeps its order and is not replaced by page navigation.
   cleanup();
   sessionStorage.setItem("hdbms:comparison-ids", "[3,2,1,7]");
-  openApp("/sales/7");
-  await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" });
+  openApp(EXPLORE);
+  await screen.findByRole("article", { name: "Past sale 7" });
   expect(screen.getAllByRole("button", { name: /^Remove sale #/ }).map((button) => button.getAttribute("aria-label")))
     .toEqual(["Remove sale #3", "Remove sale #2", "Remove sale #1", "Remove sale #7"]);
   fireEvent.click(screen.getByRole("button", { name: "Remove sale #2" }));
@@ -112,8 +117,8 @@ test("selection persists across navigation and reload, then removes", async () =
 test("selection storage is validated on reload", async () => {
   sessionStorage.setItem("hdbms:comparison-ids", '[3,3,0,"bad",2,1,7,8]');
   mockApi();
-  openApp("/sales/7");
-  await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" });
+  openApp(EXPLORE);
+  await screen.findByRole("article", { name: "Past sale 7" });
   const dock = screen.getByRole("complementary", { name: "Selected past sales" });
   expect(within(dock).getByText("Selected for comparison")).toBeTruthy();
   expect(within(dock).getByText("4 of 4")).toBeTruthy();
@@ -122,14 +127,15 @@ test("selection storage is validated on reload", async () => {
 });
 
 test("remove all clears the comparison bar", async () => {
-  sessionStorage.setItem("hdbms:comparison-ids", "[3,2,1,7]");
+  sessionStorage.setItem("hdbms:comparison-ids", "[3,2,1,4]");
   mockApi();
-  openApp("/sales/7");
-  await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" });
+  openApp(EXPLORE);
+  const card = await screen.findByRole("article", { name: "Past sale 7" });
+  expect(within(card).getByRole("button", { name: "Add to comparison" }).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Remove all" }));
   expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[]");
   expect(screen.queryByRole("complementary", { name: "Selected past sales" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Add to comparison" }).disabled).toBe(false);
+  expect(within(card).getByRole("button", { name: "Add to comparison" }).disabled).toBe(false);
 });
 
 test("adding is disabled at four sales and the bar names added sales by address", async () => {
@@ -137,12 +143,16 @@ test("adding is disabled at four sales and the bar names added sales by address"
   mockApi();
   openApp("/sales/7");
   await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" });
-  const add = screen.getByRole("button", { name: "Add to comparison" });
-  expect(add.disabled).toBe(true);
-  expect(add.title).toBe("Four sales are selected. Remove one to add another.");
-  fireEvent.click(add);
+  const full = screen.getByRole("button", { name: "Add to comparison" });
+  expect(full.disabled).toBe(true);
+  expect(full.title).toBe("Four sales are selected. Remove one to add another.");
+  fireEvent.click(full);
   expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[3,2,1,4]");
 
+  cleanup();
+  openApp(EXPLORE);
+  const card = await screen.findByRole("article", { name: "Past sale 7" });
+  const add = within(card).getByRole("button", { name: "Add to comparison" });
   fireEvent.click(screen.getByRole("button", { name: "Remove sale #2" }));
   expect(add.disabled).toBe(false);
   fireEvent.click(add);
@@ -150,7 +160,6 @@ test("adding is disabled at four sales and the bar names added sales by address"
   const bar = screen.getByRole("complementary", { name: "Selected past sales" });
   expect(within(bar).getByText("406 ANG MO KIO AVE 10")).toBeTruthy();
   expect(within(bar).getByRole("button", { name: "Remove 406 ANG MO KIO AVE 10, Jan 2025" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Remove from comparison" }).disabled).toBe(false);
 });
 
 test("return from a reloaded detail page restores search URL and position", async () => {

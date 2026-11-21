@@ -62,7 +62,7 @@ project database each have 240,807 sales. The
 [HDB geocoding correction](docs/hdb_geocoding_correction.md) records 23
 verified coordinates and their pinned evidence. The project database maps
 240,770 sales; block 11297 remains unresolved. The
-[data-quality audit](docs/data_quality_audit.md) explains the 48 checks.
+[data-quality audit](docs/data_quality_audit.md) explains the 53 checks.
 The setup and import commands below also work for a fresh, empty database.
 Imports skip an unchanged, completed snapshot.
 
@@ -143,6 +143,39 @@ Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
 Admin are available in React. Viewing needs no login. Sign in under **Admin** with the
 username and password configured in `.env` when record maintenance is needed.
 
+### API
+
+Every path starts with `/api`. "Sale filters" means `q` (search words),
+`town`, `flat_type`, `flat_model`, `street_name`, `month_from`, `month_to`,
+`price_min`, `price_max`, `area_min`, `area_max`, `storey_min`, `storey_max`,
+`lease_min_months`, `completed_from`, and `residential`. Admin writes also
+need the `X-CSRF-Token` header from `/api/admin/session`. `<kind>` is one of
+`transactions`, `properties`, `schools`, `hawker_centres`, or `mrt_exits`.
+
+| Method | Path | Main parameters | Sign-in |
+|---|---|---|---|
+| GET | `/transactions` | Sale filters, `sort`, `page`, `page_size` (1–200) | No |
+| GET | `/transactions/<sale_id>` | — | No |
+| GET | `/price-distribution` | Sale filters | No |
+| GET | `/blocks/<block_id>/sales` | Sale filters, `scope=all`, `page`, `page_size` | No |
+| GET | `/blocks/<block_id>/nearby` | `radius_m` (1–20,000; default 1,000) | No |
+| GET | `/map/points` | Sale filters, `scope=all` | No |
+| GET | `/compare` | `ids` (1–4 sale IDs), `radius_m` | No |
+| GET | `/filter-options` | — | No |
+| GET | `/trends` | Sale filters, `by=month` or `by=town` | No |
+| GET | `/insights/places` | — | No |
+| GET | `/insights` | `place`, `kind`, sale filters | No |
+| GET | `/admin/session` | — | No |
+| POST | `/admin/login` | JSON `username`, `password` | No |
+| POST | `/admin/logout` | — | Yes |
+| GET | `/admin/counts` | — | Yes |
+| GET | `/admin/records/<kind>` | `q`, `page`, `page_size` (1–50); transactions also take sale filters, `sort`, `order` | Yes |
+| GET | `/admin/records/<kind>/template` | — | Yes |
+| GET | `/admin/records/<kind>/<id>` | — | Yes |
+| POST | `/admin/records/<kind>` | JSON record | Yes |
+| PUT | `/admin/records/<kind>/<id>` | JSON record | Yes |
+| DELETE | `/admin/records/<kind>/<id>` | JSON `{"confirmed": true}` | Yes |
+
 For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
 returns filtered historical sales. The API uses the existing PostgreSQL data;
 this endpoint does not require MongoDB to be available. Add
@@ -182,6 +215,8 @@ URL, so links, reloads, and browser history restore the same search.
 `/api/trends?by=month&town=ANG%20MO%20KIO` returns monthly resale price
 summaries for matching past sales. Use `by=town` for town summaries. Each group
 includes a transaction count, mean and median price, and mean price per m².
+Monthly groups also give `median_change_percent`: the median's change from the
+previous listed month, or `null` for the first month.
 
 `/api/insights/places` returns the schools, MRT stations, and hawker centres
 that the Insights place picker can use. `/api/insights?place=YISHUN%20MRT%20STATION&kind=MRT%20station`
@@ -197,10 +232,14 @@ Protected record endpoints support browsing, reading, creating, updating, and
 deleting all five source datasets. Browse with `q`, `page` and `page_size`
 (at most 50). Resale transactions also accept the transaction-search filters
 `sort=id|month|price` with `order=asc|desc` (record number ascending by
-default), and their `q` also matches prices and sale months, for example
+default), and their `q` also matches prices, sale months, and sale numbers
+written with `#` (such as `%23214086`, URL-encoded), for example
 `/api/admin/records/transactions?q=Jan%202017&town=ANG%20MO%20KIO&sort=month&order=desc`.
 `/api/admin/counts` returns the number of records in each dataset; an
 unavailable MongoDB collection has `null` rather than a count.
+An MRT-exit create, update, or delete that is saved but cannot rebuild the
+station summary still succeeds; its response adds a `warning` that says to run
+`python -m hdbms.cli setup`.
 The API checks the administrator session in
 the service layer and requires the CSRF token on writes. Changes retain the
 existing validation and database constraints. Set `HDBMS_FLASK_SECRET_KEY` to
@@ -208,12 +247,18 @@ a long random value if sessions must survive a Flask restart; otherwise Flask
 generates a new key at startup. Set `HDBMS_COOKIE_SECURE=1` when serving over
 HTTPS. Do not expose the local development servers to the public Internet.
 
+### Stored data
+
 Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
 and prepared coordinates remain after an application restart, container
 restart, or computer restart. The command `docker compose down -v` deletes
 these volumes and all stored database data.
 
 Setup creates missing tables and indexes. Imports skip completed snapshots.
+MongoDB also keeps `station_summary`, one document per MRT station built
+from `mrt_exits`. Setup, MRT-exit imports, and administrator changes to an
+exit rebuild it, so run `setup` once on a database imported before it
+existed.
 The audit command performs a read-only comparison between the five source
 files and both databases. It exits with an error if it finds a missing, extra,
 changed, or duplicated source fact. See the
@@ -231,7 +276,7 @@ pytest -q
 black --check --line-length 79 src
 flake8 src
 mypy src/hdbms
-python -m hdbms.cli benchmark --runs 5
+python -m hdbms.cli benchmark --runs 5 --throughput-seconds 5
 ```
 
 For the React interface, run `npm test` and `npm run build` from `frontend/`.
@@ -244,4 +289,7 @@ can run against the project databases.
 The benchmark is read-only. It uses one named profile so results remain
 comparable between runs. The profile measures Yishun four-room sales from
 January 2020 near Yishun MRT. It also reports PostgreSQL and MongoDB query-plan
-evidence. Run it only after the supplied data is available in both databases.
+evidence, and asks both databases the same amenity-proximity question to
+compare their answers, times and plans. Finally, it measures throughput:
+concurrent workers repeat a request for the given seconds (`0` skips this).
+Run it only after the supplied data is available in both databases.

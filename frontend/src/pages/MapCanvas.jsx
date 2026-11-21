@@ -21,6 +21,10 @@ const LAYERS = {
   hawker_centres: ["hawker-centres-points"],
 };
 
+// The base map's style and tiles come from the internet; the markers do not.
+// A failed request leaves the base map blank, so say why instead.
+const OFFLINE = "Map tiles are unavailable offline. Connect to the internet to see streets and place names.";
+
 function svgMarkup(element) {
   const holder = document.createElement("div");
   const root = createRoot(holder);
@@ -108,6 +112,7 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
   const shownData = useRef({});
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [offline, setOffline] = useState(false);
   onSelectRef.current = onSelect;
   visibleRef.current = visible;
 
@@ -120,6 +125,7 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
         center: [103.8198, 1.3521], zoom: 10.5,
       });
       mapRef.current = map;
+      map.on("error", () => setOffline(true));
       map.addControl(new NavigationControl({ showCompass: false }), "top-right");
       map.on("load", () => {
         Promise.all(Object.keys(MARKERS).map((name) => addMarkerImage(map, name)))
@@ -193,7 +199,9 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
 
   return <div className="map-canvas-wrap">
     <div className="map-canvas" ref={container} aria-label="Map of HDB blocks and nearby amenities" />
-    {failed && <p className="map-canvas-error" role="alert">The interactive map could not start. Use block search to inspect available locations.</p>}
+    {failed
+      ? <p className="map-canvas-error" role="alert">The interactive map could not start. Use block search to inspect available locations.</p>
+      : offline && <p className="map-canvas-error" role="status">{OFFLINE} Block search still works.</p>}
   </div>;
 }
 
@@ -234,6 +242,7 @@ export function MiniMap({ location, amenities, radius, label }) {
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
     if (!container.current) return undefined;
@@ -244,6 +253,7 @@ export function MiniMap({ location, amenities, radius, label }) {
         center: [location.longitude, location.latitude], zoom: 14, attributionControl: { compact: true },
       });
       mapRef.current = map;
+      map.on("error", () => setOffline(true));
       map.on("load", () => {
         Promise.all(Object.keys(MARKERS).map((name) => addMarkerImage(map, name)))
           .then(() => setReady(true))
@@ -282,6 +292,8 @@ export function MiniMap({ location, amenities, radius, label }) {
 
   return <div className="mini-map" role="img" aria-label={label}>
     <div className="mini-map-canvas" ref={container} />
-    {failed && <p className="map-canvas-error">The map could not start. The lists below still show every nearby place.</p>}
+    {failed
+      ? <p className="map-canvas-error">The map could not start. The lists below still show every nearby place.</p>
+      : offline && <p className="map-canvas-error" role="status">{OFFLINE} The lists below still show every nearby place.</p>}
   </div>;
 }

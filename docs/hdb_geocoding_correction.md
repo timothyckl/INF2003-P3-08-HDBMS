@@ -1,8 +1,10 @@
-# Verified HDB coordinate correction: review pending
+# Verified HDB coordinate correction: applied
 
-On 25 October 2026, an isolated copy of PostgreSQL confirmed a proposed
-correction for 23 sold HDB blocks. At review time, the project database still
-had the original 24 ambiguous sold blocks. No MongoDB records need a change.
+On 25 October 2026, an isolated copy of PostgreSQL confirmed a correction for
+23 of the 24 ambiguous sold HDB blocks, and the project database then received
+the same 23-row update. One sold block, 11297 (`1 TG PAGAR PLAZA`, 37 sales),
+remains ambiguous. No MongoDB records needed a change. The final section
+records the application and its backup.
 
 ## Pinned evidence
 
