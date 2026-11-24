@@ -23,9 +23,12 @@ npm test
 npm run build
 ```
 
-On 21 November 2026, the default suite passed 402 tests and skipped 24
-integration tests. The React suite (Vitest 5.1.1) passed 126 tests. Black,
-Flake8, mypy, the production build, and `git diff --check` also passed.
+On 25 November 2026, the default suite passed 414 tests and skipped 25
+integration tests. The React suite (Vitest 5.1.1) passed 131 tests. Black,
+Flake8, mypy, the production build, and `git diff --check` also passed. Both
+`npm audit` commands found no vulnerabilities. The read-only benchmark also
+completed. The dated measurements in this document remain reference results,
+because timings depend on the current computer load.
 
 Run `python -m hdbms.cli audit` from the repository root when the local
 databases contain the supplied source data. This command reads the databases
@@ -50,8 +53,8 @@ responses. The administrator tests use isolated databases for write and
 rollback checks. Never run write-producing integration tests against the
 imported project databases.
 
-On 21 November 2026, the read-only command above passed 20 integration tests
-against the complete project databases. The database audit passed all 50
+On 25 November 2026, the read-only command above passed 21 integration tests
+against the complete project databases. The database audit passed all 53
 source, index, import-ledger, and coordinate checks.
 
 ## Requirements and regression coverage
@@ -63,9 +66,19 @@ source, index, import-ledger, and coordinate checks.
 | FR-10 to FR-13 | PostgreSQL holds transactions, blocks, properties, and schools. MongoDB holds separate amenity documents. SQL joins, aggregates, constraints, and indexed geospatial queries support the workflows. The read-only views `block_address`, `sale_details`, and `school_profile` hold the block, sale, and school joins that searches, Compare, Trends, the map, Admin, imports, and the audit reuse. `test_views.py` checks them, and the read-only integration test `test_views_cover_every_base_row` checks that each keeps one row per block, sale, or school in PostgreSQL. Tests fail on any SQLAlchemy warning, and the application refuses to run a query that names a table it never joins, so a query cannot silently mix a view with a table. Schema, integration, and audit tests cover these rules. |
 | FR-14 to FR-21 | Admin uses session login, CSRF protection, validation, and source-record CRUD. Isolated API, repository, rollback, import, and React tests cover authorized and rejected changes. |
 | MI-01 to MI-04 | Each amenity feature is a MongoDB document with its source ID and GeoJSON Point. The audit checks the unique and `2dsphere` indexes; isolated tests check validation and CRUD. |
-| MI-05 to MI-10 | Coordinate rows keep provenance and unresolved status. PostgreSQL measures and filters school distances with a haversine query, and MongoDB `$geoNear` measures amenity distances. MRT exits stay distinct documents. A stored `station_summary` collection, built from them with `$group`, holds one document per station whose exits form one `MultiPoint`; `$geoNear` measures a station to its nearest exit. Services combine the PostgreSQL and MongoDB results. Tests check geocoding, the verified correction, school and amenity distances, distinct MRT stations, and the summary's refresh rule, including integration tests against MongoDB. |
-| NFR-01 to NFR-14 | React provides the local web interface; Flask enforces API contracts and service authorization. Pagination, database queries, constraints, error handling, setup instructions, layer boundaries, and quality checks support the non-functional requirements. |
+| MI-05 to MI-08 | Coordinate rows keep provenance and unresolved status. PostgreSQL measures school distances, and MongoDB measures amenity distances. Services combine results from both databases. Geocoding, proximity, and integration tests cover these paths. |
+| MI-09 and MI-10 | The interface labels distances as geographical distances. MRT exits remain distinct documents. `station_summary` groups exits by station, and `$geoNear` measures a station from its nearest exit. API and integration tests cover the labels, counts, and distances. |
+| NFR-01 to NFR-03 | React provides the local interface for search, comparison, analysis, maps, and administration. Pagination and database-side filtering support the complete datasets. React tests and the recorded accessibility review cover the main pages. |
+| NFR-04 and NFR-05 | Flask sessions separate viewer and administrator access. Every administrator service call checks authorization. Viewer routes only read data. API, service, and integration tests cover rejected writes and session behavior. |
+| NFR-06 and NFR-07 | PostgreSQL constraints, MongoDB validators, and shared application validation protect stored data. Relational writes use database transactions. Tests cover rejected values, conflicts, and rollback behavior. |
+| NFR-08 to NFR-10 | Docker Compose runs both databases on a local computer. The README and user manual describe installation, configuration, startup, and the main workflows. Clean setup and import tests cover the documented commands. |
+| NFR-11 to NFR-14 | Black, Flake8, mypy, dependency tests, and named package layers support maintainability. The repository includes the source datasets, application code, tests, README, and user manual. |
+| AF-02 and AF-03 | Explore opens a focused location ranking for the current filters. PostgreSQL aggregates historical block measures. PostgreSQL and MongoDB provide mapped place coordinates. The service calculates five relative component scores and applies a selected preset or custom weights. The page shows at most five results, missing inputs, the candidate count, and the method. API, service, repository, and React tests cover this workflow. |
 | AF-05 | Insights compares fixed distance bands around a selected school, MRT station, or hawker centre. It calculates SQL medians and a block-level Pearson correlation, reports coordinate coverage, and states the minimum sample rule. API, service, SQL, integration, and React tests cover the analysis. |
+
+AF-01 and AF-04 remain future work outside the final project scope. No base
+requirement depends on them. AF-02, AF-03, and AF-05 add evidence beyond the
+base requirements.
 
 The [2022 correction](2022_transaction_correction.md) records the restored
 transactions and import-ledger evidence. The
@@ -307,6 +320,6 @@ The Map loads its MapLibre code only when opened. The build puts
 from the app's 7 kB map code, so a change to the app does not invalidate the
 cached library. The library cannot be split further, so the warning threshold
 is 1,100 kB; the app's own files stay under Vite's default 500 kB. The local
-map and search workflows remain usable on the full dataset. On 21 November
+map and search workflows remain usable on the full dataset. On 25 November
 2026, with Vite 8.3.8 and Vitest 5.1.1, both `npm audit` and
 `npm audit --omit=dev` reported no vulnerabilities.

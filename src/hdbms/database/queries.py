@@ -109,6 +109,45 @@ class Queries:
             )
         return [serialise(dict(r)) for r in records]
 
+    def shortlist_candidates(self, filters, minimum_sales, maximum):
+        """Aggregate mapped blocks that have enough matching past sales."""
+        s, c = sale_details.c, BlockCoordinate
+        columns = (
+            s.block_id,
+            s.blk_no,
+            s.street_name,
+            s.town,
+            c.latitude,
+            c.longitude,
+        )
+        statement = self.joined(
+            select(
+                *columns,
+                func.count(s.resale_id).label("transactions"),
+                func.percentile_cont(0.5)
+                .within_group(s.resale_price)
+                .label("median_price"),
+                func.percentile_cont(0.5)
+                .within_group(s.price_per_sqm)
+                .label("median_price_per_sqm"),
+                func.percentile_cont(0.5)
+                .within_group(s.remaining_lease_months)
+                .label("median_remaining_lease_months"),
+            ),
+            filters,
+        )
+        statement = (
+            statement.join(c, c.block_id == s.block_id)
+            .where(c.status == "matched")
+            .group_by(*columns)
+            .having(func.count(s.resale_id) >= minimum_sales)
+            .order_by(func.count(s.resale_id).desc(), s.block_id)
+            .limit(maximum + 1)
+        )
+        with self.db.session() as session:
+            rows = session.execute(statement).mappings()
+            return [serialise(dict(row)) for row in rows]
+
     def block(self, block_id):
         a = block_address.c
         statement = select(a.block_id, a.blk_no, a.street_name, a.town).where(

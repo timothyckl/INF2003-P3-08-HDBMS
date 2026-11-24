@@ -426,6 +426,46 @@ def test_insights_api_combines_named_amenity_and_postgres_prices(database):
         assert item["transactions"] >= item["blocks"]
 
 
+def test_shortlist_api_combines_postgres_and_mongo_scores(database):
+    locations = LocationRepository(database)
+    analysis = AnalysisService(Queries(database), None, locations)
+
+    response = (
+        create_app(analysis)
+        .test_client()
+        .get(
+            "/api/shortlist",
+            query_string={
+                "profile": "balanced",
+                "town": "BEDOK",
+                "flat_type": "4 ROOM",
+                "month_from": "2024-01",
+            },
+        )
+    )
+
+    assert response.status_code == 200
+    data = response.json
+    assert data["profile"] == "balanced"
+    assert data["candidate_count"] >= len(data["items"]) > 0
+    assert len(data["items"]) <= 5
+    assert [item["score"] for item in data["items"]] == sorted(
+        (item["score"] for item in data["items"]), reverse=True
+    )
+    for item in data["items"]:
+        assert item["transactions"] >= data["minimum_sales"]
+        assert item["distance_mrt_metres"] >= 0
+        assert item["distance_school_metres"] >= 0
+        assert item["distance_hawker_metres"] >= 0
+        assert set(item["components"]) == {
+            "price",
+            "lease",
+            "mrt",
+            "school",
+            "hawker",
+        }
+
+
 def test_postgres_crud_rollback(database, auth, signed_in, transaction):
     with database.engine.connect() as connection:
         outer = connection.begin()

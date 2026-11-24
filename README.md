@@ -140,8 +140,9 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
 5000. Keep Docker and Flask running. Explore, Compare, Trends, Insights, and
-Admin are available in React. Viewing needs no login. Sign in under **Admin** with the
-username and password configured in `.env` when record maintenance is needed.
+Admin are available in React. Explore also opens the location ranking.
+Viewing needs no login. Sign in under **Admin** with the username and password
+configured in `.env` when record maintenance is needed.
 
 ### API
 
@@ -165,6 +166,7 @@ need the `X-CSRF-Token` header from `/api/admin/session`. `<kind>` is one of
 | GET | `/trends` | Sale filters, `by=month` or `by=town` | No |
 | GET | `/insights/places` | — | No |
 | GET | `/insights` | `place`, `kind`, sale filters | No |
+| GET | `/shortlist` | Sale filters and `profile`. Custom profiles also use five weight parameters | No |
 | GET | `/admin/session` | — | No |
 | POST | `/admin/login` | JSON `username`, `password` | No |
 | POST | `/admin/logout` | — | Yes |
@@ -225,6 +227,18 @@ median prices, median prices per m², sale and block counts, map coverage, and
 a block-level correlation. Transaction filters can narrow the sales. The
 result describes an association in recorded sales. It does not prove that
 distance caused the price difference.
+
+`/api/shortlist?profile=balanced&town=BEDOK&flat_type=4%20ROOM` ranks HDB
+blocks from the matching past sales. A block needs a confirmed location and
+at least three matching sales. The endpoint returns at most five blocks.
+Each result includes its relative score, five component scores, historical
+medians, amenity distances, and missing inputs. Presets are `balanced`,
+`affordability`, `mrt`, and `amenities`. A `custom` profile requires
+`price_weight`, `lease_weight`, `mrt_weight`, `school_weight`, and
+`hawker_weight`. Each weight is a whole number from 0 to 100. The endpoint
+asks for narrower filters when more than 2,000 blocks qualify. The scores
+compare only the eligible blocks. They do not predict prices or measure
+neighbourhood quality.
 
 `/api/admin/session` starts a signed browser session and supplies a CSRF token.
 Sign in through the React Admin page with the `.env` administrator account.

@@ -10,6 +10,7 @@ import { SelectionBar, SelectionProvider, useSelection } from "./selection";
 const Trends = lazy(() => import("./pages/Trends"));
 const Insights = lazy(() => import("./pages/Insights"));
 const Admin = lazy(() => import("./pages/Admin"));
+const Shortlist = lazy(() => import("./pages/Shortlist"));
 
 function HeaderSearch() {
   const navigate = useNavigate();
@@ -101,6 +102,7 @@ function AppContent() {
           <Route path="/compare" element={<Compare />} />
           <Route path="/trends" element={<Suspense fallback={<div className="feedback" role="status">Opening trends…</div>}><Trends /></Suspense>} />
           <Route path="/insights" element={<Suspense fallback={<div className="feedback" role="status">Opening insights…</div>}><Insights /></Suspense>} />
+          <Route path="/shortlist" element={<Suspense fallback={<div className="feedback" role="status">Opening location ranking…</div>}><Shortlist /></Suspense>} />
           <Route path="/admin" element={<Suspense fallback={<div className="feedback" role="status">Opening administration…</div>}><Admin /></Suspense>} />
           <Route path="*" element={
             <div className="not-found panel">

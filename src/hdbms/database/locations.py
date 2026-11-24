@@ -297,6 +297,39 @@ class LocationRepository:
             self.db.mongo[collection].find({}, projection).sort("source_id", 1)
         )
 
+    def shortlist_points(self):
+        """Return mapped school, station-exit and hawker coordinates."""
+        schools, _ = self.schools()
+        school_points = [
+            (float(row.latitude), float(row.longitude)) for row in schools
+        ]
+
+        station_points: list[tuple[float, float]] = []
+        for document in self.db.mongo[STATION_SUMMARY].find(
+            {}, {"_id": 0, "geometry.coordinates": 1}
+        ):
+            station_points.extend(
+                (float(lat), float(lon))
+                for lon, lat in document.get("geometry", {}).get(
+                    "coordinates", []
+                )
+            )
+
+        hawker_points: list[tuple[float, float]] = []
+        for document in self.db.mongo["hawker_centres"].find(
+            {}, {"_id": 0, "geometry.coordinates": 1}
+        ):
+            coordinates = document.get("geometry", {}).get("coordinates")
+            if coordinates and len(coordinates) == 2:
+                lon, lat = coordinates
+                hawker_points.append((float(lat), float(lon)))
+
+        return {
+            "school": school_points,
+            "mrt": station_points,
+            "hawker": hawker_points,
+        }
+
     def targets(self, kind="all"):
         if kind not in {"all", "blocks", "schools"}:
             raise ValueError("Unknown location category.")

@@ -1,5 +1,7 @@
 """Application search and comparison workflows."""
 
+import math
+from bisect import bisect_left, bisect_right
 from dataclasses import replace
 from itertools import groupby
 from operator import itemgetter
@@ -18,6 +20,39 @@ INSIGHT_BANDS = (500, 1000, 2000, 5000)
 INSIGHT_MINIMUM_SAMPLE = 30
 INSIGHT_MINIMUM_BLOCKS = 5
 PLACE_KINDS = ("school", "MRT station", "hawker centre")
+SHORTLIST_MINIMUM_SALES = 3
+SHORTLIST_MAXIMUM_CANDIDATES = 2000
+SHORTLIST_RESULT_LIMIT = 5
+SHORTLIST_PRESETS = {
+    "balanced": {
+        "price": 30,
+        "lease": 20,
+        "mrt": 20,
+        "school": 15,
+        "hawker": 15,
+    },
+    "affordability": {
+        "price": 60,
+        "lease": 15,
+        "mrt": 10,
+        "school": 5,
+        "hawker": 10,
+    },
+    "mrt": {
+        "price": 20,
+        "lease": 10,
+        "mrt": 50,
+        "school": 10,
+        "hawker": 10,
+    },
+    "amenities": {
+        "price": 20,
+        "lease": 10,
+        "mrt": 20,
+        "school": 25,
+        "hawker": 25,
+    },
+}
 
 
 class AnalysisService:
@@ -196,6 +231,139 @@ class AnalysisService:
             else []
         )
         return dict(total=total, items=items, place=place)
+
+    def shortlist(self, filters, weights):
+        """Rank filtered blocks by transparent, relative preferences."""
+        filters, _ = self._prepare(filters)
+        candidates = self.queries.shortlist_candidates(
+            filters,
+            SHORTLIST_MINIMUM_SALES,
+            SHORTLIST_MAXIMUM_CANDIDATES,
+        )
+        if len(candidates) > SHORTLIST_MAXIMUM_CANDIDATES:
+            return {
+                "too_broad": True,
+                "candidate_limit": SHORTLIST_MAXIMUM_CANDIDATES,
+            }
+        if not candidates:
+            return self._shortlist_result([], weights, {})
+
+        points = self.locations.shortlist_points()
+        for candidate in candidates:
+            latitude = candidate.pop("latitude")
+            longitude = candidate.pop("longitude")
+            candidate["distance_mrt_metres"] = self._nearest_distance(
+                latitude, longitude, points["mrt"]
+            )
+            candidate["distance_school_metres"] = self._nearest_distance(
+                latitude, longitude, points["school"]
+            )
+            candidate["distance_hawker_metres"] = self._nearest_distance(
+                latitude, longitude, points["hawker"]
+            )
+
+        component_fields = {
+            "price": ("median_price_per_sqm", True),
+            "lease": ("median_remaining_lease_months", False),
+            "mrt": ("distance_mrt_metres", True),
+            "school": ("distance_school_metres", True),
+            "hawker": ("distance_hawker_metres", True),
+        }
+        component_scores = {}
+        for name, (field, lower_is_better) in component_fields.items():
+            component_scores[name] = self._relative_scores(
+                [candidate[field] for candidate in candidates],
+                lower_is_better,
+            )
+
+        for index, candidate in enumerate(candidates):
+            components = {
+                name: scores[index]
+                for name, scores in component_scores.items()
+            }
+            available_weight = sum(
+                weights[name]
+                for name, value in components.items()
+                if value is not None
+            )
+            score = (
+                sum(
+                    value * weights[name]
+                    for name, value in components.items()
+                    if value is not None
+                )
+                / available_weight
+                if available_weight
+                else 0
+            )
+            candidate["score"] = round(score, 1)
+            candidate["components"] = components
+            candidate["missing"] = [
+                name for name, value in components.items() if value is None
+            ]
+
+        candidates.sort(
+            key=lambda row: (
+                -row["score"],
+                row["median_price_per_sqm"],
+                row["block_id"],
+            )
+        )
+        return self._shortlist_result(candidates, weights, points)
+
+    @staticmethod
+    def _shortlist_result(candidates, weights, points):
+        return {
+            "too_broad": False,
+            "candidate_count": len(candidates),
+            "minimum_sales": SHORTLIST_MINIMUM_SALES,
+            "items": candidates[:SHORTLIST_RESULT_LIMIT],
+            "weights": weights,
+            "available": {
+                name: bool(points.get(name, []))
+                for name in ("mrt", "school", "hawker")
+            },
+        }
+
+    @staticmethod
+    def _nearest_distance(latitude, longitude, points):
+        if not points:
+            return None
+        latitude = float(latitude)
+        longitude = float(longitude)
+
+        def distance(point):
+            other_latitude, other_longitude = point
+            lat1, lat2 = map(math.radians, (latitude, other_latitude))
+            north = math.sin((lat2 - lat1) / 2)
+            east = math.sin(math.radians(other_longitude - longitude) / 2)
+            half_chord = (
+                north * north + math.cos(lat1) * math.cos(lat2) * east * east
+            )
+            return 2 * 6371008.8 * math.asin(math.sqrt(half_chord))
+
+        return round(min(distance(point) for point in points), 1)
+
+    @staticmethod
+    def _relative_scores(values, lower_is_better):
+        """Score each value by its percentile within the candidate set."""
+        present = sorted(value for value in values if value is not None)
+        if not present:
+            return [None for _ in values]
+        if len(present) == 1:
+            return [100.0 if value is not None else None for value in values]
+        scores: list[float | None] = []
+        denominator = len(present) - 1
+        for value in values:
+            if value is None:
+                scores.append(None)
+                continue
+            left = bisect_left(present, value)
+            right = bisect_right(present, value)
+            worse = len(present) - right if lower_is_better else left
+            tied = right - left - 1
+            scores.append(round((worse + tied / 2) / denominator * 100, 1))
+        return scores
 
     def price_distribution(self, filters):
         """Price bands for the filters, ignoring the price range itself."""

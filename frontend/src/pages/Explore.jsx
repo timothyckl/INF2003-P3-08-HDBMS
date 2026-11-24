@@ -347,6 +347,7 @@ export default function Explore() {
   const error = results.error;
   const invalid = error?.status === 400 || error?.status === 422;
   const activeFilters = FILTER_NAMES.filter((name) => params.has(name)).length;
+  const shortlistPath = `/shortlist?${mapFilters}`;
   const filterLabels = {
     q: "Search", town: "Town", flat_type: "Flat type", month_from: "From",
     month_to: "To", price_min: "Minimum price", price_max: "Maximum price",
@@ -457,6 +458,14 @@ export default function Explore() {
           {results.kind === "ready" && results.data.place && (
             <MatchedPlace place={results.data.place} nearestFirst={view === "list"} />
           )}
+
+          {view === "list" && activeFilters > 0 && results.kind === "ready"
+            && results.data.items.length > 0 && <section className="shortlist-prompt" aria-label="Location ranking">
+              <div><strong>Want a smaller location shortlist?</strong>
+                <p>Rank blocks from these filters by price, lease and nearby places.</p></div>
+              <Link className="outline-button" to={shortlistPath}>Rank matching locations
+                <RiArrowRightLine aria-hidden="true" /></Link>
+            </section>}
 
           {view === "map" && <ExploreMap filters={mapFilters.toString()} scope={mapScope}
             setScope={changeMapScope} selectedBlockId={params.get("map_block")}

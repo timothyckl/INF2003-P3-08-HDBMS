@@ -104,6 +104,29 @@ place; **Open in map** opens the block on the Explore map. **Share link**
 copies the sale's address. **Back to results** returns to the filtered Explore
 search and its previous position. A direct detail link falls back to Explore.
 
+## Rank matching locations
+
+Apply one or more Explore filters first. Select `Rank matching locations`
+under the results. The ranking keeps the same filters and compares eligible
+HDB blocks. Each block needs a confirmed location and at least three matching
+past sales.
+
+Choose `Balanced`, `Lower historical prices`, `MRT access`, or
+`Schools and food`. Select `Customize priorities` only when you want to
+change the five weights. Select `Update ranking` after you change a preset or
+a weight.
+
+The page shows at most five blocks. The score is relative to the eligible
+blocks, so it is not a prediction or a measure of neighbourhood quality. The
+breakdown shows the effect of historical price per square metre, remaining
+lease at sale, and distance to the nearest MRT exit, school, and hawker
+centre. The distances are straight-line distances. The page identifies a
+missing input and removes its weight from the calculation.
+
+Select `View this block's past sales` to return to Explore for one block.
+Select `Back to Explore` to keep the original filters. If too many blocks
+qualify, add a town, flat type, date, or price filter in Explore.
+
 ## Search past sales
 
 Type in the search bar at the top of the page (every page except Admin) and

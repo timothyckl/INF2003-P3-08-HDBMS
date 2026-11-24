@@ -749,6 +749,64 @@ table.admin-records { width: 100%; max-height: none; border-collapse: collapse; 
 .results-density { display: inline-flex; align-items: center; gap: 10px; color: var(--muted-ink); font-size: 12px; }
 .results-density .explore-view-switch { margin: 0; border-color: var(--line); background: var(--chip); }
 .results-density .explore-view-switch button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+.shortlist-prompt { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 0 0 14px; padding: 15px 17px; border: 1px solid #cbd7e5; border-radius: 12px; background: var(--primary-soft); }
+.shortlist-prompt strong { font-size: 14px; }
+.shortlist-prompt p { margin: 3px 0 0; color: var(--muted-ink); font-size: 12px; }
+.shortlist-prompt .outline-button { display: inline-flex; align-items: center; flex: none; gap: 7px; text-decoration: none; }
+.shortlist-prompt svg { width: 16px; height: 16px; }
+.shortlist-page .page-intro { align-items: start; }
+.shortlist-back { margin: 0 0 8px; text-decoration: none; }
+.shortlist-layout { display: grid; grid-template-columns: minmax(250px, 310px) minmax(0, 1fr); align-items: start; gap: 22px; }
+.shortlist-preferences { position: sticky; top: 18px; padding: 22px; border-top: 3px solid var(--primary); }
+.shortlist-preferences fieldset { margin: 0; padding: 0; border: 0; }
+.shortlist-preferences legend { font-size: 17px; font-weight: 800; }
+.shortlist-profiles { display: grid; gap: 8px; margin-top: 15px; }
+.shortlist-profiles label { position: relative; display: flex; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.shortlist-profiles label.selected { border-color: #9eb1c7; background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+.shortlist-profiles input { margin-top: 3px; accent-color: var(--primary); }
+.shortlist-profiles span { display: grid; gap: 3px; }
+.shortlist-profiles strong { font-size: 13px; }
+.shortlist-profiles small { color: var(--muted-ink); font-size: 11px; line-height: 1.35; }
+.shortlist-custom { margin: 16px 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.shortlist-custom summary, .shortlist-method summary { color: var(--primary); font-weight: 750; cursor: pointer; }
+.shortlist-custom summary span { float: right; padding: 2px 7px; border-radius: 20px; background: var(--primary-soft); font-size: 10px; }
+.shortlist-custom label { display: grid; gap: 4px; margin-top: 12px; color: var(--chip-ink); font-size: 12px; }
+.shortlist-custom label > span { display: flex; justify-content: space-between; gap: 8px; }
+.shortlist-custom output { color: var(--primary); font-weight: 800; }
+.shortlist-custom input { width: 100%; accent-color: var(--primary); }
+.shortlist-preferences .primary-button { width: 100%; min-height: 42px; }
+.shortlist-filter-note { margin: 10px 0 0; color: var(--muted-ink); font-size: 11px; text-align: center; }
+.shortlist-results { min-width: 0; }
+.shortlist-summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 14px; padding: 18px 20px; }
+.shortlist-summary h2 { margin: 2px 0 4px; font-size: 22px; }
+.shortlist-summary p { margin: 0; color: var(--muted-ink); font-size: 12px; }
+.shortlist-summary > p { padding: 5px 9px; border-radius: 20px; background: var(--chip); white-space: nowrap; font-weight: 700; }
+.shortlist-list { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.shortlist-card { padding: 20px; }
+.shortlist-card-heading { display: flex; align-items: start; justify-content: space-between; gap: 14px; }
+.shortlist-card-heading h2 { margin: 2px 0 4px; font-size: 20px; }
+.shortlist-card-heading p:not(.eyebrow) { margin: 0; color: var(--muted-ink); font-size: 12px; }
+.shortlist-score { display: grid; justify-items: center; flex: none; min-width: 82px; padding: 9px 10px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); }
+.shortlist-score strong { font-size: 25px; line-height: 1; }
+.shortlist-score span { margin-top: 4px; font-size: 9px; font-weight: 750; text-transform: uppercase; }
+.shortlist-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 17px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.shortlist-facts div { padding: 10px 12px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.shortlist-facts div:nth-child(3n) { border-right: 0; }
+.shortlist-facts div:nth-last-child(-n + 3) { border-bottom: 0; }
+.shortlist-facts dt { color: var(--muted-ink); font-size: 10px; }
+.shortlist-facts dd { margin: 3px 0 0; font-size: 13px; font-weight: 700; }
+.shortlist-breakdown { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.shortlist-breakdown summary { color: var(--primary); font-size: 12px; font-weight: 750; cursor: pointer; }
+.shortlist-components { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 11px; padding-top: 12px; }
+.shortlist-components > div { min-width: 0; }
+.shortlist-components > div > span:first-child { display: block; min-height: 30px; color: var(--muted-ink); font-size: 10px; line-height: 1.3; }
+.shortlist-component-value { display: block; margin: 4px 0; font-size: 11px; font-weight: 750; }
+.shortlist-bar { display: block; height: 5px; overflow: hidden; border-radius: 999px; background: var(--line-soft); }
+.shortlist-bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.shortlist-missing { margin: 12px 0 0; color: #8a5c28; font-size: 11px; }
+.shortlist-card .text-action { margin-top: 12px; text-decoration: none; }
+.shortlist-method { margin-top: 14px; padding: 17px 20px; }
+.shortlist-method div { max-width: 760px; padding-top: 5px; color: var(--muted-ink); font-size: 13px; line-height: 1.55; }
 .sale-table-wrap { overflow-x: auto; padding: 0; }
 .sale-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 13px; text-align: left; }
 .sale-table th, .sale-table td { padding: 11px 14px; border-top: 1px solid var(--line-soft); vertical-align: middle; }
@@ -807,6 +865,8 @@ table.admin-records { width: 100%; max-height: none; border-collapse: collapse; 
 }
 
 @media (max-width: 860px) {
+  .shortlist-layout { grid-template-columns: 1fr; }
+  .shortlist-preferences { position: static; }
   .admin-workspace { grid-template-columns: 1fr; }
   .admin-datasets fieldset { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .admin-datasets label { padding-right: 60px; }
@@ -837,6 +897,15 @@ table.admin-records { width: 100%; max-height: none; border-collapse: collapse; 
 }
 
 @media (max-width: 560px) {
+  .shortlist-prompt, .shortlist-summary, .shortlist-card-heading { align-items: stretch; flex-direction: column; }
+  .shortlist-prompt .outline-button { justify-content: center; }
+  .shortlist-score { justify-items: start; align-self: start; }
+  .shortlist-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shortlist-facts div, .shortlist-facts div:nth-child(3n) { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .shortlist-facts div:nth-child(2n) { border-right: 0; }
+  .shortlist-facts div:nth-last-child(-n + 2) { border-bottom: 0; }
+  .shortlist-components { grid-template-columns: 1fr; }
+  .shortlist-components > div > span:first-child { min-height: 0; }
   .admin-toolbar .field { min-width: 0; width: 100%; }
   .admin-toolbar-actions { width: 100%; justify-content: space-between; }
   .admin-browser, .admin-editor, .admin-placeholder { padding: 17px; }

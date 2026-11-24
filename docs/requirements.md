@@ -81,13 +81,15 @@ The base workflow is: select a transaction, retrieve its block and property deta
 
 ## Additional Features
 
-These features extend the base application and will be implemented after the base requirements are complete. They do not replace the base functionality.
+These features extend the base application. They do not replace the base
+requirements. AF-02, AF-03, and AF-05 are in the final project scope. AF-01
+and AF-04 remain possible future work.
 
-- AF-01: Predict resale prices using statistical or machine-learning models.
-- AF-02: Recommend flats or locations based on a viewer's preferences.
-- AF-03: Calculate weighted neighbourhood scores from price, property, and amenity measures.
-- AF-04: Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
-- AF-05: Provide deeper statistical analysis of the association between amenity proximity and resale prices beyond the required comparisons and summaries.
+- AF-01 (future): Predict resale prices using statistical or machine-learning models.
+- AF-02 (implemented): Recommend locations from the viewer's Explore filters and selected priorities.
+- AF-03 (implemented): Calculate transparent weighted scores from historical price, remaining lease, and amenity distances.
+- AF-04 (future): Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
+- AF-05 (implemented): Analyse the association between amenity proximity and resale prices beyond the required comparisons and summaries.
 
 Additional database work may include query-plan analysis, measured index comparisons, or materialised views with a defined refresh policy. These are optional improvements beyond the database techniques needed for the base functions.
 

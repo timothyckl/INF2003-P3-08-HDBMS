@@ -92,6 +92,14 @@ test("shows historical sales and labels every available filter", async () => {
   }
 });
 
+test("offers location ranking only after Explore has a filter", async () => {
+  mockApi();
+  openApp("/?town=BEDOK");
+
+  const link = await screen.findByRole("link", { name: /Rank matching locations/ });
+  expect(link.getAttribute("href")).toBe("/shortlist?town=BEDOK");
+});
+
 test("applies all search filters using API names and resets the page", async () => {
   const fetcher = mockApi();
   openApp("/?page=2");
