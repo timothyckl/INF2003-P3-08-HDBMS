@@ -194,7 +194,9 @@ export default function Shortlist() {
         {data && <><section className="shortlist-summary panel" aria-label="Ranking summary">
           <div><p className="eyebrow">Candidate set</p><h2>{recorded(data.candidate_count)} eligible blocks</h2>
             <p>Each block has a confirmed location and at least {recorded(data.minimum_sales)} matching past sales.</p></div>
-          <p>Showing the top {recorded(data.items.length)}.</p></section>
+          <p>{data.items.length > 0
+            ? `Showing the top ${recorded(data.items.length)}.`
+            : "No ranked results."}</p></section>
           {data.items.length === 0 ? <div className="feedback empty-state"><h2>No eligible blocks</h2>
             <p>Widen your Explore filters. A block needs enough matching past sales and a confirmed map location.</p>
             <Link className="outline-button" to={explorePath}>Change Explore filters</Link></div>

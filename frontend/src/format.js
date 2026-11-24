@@ -48,7 +48,10 @@ export function leaseLeft(months) {
   if (months == null || !Number.isFinite(Number(months))) return null;
   const years = Math.floor(months / 12);
   const rest = months % 12;
-  const parts = [years && `${years} yrs`, rest && `${rest} mths`].filter(Boolean);
+  const parts = [
+    years && `${years} ${years === 1 ? "yr" : "yrs"}`,
+    rest && `${rest} ${rest === 1 ? "mth" : "mths"}`,
+  ].filter(Boolean);
   return parts.length ? parts.join(" ") : "0 mths";
 }
 

@@ -102,3 +102,14 @@ test("explains when the candidate set needs narrower filters", async () => {
     "pathname", "/",
   );
 });
+
+test("explains an empty candidate set without describing a top zero", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({
+    ...result, candidate_count: 0, items: [],
+  }))));
+  openApp("/shortlist?town=BEDOK&month_from=2099-01");
+
+  expect(await screen.findByRole("heading", { name: "No eligible blocks" })).toBeTruthy();
+  expect(screen.getByText("No ranked results.")).toBeTruthy();
+  expect(screen.queryByText("Showing the top 0.")).toBeNull();
+});

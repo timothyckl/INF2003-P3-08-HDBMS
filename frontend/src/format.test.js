@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseMonth } from "./format";
+import { leaseLeft, parseMonth } from "./format";
 
 test.each([
   ["2021-06", "2021-06"],
@@ -21,3 +21,10 @@ test.each(["", "2021", "202106", "13-2021", "00-21", "ju-2021", "junee-21", "jun
     expect(parseMonth(text)).toBeNull();
   },
 );
+
+test.each([
+  [0, "0 mths"], [1, "1 mth"], [12, "1 yr"], [13, "1 yr 1 mth"],
+  [25, "2 yrs 1 mth"], [27, "2 yrs 3 mths"],
+])("%s remaining lease months are formatted as %s", (months, formatted) => {
+  expect(leaseLeft(months)).toBe(formatted);
+});
