@@ -1,8 +1,8 @@
-import { RiBuilding2Fill, RiRestaurantFill, RiSchoolFill, RiSubwayFill } from "react-icons/ri";
+import { Building2, School, TrainFront, Utensils } from "lucide-react";
 
 export const MARKERS = {
-  hdb_blocks: { color: "#3e5c80", Icon: RiBuilding2Fill },
-  schools: { color: "#c2577a", Icon: RiSchoolFill },
-  mrt_exits: { color: "#7b61b8", Icon: RiSubwayFill },
-  hawker_centres: { color: "#d08a3a", Icon: RiRestaurantFill },
+  hdb_blocks: { color: "#2563eb", Icon: Building2 },
+  schools: { color: "#d97706", Icon: School },
+  mrt_exits: { color: "#7c3aed", Icon: TrainFront },
+  hawker_centres: { color: "#e11d48", Icon: Utensils },
 };

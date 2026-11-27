@@ -74,7 +74,7 @@ STATION_SUMMARY = "station_summary"
 SALE_SORTS = ("id", "month", "price")
 SORT_ORDERS = ("asc", "desc")
 # Explore result orders; without one, the closest matches come first.
-EXPLORE_SORTS = ("newest", "oldest", "price_high", "price_low")
+EXPLORE_SORTS = ("newest", "oldest", "price_high", "price_low", "best_match")
 PRICE_BINS = 24
 
 FILES = {

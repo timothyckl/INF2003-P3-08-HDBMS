@@ -19,10 +19,8 @@ from hdbms.services.analysis import AnalysisService
 def recording_service(seen):
     """A service stub that records the filters it is given."""
     return SimpleNamespace(
-        search_page=lambda filters, page, page_size, sort=None: seen.append(
-            filters
-        )
-        or dict(total=0, items=[], place=None)
+        search_page=lambda filters, page, page_size, *_: seen.append(filters)
+        or dict(total=0, items=[], place=None, best_match_available=False)
     )
 
 
@@ -53,6 +51,7 @@ def test_factory_is_lazy_and_accepts_injected_service(monkeypatch):
         "page": 2,
         "page_size": 25,
         "place": None,
+        "best_match_available": False,
     }
     assert seen[0].flat_type == "4 ROOM"
     assert seen[0].lease_min == 600
@@ -113,6 +112,7 @@ def test_search_paginates_and_retains_missing_property(
         for item in first.json["items"] + second.json["items"]
     )
     assert beyond.json == {
+        "best_match_available": False,
         "items": [],
         "total": 3,
         "page": 3,

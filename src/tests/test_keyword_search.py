@@ -148,7 +148,7 @@ def test_search_parameter_is_forwarded():
     seen = []
     service = SimpleNamespace(
         search_page=lambda filters, *_: seen.append(filters)
-        or dict(total=0, items=[], place=None)
+        or dict(total=0, items=[], place=None, best_match_available=False)
     )
     client = create_app(service).test_client()
 

@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  RiAddLine, RiArrowDownLine, RiArrowUpLine, RiDatabase2Line, RiDeleteBinLine, RiErrorWarningLine,
-} from "react-icons/ri";
+  ArrowDown, ArrowUp, Check, ChevronRight, CircleAlert, Database, House, Plus, Search, SlidersHorizontal, X,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { Loading, Nothing, Problem } from "@/components/states";
+import { ON_PILL, SlidingGroup } from "@/components/sliding-group";
+import { cn } from "@/lib/utils";
 import { getJson, sendJson } from "../api";
 import { money, recorded, saleMonth } from "../format";
 import { formFields, pathOf, shownValue, storedValue, valueAt, withValue } from "../recordFields";
 import TransactionFilters from "../TransactionFilters";
+import { useAdminSession, useBarePage } from "../shell";
 
 const DATASETS = [
   ["transactions", "Resale transactions", "PostgreSQL"],
@@ -26,18 +37,30 @@ const SEARCH_LABELS = {
 };
 
 const PAGE_SIZE = 20;
+const datasetName = (kind) => DATASETS.find(([key]) => key === kind)[1];
 
 // The columns of the record list for each dataset.
 function recordColumns(kind) {
   if (kind === "transactions") {
     return [
-      ["Address", (row) => <strong>{row.blk_no} {row.street_name}</strong>],
+      ["Address", (row) => <strong className="font-medium">{row.blk_no} {row.street_name}</strong>],
       ["Month", (row) => saleMonth(row.registration_month)],
       ["Price", (row) => money(row.resale_price)],
     ];
   }
-  if (kind === "properties") return [["Address", (row) => <strong>{row.blk_no} {row.street_name}</strong>]];
-  return [["Name", (row) => <strong>{row.name || `Record #${row.id}`}</strong>]];
+  if (kind === "properties") return [["Address", (row) => <strong className="font-medium">{row.blk_no} {row.street_name}</strong>]];
+  return [["Name", (row) => <strong className="font-medium">{row.name || `Record #${row.id}`}</strong>]];
+}
+
+// A phone lists each record as a title over its other columns.
+function recordTitle(kind, row) {
+  if (kind === "transactions" || kind === "properties") return `${row.blk_no} ${row.street_name}`;
+  return row.name || `Record #${row.id}`;
+}
+
+function recordDetails(kind, row) {
+  const parts = kind === "transactions" ? [saleMonth(row.registration_month), money(row.resale_price)] : [];
+  return [...parts, `Record #${recorded(row.id)}`].join(" · ");
 }
 
 function recordLabel(kind, row) {
@@ -81,15 +104,21 @@ function Login({ csrfToken, onLogin }) {
     }
   }
 
-  return <section className="admin-login panel" aria-label="Administrator sign in">
-    <p className="eyebrow">Administrator access</p><h2>Sign in to manage records</h2>
-    <p className="section-help">Source record changes require the local administrator account.</p>
-    <form onSubmit={submit}>
-      <label className="field">Username<input name="username" autoComplete="username" required /></label>
-      <label className="field">Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      {error && <p className="sale-notice" role="alert">{error}</p>}
-      <button className="primary-button" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-    </form>
+  return <section className="flex justify-center px-4 pt-12 pb-20 sm:px-8 sm:pt-24 sm:pb-32" aria-label="Administrator sign in">
+    <Card className="w-full max-w-[25rem] gap-5 p-7 shadow-[0_4px_16px_-4px_rgba(0,0,0,0.05)]">
+      <div className="flex flex-col items-center gap-2.5">
+        <span className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <House className="size-5" aria-hidden="true" /></span>
+        <h1 className="text-xl font-semibold tracking-[-0.01em]">Sign In as Admin</h1>
+      </div>
+      <form onSubmit={submit} className="grid gap-5">
+        <label className="grid gap-1.5 text-xs font-medium">Username<Input name="username" autoComplete="username" required /></label>
+        <label className="grid gap-1.5 text-xs font-medium">Password<Input name="password" type="password" autoComplete="current-password" required /></label>
+        {error && <p className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive" role="alert">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{error}</p>}
+        <Button type="submit" disabled={busy} className="w-full">{busy ? "Signing in…" : "Sign in"}</Button>
+      </form>
+    </Card>
   </section>;
 }
 
@@ -105,16 +134,17 @@ function RecordField({ field, record, choices, onChange }) {
     // A required indicator offers only Yes and No; its blank choice appears
     // only while the value is missing, such as after a JSON edit.
     const blank = !field.required || value === "";
-    return <label className="field"><span>{field.label}</span>
-      <select ref={validity} value={value} required={field.required} onChange={update}>
-        {blank && <option value="">{field.required ? "Choose…" : "Not recorded"}</option>}
-        <option value="true">Yes</option><option value="false">No</option>
-      </select></label>;
+    return <label className="grid gap-1.5"><span className={cn("text-xs font-medium", field.required && "after:content-['_*']")}>{field.label}</span>
+      <NativeSelect ref={validity} value={value} required={field.required} onChange={update} wrapperClassName="w-full">
+        {blank && <NativeSelectOption value="">{field.required ? "Choose…" : "Not recorded"}</NativeSelectOption>}
+        <NativeSelectOption value="true">Yes</NativeSelectOption><NativeSelectOption value="false">No</NativeSelectOption>
+      </NativeSelect></label>;
   }
   const number = field.type !== "text";
   const decimal = field.type === "decimal";
-  return <label className="field"><span>{field.label}</span>
-    <input ref={validity} type={number ? "number" : "text"} value={value} onChange={update}
+  return <label className="grid content-start gap-1.5"><span className={cn("text-xs font-medium", field.required && "after:content-['_*']")}>{field.label}</span>
+    <Input ref={validity} type={number ? "number" : "text"} value={value} onChange={update}
+      aria-invalid={message ? "true" : undefined}
       required={field.required} pattern={field.pattern} title={field.title}
       placeholder={field.placeholder} inputMode={field.inputMode}
       list={listed.length ? `${id}-choices` : undefined}
@@ -122,7 +152,7 @@ function RecordField({ field, record, choices, onChange }) {
       step={decimal ? "0.01" : field.type === "integer" ? "1" : number ? "any" : undefined} />
     {listed.length > 0 && <datalist id={`${id}-choices`}>
       {listed.map((choice) => <option key={choice} value={choice} />)}</datalist>}
-    {message && <small className="field-error">{message}</small>}
+    {message && <small className="text-xs text-destructive">{message}</small>}
   </label>;
 }
 
@@ -202,50 +232,62 @@ function RecordEditor({ kind, editor, onClose, csrfToken, choices, onSaved, onDe
     }
   }
 
-  return <section className="admin-editor panel" aria-label="Source record editor">
-    <div className="admin-editor-head"><div><p className="eyebrow">{creating ? "New record" : `Record #${editor.id}`}</p>
-      <h2>{creating ? "Create source record" : editor.label}</h2></div>
-      <button className="text-button" type="button" onClick={onClose}>Close editor</button>
-    </div>
-    <div className="admin-editor-views">
-      <div className="explore-view-switch" role="group" aria-label="Editor view">
-        <button type="button" aria-pressed={view === "form"} onClick={() => setView("form")}>Form</button>
-        <button type="button" aria-pressed={view === "json"} onClick={() => setView("json")}>Source JSON</button>
+  const viewButton = (value, label) => <Button type="button" size="sm" variant="ghost"
+    aria-pressed={view === value} onClick={() => setView(value)}
+    className={cn("h-7 px-3.5", view === value ? ON_PILL : "text-muted-foreground")}>
+    {label}</Button>;
+  return <section className="grid gap-5" aria-label="Source record editor">
+    <Card className="gap-0 p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs text-muted-foreground">{creating ? "New record"
+          : <>Record #{editor.id}<span className="hidden md:inline"> · {datasetName(kind)}</span></>}</p>
+          <h2 className="card-title mt-0.5">{creating ? "Create source record" : editor.label}</h2></div>
+        <Button variant="ghost" size="sm" type="button" onClick={onClose} aria-label="Close editor">
+          <X aria-hidden="true" /><span className="hidden md:inline">Close</span></Button>
       </div>
-      <p className="section-help">Both views stay in sync as you type. Save sends the JSON, and the validation rules check it again.</p>
-    </div>
-    {creating && <p className="sale-notice">This is an example source record. Replace its identifying fields before creating a new record.
-      {(kind === "mrt_exits" || kind === "hawker_centres") && " Use a unique Object ID for a new map record."}</p>}
-    <form onSubmit={save}>
-      <div className="record-fields" hidden={view !== "form"}>
-        {fields.map((field) => <RecordField key={pathOf(field).join(".")} field={field}
-          record={record} choices={choices} onChange={change} />)}
-      </div>
-      <label className="field admin-json-field" hidden={view !== "json"}><span>Source record (JSON)</span>
-        <textarea className="admin-json" spellCheck="false" value={json}
-          ref={(element) => element?.setCustomValidity(jsonError)}
-          aria-invalid={jsonError ? "true" : undefined}
-          onChange={(event) => editJson(event.target.value)} />
-        {jsonError && <small className="field-error">{jsonError}</small>}
-      </label>
-      {error && <p className="admin-save-error" role="alert"><RiErrorWarningLine aria-hidden="true" />Not saved: {error}</p>}
-      <div className="admin-editor-actions">
-        {unsaved && <span className="unsaved-note">Unsaved changes</span>}
-        <button className="text-action" type="button" onClick={discard} disabled={!unsaved || busy}>Discard</button>
-        <button className="primary-button" type="submit" disabled={busy}>
-          {busy ? "Working…" : creating ? "Create record" : "Save changes"}
-        </button>
-      </div>
-    </form>
-    {!creating && <div className="admin-delete">
-      <h3><RiDeleteBinLine aria-hidden="true" />Delete this record</h3>
-      <p>Deletion also removes child records owned by this source record. Check the record before proceeding.</p>
-      <label><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+      <SlidingGroup value={view} className="mt-4 flex w-fit gap-0.5 rounded-md bg-muted p-[3px]"
+        pillClassName="bg-background shadow-sm" role="group" aria-label="Editor view">
+        {viewButton("form", "Form")}{viewButton("json", "JSON")}
+      </SlidingGroup>
+      {creating && <p className="mt-4 rounded-md border border-warning-border bg-warning-soft p-3 text-sm text-warning">
+        This is an example source record. Replace its identifying fields before creating a new record.
+        {(kind === "mrt_exits" || kind === "hawker_centres") && " Use a unique Object ID for a new map record."}</p>}
+      <form onSubmit={save} className="mt-4">
+        <div className="record-fields grid gap-4 md:grid-cols-2" hidden={view !== "form"}>
+          {fields.map((field) => <RecordField key={pathOf(field).join(".")} field={field}
+            record={record} choices={choices} onChange={change} />)}
+        </div>
+        <div className="record-json grid gap-1.5" hidden={view !== "json"}>
+          <label htmlFor="record-json" className="text-xs font-medium">Source record (JSON)</label>
+          <p id="record-json-help" className="text-xs text-muted-foreground">Both views stay in sync as you type. Save sends the JSON, and the validation rules check it again.</p>
+          <Textarea id="record-json" aria-describedby="record-json-help"
+            className="min-h-96 bg-muted/50 font-mono text-xs" spellCheck="false" value={json}
+            ref={(element) => element?.setCustomValidity(jsonError)}
+            aria-invalid={jsonError ? "true" : undefined}
+            onChange={(event) => editJson(event.target.value)} />
+          {jsonError && <small className="text-xs text-destructive">{jsonError}</small>}
+        </div>
+        {error && <p className="mt-4 flex gap-2 rounded-md border border-destructive/40 p-3 text-sm text-destructive" role="alert">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Not saved: {error}</p>}
+        <div className="mt-5 flex flex-col gap-2 border-t pt-4 md:flex-row md:items-center">
+          <Button type="submit" disabled={busy}>
+            {busy ? "Working…" : creating ? "Create record" : "Save changes"}
+          </Button>
+          <Button variant="ghost" type="button" onClick={discard} disabled={!unsaved || busy}>Discard changes</Button>
+          {unsaved && <Badge variant="warning" className="md:ml-auto">Unsaved changes</Badge>}
+        </div>
+      </form>
+    </Card>
+    {!creating && <Card className="gap-0 border-destructive/30 p-5">
+      <h3 className="card-title text-destructive">Delete this record</h3>
+      <p className="mt-2 text-sm text-muted-foreground">Deletion also removes child records owned by this source record. Check the record before proceeding.</p>
+      <label className="mt-2.5 flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed}
+        className="mt-0.5 size-4 accent-primary" onChange={(event) => setConfirmed(event.target.checked)} />
         I confirm deletion of this record and its owned child records.</label>
-      <button type="button" disabled={!confirmed || busy} onClick={remove}>
-        <RiDeleteBinLine aria-hidden="true" />Delete record
-      </button>
-    </div>}
+      <Button variant="destructive" type="button" className="mt-3.5 w-full md:w-fit" disabled={!confirmed || busy} onClick={remove}>
+        Delete record
+      </Button>
+    </Card>}
   </section>;
 }
 
@@ -269,6 +311,7 @@ export default function Admin() {
   const [tab, setTab] = useState("records");
   const editorRequest = useRef(0);
   const tabs = useRef(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const listScroll = useRef(0);
 
   useEffect(() => {
@@ -305,7 +348,16 @@ export default function Admin() {
   const signedIn = session.kind === "ready" && session.data.authenticated;
   const sales = kind === "transactions";
   const [headerSlot, setHeaderSlot] = useState(null);
-  useEffect(() => setHeaderSlot(document.getElementById("header-actions")), []);
+  // The top bar returns after sign-in, so look for its slot again on each render.
+  useEffect(() => {
+    const slot = document.getElementById("header-actions");
+    if (slot !== headerSlot) setHeaderSlot(slot);
+  });
+  useBarePage(session.kind === "ready" && !signedIn);
+  const { setSignedIn } = useAdminSession();
+  useEffect(() => {
+    if (session.kind === "ready") setSignedIn(signedIn);
+  }, [session.kind, signedIn, setSignedIn]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -425,114 +477,162 @@ export default function Admin() {
     }
   }
 
-  // Sign out sits beside the title, and on phones in the header beside the menu.
-  const signOut = <button className="outline-button" type="button" onClick={logout}>Sign out</button>;
+  // Sign out sits in the top bar, beside the phone menu button; the sidebar shows the account.
+  const account = <Button variant="ghost" type="button" onClick={logout}
+    className="md:border md:bg-background md:shadow-xs">Sign out</Button>;
+  const tabButton = (value, label) => <Button type="button" size="sm" variant="ghost"
+    aria-pressed={tab === value} onClick={() => showTab(value)}
+    className={cn("h-8 flex-1", tab === value ? ON_PILL : "text-muted-foreground")}>
+    {label}</Button>;
+  const firstShown = (page - 1) * PAGE_SIZE + 1;
 
-  return <div className="page-wrap admin-page">
-    <header className="page-intro"><div><h1>Administration</h1></div>
-    {signedIn && <div className="page-actions">{signOut}</div>}
-    </header>
-    {signedIn && headerSlot && createPortal(signOut, headerSlot)}
-    {session.kind === "loading" && <div className="feedback" role="status">Checking administrator session…</div>}
-    {session.kind === "error" && <div className="feedback" role="alert">
-      <h2>Administration is unavailable</h2><p>Could not check your session.</p>
-      <button type="button" onClick={() => setSessionRetry((value) => value + 1)}>Try again</button>
-    </div>}
-    {session.kind === "ready" && !session.data.authenticated && <Login csrfToken={session.data.csrf_token}
-      onLogin={(data) => setSession({ kind: "ready", data })} />}
+  if (session.kind === "ready" && !signedIn) return <Login csrfToken={session.data.csrf_token}
+    onLogin={(data) => setSession({ kind: "ready", data })} />;
+
+  return <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 md:px-8 md:pt-8">
+    <h1 className="page-title">Administration</h1>
+    {signedIn && (headerSlot ? createPortal(account, headerSlot) : account)}
+    {session.kind === "loading" && <Loading className="mt-6">Checking administrator session…</Loading>}
+    {session.kind === "error" && <Problem className="mt-6" headingLevel={2} title="Administration is unavailable"
+      actions={<Button type="button" variant="outline" onClick={() => setSessionRetry((value) => value + 1)}>Try again</Button>}>
+      Could not check your session.</Problem>}
     {session.kind === "ready" && session.data.authenticated && <>
-      {notice && <p className="admin-success" role="status">{notice}</p>}
-      <div className="admin-workspace">
-      <nav className="admin-datasets panel" aria-label="Datasets">
-        <fieldset>
-          <legend className="eyebrow">Datasets</legend>
-          {DATASETS.map(([key, label, storage]) => <label key={key} className={kind === key ? "active" : undefined}>
-            <input type="radio" name="dataset" value={key} checked={kind === key}
+      <nav className="mt-5 flex items-center justify-between gap-2" aria-label="Datasets">
+        <SlidingGroup as="fieldset" value={kind} className="hidden max-w-full flex-wrap gap-0.5 rounded-md bg-muted p-[3px] md:flex"
+          pillClassName="rounded-sm bg-background shadow-sm">
+          <legend className="sr-only">Datasets</legend>
+          {DATASETS.map(([key, label, storage]) => <label key={key} title={`Stored in ${storage}`}
+            className={cn("flex cursor-pointer items-center gap-1.5 rounded-sm px-3 py-1.5 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-ring",
+              kind !== key && "text-muted-foreground hover:text-foreground")}>
+            <input type="radio" name="dataset" value={key} checked={kind === key} className="sr-only"
               onChange={() => changeKind(key)} />
-            <span className="dataset-name">{label}</span>
-            {counts[key] != null && <span className="dataset-count">{recorded(counts[key])}</span>}
-            <span className="dataset-storage"><RiDatabase2Line aria-hidden="true" />{storage}</span>
+            <span>{label}</span>
+            {counts[key] != null && <span className="text-xs font-normal text-muted-foreground">{recorded(counts[key])}</span>}
           </label>)}
-        </fieldset>
-        <button className="outline-button" type="button" onClick={() => openEditor("create")}>
-          <RiAddLine aria-hidden="true" />Create record
-        </button>
-        <p className="section-help">Starts from an example template for the selected dataset.</p>
+        </SlidingGroup>
+        <NativeSelect value={kind} aria-label="Dataset" wrapperClassName="min-w-0 flex-1 md:hidden"
+          onChange={(event) => changeKind(event.target.value)}>
+          {DATASETS.map(([key, label]) => <NativeSelectOption value={key} key={key}>{label}</NativeSelectOption>)}
+        </NativeSelect>
+        <Button type="button" aria-label="Create record" onClick={() => openEditor("create")}>
+          <Plus aria-hidden="true" /><span className="md:hidden">Create</span><span className="hidden md:inline">Create record</span></Button>
       </nav>
-      <div className="admin-main">
-      <div className="explore-view-switch admin-tabs" role="group" aria-label="Administration view" ref={tabs}>
-        <button type="button" aria-pressed={tab === "records"} onClick={() => showTab("records")}>{datasetLabel}</button>
-        <button type="button" aria-pressed={tab === "editor"} onClick={() => showTab("editor")}>Record editor</button>
+      {notice && <p className={cn("mt-5 flex items-center gap-2 rounded-md border px-3.5 py-2.5 text-sm font-medium",
+        notice.includes(" could not ") || notice.includes("failed")
+          ? "border-warning-border bg-warning-soft text-warning" : "bg-muted/50")} role="status">
+        <Check className="size-4 shrink-0" aria-hidden="true" />{notice}</p>}
+      <SlidingGroup value={tab} className="mt-4 flex gap-0.5 rounded-md bg-muted p-[3px] lg:hidden"
+        pillClassName="bg-background shadow-sm" role="group" aria-label="Administration view" ref={tabs}>
+        {tabButton("records", "Records")}{tabButton("editor", "Record editor")}
+      </SlidingGroup>
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,31.25rem)_minmax(0,1fr)]">
+        <Card className={cn("gap-3.5 p-0 md:p-5", tab !== "records" && "hidden lg:flex",
+          "max-md:border-0 max-md:bg-transparent max-md:shadow-none")} role="region" aria-label="Source records">
+          <div className="hidden items-center justify-between gap-2 md:flex">
+            <h2 className="card-title">{datasetLabel}</h2>
+            <Badge variant="outline">{DATASETS.find(([key]) => key === kind)[2]}</Badge>
+          </div>
+          <h2 className="sr-only md:hidden">{datasetLabel}</h2>
+          <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(searchInput.trim()); setPage(1); }}>
+            <label className="relative flex-1"><span className="sr-only">{searchLabel}</span>
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input type="search" value={searchInput} maxLength="100" aria-label={searchLabel} className="pl-9"
+                onChange={(event) => setSearchInput(event.target.value)} placeholder={searchExample} />
+            </label><Button type="submit" variant="outline" className="md:w-24">Search</Button>
+          </form>
+          {sales && <>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" className="flex-1 md:flex-none" aria-expanded={filtersOpen}
+                aria-controls="admin-sale-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+                <SlidersHorizontal aria-hidden="true" />Filters<span className="hidden md:inline"> · </span>
+                <span className="hidden md:inline">{activeFilters} applied</span></Button>
+              <NativeSelect value={sort} wrapperClassName="flex-1 md:ml-auto md:w-48 md:flex-none" aria-label="Sort by"
+                onChange={(event) => { setSort(event.target.value); setPage(1); }}>
+                {SORTS.map(([value, label]) => <NativeSelectOption value={value} key={value}>Sort: {label}</NativeSelectOption>)}
+              </NativeSelect>
+              <Button variant="outline" size="icon" type="button" aria-label="Descending order"
+                aria-pressed={order === "desc"}
+                title={order === "desc" ? "Descending; select for ascending" : "Ascending; select for descending"}
+                onClick={() => { setOrder(order === "desc" ? "asc" : "desc"); setPage(1); }}>
+                {order === "desc" ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
+              </Button>
+            </div>
+            <div id="admin-sale-filters" className="rounded-md border p-3" hidden={!filtersOpen}>
+              {options.kind === "loading" && <p role="status" className="text-sm text-muted-foreground">Loading filters…</p>}
+              {options.kind === "error" && <div role="alert" className="flex items-center gap-2 text-sm"><p>Filters are unavailable.</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => setOptionsRetry((value) => value + 1)}>Try again</Button></div>}
+              {options.kind === "ready" && <TransactionFilters key={filters} params={new URLSearchParams(filters)}
+                options={options.data} onApply={applyFilters} onClear={() => applyFilters("")} />}
+            </div>
+          </>}
+          {browse.kind === "loading" && <p role="status" className="text-sm text-muted-foreground">Loading records…</p>}
+          {browse.kind === "error" && (invalidQuery && activeFilters > 0
+            ? <div className="rounded-lg border border-dashed p-4 text-sm" role="alert"><h3 className="font-medium">Check your filters</h3>
+              <p className="text-muted-foreground">{browse.error.message}</p>
+              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => applyFilters("")}>Clear filters</Button></div>
+            : <div className="rounded-lg border border-dashed p-4 text-sm" role="alert">
+              <p>{browse.error.status === 401 ? "Your session expired. Reload to sign in again."
+                : invalidQuery ? browse.error.message : "Records are unavailable. Try again."}</p>
+              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setBrowseRetry((value) => value + 1)}>Retry</Button></div>)}
+          {browse.kind === "ready" && <>
+            {browse.data.items.length === 0
+              ? <p className="text-sm text-muted-foreground">No records found. Try another search{sales && " or clear a filter"}.</p>
+              : <>
+                <div className="hidden overflow-x-auto md:block"><Table>
+                  <TableHeader className="bg-muted/50"><TableRow>
+                    <TableHead scope="col" className="text-xs text-muted-foreground">Record</TableHead>
+                    {recordColumns(kind).map(([label]) => <TableHead scope="col" key={label}
+                      className={cn("text-xs text-muted-foreground", label === "Price" && "text-right")}>{label}</TableHead>)}
+                  </TableRow></TableHeader>
+                  {/* The whole row opens the record; the button keeps it reachable by keyboard. */}
+                  <TableBody>{browse.data.items.map((row) => <TableRow key={row.id}
+                    className={cn("cursor-pointer", editor?.id === row.id && "selected bg-brand-soft hover:bg-brand-soft")}
+                    onClick={() => openEditor("edit", row)}>
+                    <TableCell className="py-2.5"><button type="button" aria-label="Open record"
+                      className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                      #{recorded(row.id)}</button></TableCell>
+                    {recordColumns(kind).map(([label, read]) => <TableCell key={label}
+                      className={cn("py-2.5", label === "Price" && "text-right")}>{read(row)}</TableCell>)}
+                  </TableRow>)}</TableBody>
+                </Table></div>
+                {/* Phones list each record as a row that opens it in the editor. */}
+                <ul className="divide-y rounded-lg border bg-card md:hidden">
+                  {browse.data.items.map((row) => <li key={row.id}>
+                    <button type="button" onClick={() => openEditor("edit", row)}
+                      className={cn("flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        editor?.id === row.id && "bg-brand-soft")}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{recordTitle(kind, row)}</span>
+                        <span className="block text-xs text-muted-foreground">{recordDetails(kind, row)}</span>
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </button>
+                  </li>)}
+                </ul>
+              </>}
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <Button type="button" variant="outline" className="md:hidden" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+              <span className="md:hidden">Page {page}</span>
+              <span className="hidden md:inline">Showing records {recorded(firstShown)}–{recorded(firstShown - 1 + browse.data.items.length)}</span>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" className="hidden md:inline-flex" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+                <Button type="button" variant="outline" disabled={!browse.data.has_more} onClick={() => setPage(page + 1)}>Next</Button>
+              </div>
+            </div>
+          </>}
+        </Card>
+        <div className={cn(tab !== "editor" && "hidden lg:block")}>
+          {editor?.kind === "loading" && <Loading>Loading source record…</Loading>}
+          {editor?.kind === "error" && <Problem actions={<Button type="button" variant="outline" onClick={closeEditor}>Close</Button>}>
+            Could not load this record.</Problem>}
+          {editor && !editor.kind && <RecordEditor key={`${kind}-${editor.mode}-${editor.id}`}
+            kind={kind} editor={editor} onClose={closeEditor} csrfToken={session.data.csrf_token}
+            choices={options.kind === "ready" ? options.data : {}}
+            onSaved={saved} onDeleted={deleted} onUnauthorized={unauthorized} />}
+          {!editor && <Nothing headingLevel={2} icon={Database} title="Select a record to inspect">
+            Open a record from the list to review, update, or delete it. Choose Create record to start from an example.</Nothing>}
+        </div>
       </div>
-      <div className={`admin-layout showing-${tab}`}><section className="admin-browser panel" aria-label="Source records">
-        <div><p className="eyebrow">Find a source record</p><h2>{datasetLabel}</h2></div>
-        <form className="admin-search" onSubmit={(event) => { event.preventDefault(); setSearch(searchInput.trim()); setPage(1); }}>
-          <label className="field">{searchLabel}
-            <input type="search" value={searchInput} maxLength="100"
-              onChange={(event) => setSearchInput(event.target.value)} placeholder={searchExample} />
-          </label><button type="submit">Search</button>
-        </form>
-        {sales && <div className="admin-sale-tools">
-          <details className="admin-filters">
-            <summary>Filter sales <span>{activeFilters} applied</span></summary>
-            {options.kind === "loading" && <p role="status">Loading filters…</p>}
-            {options.kind === "error" && <div role="alert"><p>Filters are unavailable.</p>
-              <button type="button" onClick={() => setOptionsRetry((value) => value + 1)}>Try again</button></div>}
-            {options.kind === "ready" && <TransactionFilters key={filters} params={new URLSearchParams(filters)}
-              options={options.data} onApply={applyFilters} onClear={() => applyFilters("")} />}
-          </details>
-          <div className="admin-sort"><label className="field">Sort by
-            <select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>
-              {SORTS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-            </select></label>
-            <button className="sort-order" type="button" aria-label="Descending order"
-              aria-pressed={order === "desc"}
-              title={order === "desc" ? "Descending; select for ascending" : "Ascending; select for descending"}
-              onClick={() => { setOrder(order === "desc" ? "asc" : "desc"); setPage(1); }}>
-              {order === "desc" ? <RiArrowDownLine aria-hidden="true" /> : <RiArrowUpLine aria-hidden="true" />}
-            </button></div>
-        </div>}
-        {browse.kind === "loading" && <p role="status">Loading records…</p>}
-        {browse.kind === "error" && (invalidQuery && activeFilters > 0
-          ? <div className="feedback compact" role="alert"><h3>Check your filters</h3>
-            <p>{browse.error.message}</p>
-            <button type="button" onClick={() => applyFilters("")}>Clear filters</button></div>
-          : <div className="feedback compact" role="alert">
-            <p>{browse.error.status === 401 ? "Your session expired. Reload to sign in again."
-              : invalidQuery ? browse.error.message : "Records are unavailable. Try again."}</p>
-            <button type="button" onClick={() => setBrowseRetry((value) => value + 1)}>Retry</button></div>)}
-        {browse.kind === "ready" && <>
-          {browse.data.items.length === 0 ? <p>No records found. Try another search{sales && " or clear a filter"}.</p>
-            : <div className="admin-records-wrap"><table className="admin-records">
-              <thead><tr>
-                <th scope="col">Record</th>
-                {recordColumns(kind).map(([label]) => <th scope="col" key={label}>{label}</th>)}
-              </tr></thead>
-              {/* The whole row opens the record; the button keeps it reachable by keyboard. */}
-              <tbody>{browse.data.items.map((row) => <tr key={row.id}
-                className={editor?.id === row.id ? "selected" : undefined}
-                onClick={() => openEditor("edit", row)}>
-                <td><button type="button" aria-label="Open record">#{recorded(row.id)}</button></td>
-                {recordColumns(kind).map(([label, read]) => <td key={label}>{read(row)}</td>)}
-              </tr>)}</tbody>
-            </table></div>}
-          <div className="admin-pages"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-            <span>Showing {recorded((page - 1) * PAGE_SIZE + 1)}–{recorded((page - 1) * PAGE_SIZE + browse.data.items.length)} · Page {page}</span>
-            <button type="button" disabled={!browse.data.has_more} onClick={() => setPage(page + 1)}>Next</button></div>
-        </>}
-      </section>
-      <div className="admin-editor-slot">
-        {editor?.kind === "loading" && <div className="feedback" role="status">Loading source record…</div>}
-        {editor?.kind === "error" && <div className="feedback" role="alert">Could not load this record.
-          <button type="button" onClick={closeEditor}>Close</button></div>}
-        {editor && !editor.kind && <RecordEditor key={`${kind}-${editor.mode}-${editor.id}`}
-          kind={kind} editor={editor} onClose={closeEditor} csrfToken={session.data.csrf_token}
-          choices={options.kind === "ready" ? options.data : {}}
-          onSaved={saved} onDeleted={deleted} onUnauthorized={unauthorized} />}
-        {!editor && <div className="admin-placeholder panel"><h2>Select a record to inspect</h2>
-          <p>Open a record from the list to review, update, or delete it. Choose Create record to start from an example.</p></div>}
-      </div></div>
-      </div></div>
     </>}
   </div>;
 }

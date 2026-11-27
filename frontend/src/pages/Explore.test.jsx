@@ -8,7 +8,8 @@ const options = {
   town: ["ANG MO KIO", "BEDOK"],
   flat_type: ["2 ROOM", "4 ROOM"],
   flat_model: ["Improved"],
-  street_name: ["ANG MO KIO AVE 10"],
+  street_name: ["ANG MO KIO AVE 10", "BEDOK NORTH RD"],
+  streets_by_town: { "ANG MO KIO": ["ANG MO KIO AVE 10"], BEDOK: ["BEDOK NORTH RD"] },
 };
 
 const sale = {
@@ -43,11 +44,9 @@ test("suggests known places and submits a selected search", async () => {
   const search = await screen.findByRole("combobox", { name: "Search recorded sales" });
   const examples = await screen.findByLabelText("Example searches");
   const form = screen.getByRole("search", { name: "Search recorded sales" });
-  expect(within(form).getByRole("button", { name: "Search" })).toHaveProperty(
-    "className", "sale-search-submit",
-  );
+  expect(within(form).getByRole("button", { name: "Search" }).type).toBe("submit");
   const firstExample = within(examples).getByRole("button", { name: "Ang Mo Kio" });
-  expect(firstExample.classList.contains("sale-search-submit")).toBe(false);
+  expect(firstExample.type).toBe("button");
   expect(within(examples).getByRole("button", { name: "4 Room" })).toBeTruthy();
   expect(within(examples).getByRole("button", { name: "Yishun MRT Station" })).toBeTruthy();
   fireEvent.change(search, { target: { value: "yish" } });
@@ -78,7 +77,6 @@ test("shows historical sales and labels every available filter", async () => {
   expect(screen.getByText("S$500,000")).toBeTruthy();
   expect(screen.getByText("S$5,263.16")).toBeTruthy();
   expect(screen.getByText("Jan 2025")).toBeTruthy();
-  expect(screen.getByText("Sale #7")).toBeTruthy();
   expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy();
   expect(fetcher.mock.calls.some(([url]) => url === "/api/transactions?page_size=20")).toBe(true);
   expect(screen.getByRole("link", { name: "Compare" })).toBeTruthy();
@@ -92,12 +90,82 @@ test("shows historical sales and labels every available filter", async () => {
   }
 });
 
-test("offers location ranking only after Explore has a filter", async () => {
+test("Street lists only the chosen town's streets and follows Town before Apply", async () => {
   mockApi();
-  openApp("/?town=BEDOK");
+  openApp("/?town=ANG+MO+KIO&street_name=ANG+MO+KIO+AVE+10");
 
-  const link = await screen.findByRole("link", { name: /Rank matching locations/ });
-  expect(link.getAttribute("href")).toBe("/shortlist?town=BEDOK");
+  const street = await screen.findByLabelText("Street");
+  const streets = () => [...street.options].map((option) => option.value);
+  expect(streets()).toEqual(["", "ANG MO KIO AVE 10"]);
+  expect(street.value).toBe("ANG MO KIO AVE 10");
+
+  fireEvent.change(screen.getByLabelText("Town"), { target: { value: "BEDOK" } });
+  expect(streets()).toEqual(["", "BEDOK NORTH RD"]);
+  expect(street.value).toBe("");
+
+  fireEvent.change(screen.getByLabelText("Town"), { target: { value: "" } });
+  expect(streets()).toEqual(["", "ANG MO KIO AVE 10", "BEDOK NORTH RD"]);
+});
+
+test("greys out Best match until the filters leave few enough blocks", async () => {
+  mockApi({ items: [sale], total: 101, page: 1, page_size: 20, best_match_available: false });
+  openApp("/");
+
+  const option = await screen.findByRole("option", { name: "Sort: Best match – narrow your filters" });
+  expect(option.disabled).toBe(true);
+  expect(screen.queryByRole("combobox", { name: "Priorities" })).toBeNull();
+});
+
+test("Best match orders by priority and shows each block's relative match", async () => {
+  const fetcher = mockApi({
+    items: [
+      { ...sale, match_score: 82.4, match_components: { price: 90, lease: 40, mrt: 100, school: 70, hawker: 60 } },
+      { ...sale, resale_id: 8, match_score: null, match_components: null },
+    ],
+    total: 2, page: 1, page_size: 20, best_match_available: true,
+    top_blocks: [{
+      block_id: 3, blk_no: "406", street_name: "ANG MO KIO AVE 10", town: "ANG MO KIO", transactions: 12,
+      score: 82.4, components: { price: 90, lease: 40, mrt: 100, school: 70, hawker: 60 },
+      median_price_per_sqm: 5000, median_remaining_lease_months: 700,
+      distance_mrt_metres: 1240, distance_school_metres: 310, distance_hawker_metres: null,
+    }],
+  });
+  openApp("/?town=BEDOK&sort=best_match&priority=mrt");
+
+  // The top block and its sale card share the block's score.
+  const [score] = await screen.findAllByText("82.4");
+  expect(score.parentElement.textContent).toBe("82.4 · relative match");
+  expect(score.parentElement.getAttribute("title")).toBe("Price 90 · Lease 40 · MRT 100 · School 70 · Hawker 60");
+  expect(screen.getByText("No score")).toBeTruthy();
+  expect(screen.getByText("Not a price prediction.")).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) =>
+    url === "/api/transactions?town=BEDOK&sort=best_match&priority=mrt&page_size=20")).toBe(true);
+  const priorities = screen.getByRole("combobox", { name: "Priorities" });
+  expect(priorities.value).toBe("mrt");
+  expect(priorities.disabled).toBe(false);
+
+  const top = screen.getByRole("region", { name: "Top matching blocks" });
+  const block = within(top).getByRole("article", { name: "Top block 1: 406 ANG MO KIO AVE 10" });
+  expect(within(block).getByText("12 matching sales")).toBeTruthy();
+  expect(within(block).getByText("1.2 km")).toBeTruthy();
+  expect(within(block).getByText("310 m")).toBeTruthy();
+  expect(within(block).getByText("Not available")).toBeTruthy();
+  expect(within(block).getByRole("link", { name: "View this block’s sales" }).getAttribute("href"))
+    .toBe("/?town=BEDOK&sort=price_low&q=406+ANG+MO+KIO+AVE+10");
+
+  // Another sort drops the priority, which only weights Best match.
+  fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "price_low" } });
+  await waitFor(() => expect(window.location.search).toBe("?town=BEDOK&sort=price_low"));
+});
+
+test("Best match falls back to newest first when the filters are too broad", async () => {
+  mockApi({ items: [sale], total: 101, page: 1, page_size: 20, best_match_available: false });
+  openApp("/?sort=best_match");
+
+  expect(await screen.findByText(/Best match needs narrower filters/)).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Priorities" }).disabled).toBe(true);
+  expect(screen.queryByText("82.4")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Top matching blocks" })).toBeNull();
 });
 
 test("applies all search filters using API names and resets the page", async () => {
@@ -134,20 +202,22 @@ test("applies all search filters using API names and resets the page", async () 
     url.startsWith("/api/transactions?") && url.includes("lease_min_months=600") &&
     url.includes("residential=false") && !url.includes("page=2"),
   )).toBe(true));
-  expect(document.getElementById("explore-filters").className).toBe("mobile-filters-collapsed");
+  expect(document.getElementById("explore-filters").classList.contains("mobile-filters-collapsed")).toBe(true);
   await waitFor(() => expect(document.activeElement).toBe(
     screen.getByRole("heading", { name: "Search results" }),
   ));
 });
 
-test("header search keeps filters and survives applying more filters", async () => {
+test("Explore search keeps filters and survives applying more filters", async () => {
   const fetcher = mockApi();
   openApp("/?town=BEDOK&page=3");
   await screen.findByText("406 ANG MO KIO AVE 10");
 
-  const search = screen.getByRole("combobox", { name: "Search past sales" });
+  // Explore has its own search box, so the sidebar layout shows no header search here.
+  expect(screen.queryByRole("search", { name: "Search past sales" })).toBeNull();
+  const search = screen.getByRole("combobox", { name: "Search recorded sales" });
   fireEvent.change(search, { target: { value: "  bedok 4 room 90  " } });
-  fireEvent.submit(screen.getByRole("search", { name: "Search past sales" }));
+  fireEvent.submit(screen.getByRole("search", { name: "Search recorded sales" }));
 
   await waitFor(() => expect(window.location.search).toBe("?town=BEDOK&q=bedok+4+room+90"));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
@@ -161,7 +231,7 @@ test("header search keeps filters and survives applying more filters", async () 
 
   expect(screen.getByRole("combobox", { name: "Search recorded sales" }).value).toBe("bedok 4 room 90");
   fireEvent.change(search, { target: { value: " " } });
-  fireEvent.submit(screen.getByRole("search", { name: "Search past sales" }));
+  fireEvent.submit(screen.getByRole("search", { name: "Search recorded sales" }));
   await waitFor(() => expect(window.location.search).not.toContain("q="));
 });
 
@@ -172,7 +242,7 @@ test("a place-name search says which place the sales are near", async () => {
   });
   openApp("/?q=yishun+mrt");
 
-  expect(await screen.findByText((_, element) => element?.className === "section-help results-place"
+  expect(await screen.findByText((_, element) => element?.classList?.contains("results-place")
     && element.textContent === "Sales within 1 km of Yishun MRT Station (MRT station), measured to "
       + "its nearest exit, nearest first. Distances are geographical, not walking distances.")).toBeTruthy();
 });
@@ -196,7 +266,7 @@ test("header search starts a new Explore search from other pages", async () => {
   await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/?q=yishun"));
 });
 
-test("first and last page buttons jump to either end", async () => {
+test("numbered page buttons jump to either end", async () => {
   vi.stubGlobal("fetch", vi.fn((url) => {
     if (url === "/api/filter-options") return Promise.resolve(json(options));
     const page = Number(new URL(url, "http://localhost").searchParams.get("page") || 1);
@@ -204,17 +274,17 @@ test("first and last page buttons jump to either end", async () => {
   }));
   openApp("/");
   await screen.findByText("406 ANG MO KIO AVE 10");
-  expect(screen.getByRole("button", { name: "First page" }).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "Page 1" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("button", { name: "Previous page" }).disabled).toBe(true);
 
-  fireEvent.click(screen.getByRole("button", { name: "Last page" }));
+  fireEvent.click(screen.getByRole("button", { name: "Page 6" }));
   await waitFor(() => expect(window.location.search).toContain("page=6"));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Last page" }).disabled).toBe(true));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Page 6" }).getAttribute("aria-current")).toBe("page"));
   expect(screen.getByRole("button", { name: "Next page" }).disabled).toBe(true);
 
-  fireEvent.click(screen.getByRole("button", { name: "First page" }));
+  fireEvent.click(screen.getByRole("button", { name: "Page 1" }));
   await waitFor(() => expect(window.location.search).not.toContain("page=6"));
-  await waitFor(() => expect(screen.getByRole("button", { name: "First page" }).disabled).toBe(true));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Page 1" }).getAttribute("aria-current")).toBe("page"));
 });
 
 test("pagination, reload, back and forward follow the URL", async () => {
@@ -285,47 +355,52 @@ test("applied filters can be reopened from the compact mobile control", async ()
   const edit = screen.getByRole("button", { name: "Edit filters 1 applied" });
   expect(edit.getAttribute("aria-controls")).toBe("explore-filters");
   expect(edit.getAttribute("aria-expanded")).toBe("false");
-  expect(document.getElementById("explore-filters").className).toBe("mobile-filters-collapsed");
+  const panel = document.getElementById("explore-filters");
+  expect(panel.classList.contains("mobile-filters-collapsed")).toBe(true);
   fireEvent.click(edit);
   expect(edit.getAttribute("aria-expanded")).toBe("true");
-  expect(document.getElementById("explore-filters").className).toBe("");
+  expect(panel.classList.contains("mobile-filters-collapsed")).toBe(false);
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Town")));
   expect(screen.getByLabelText("Town").value).toBe("ANG MO KIO");
   fireEvent.click(edit);
   expect(edit.getAttribute("aria-expanded")).toBe("false");
-  expect(document.getElementById("explore-filters").className).toBe("mobile-filters-collapsed");
+  expect(panel.classList.contains("mobile-filters-collapsed")).toBe(true);
 });
 
-test("the menu button opens and closes the main navigation", async () => {
-  mockApi();
-  openApp();
-  await screen.findByRole("article", { name: "Past sale 7" });
+test("on phones the menu button opens and closes the main navigation", async () => {
+  const width = window.innerWidth;
+  window.innerWidth = 500;
+  try {
+    mockApi();
+    openApp();
+    await screen.findByRole("article", { name: "Past sale 7" });
 
-  const menu = screen.getByRole("button", { name: "Open menu" });
-  const nav = screen.getByRole("navigation", { name: "Main navigation" });
-  expect(menu.getAttribute("aria-controls")).toBe("main-navigation");
-  expect(menu.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(menu);
-  expect(menu.getAttribute("aria-expanded")).toBe("true");
-  expect(nav.className).toBe("open");
-  await waitFor(() => expect(document.activeElement).toBe(
-    screen.getByRole("button", { name: "Close menu" }),
-  ));
+    const menu = await screen.findByRole("button", { name: "Open menu" });
+    expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
+    expect(menu.getAttribute("aria-controls")).toBe("main-navigation");
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(menu);
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    expect(await screen.findByRole("navigation", { name: "Main navigation" })).toBeTruthy();
 
-  fireEvent.keyDown(document, { key: "Escape" });
-  expect(nav.className).toBe("");
-  expect(document.activeElement).toBe(menu);
+    fireEvent.click(screen.getByRole("button", { name: "Close menu" }));
+    await waitFor(() => expect(menu.getAttribute("aria-expanded")).toBe("false"));
 
-  fireEvent.click(menu);
-  fireEvent.click(within(nav).getByRole("link", { name: "Trends" }));
-  await waitFor(() => expect(nav.className).toBe(""));
+    fireEvent.click(menu);
+    const nav = await screen.findByRole("navigation", { name: "Main navigation" });
+    fireEvent.click(within(nav).getByRole("link", { name: "Trends" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/trends"));
+    await waitFor(() => expect(menu.getAttribute("aria-expanded")).toBe("false"));
+  } finally {
+    window.innerWidth = width;
+  }
 });
 
 test("clear filters removes the page and all active criteria", async () => {
   mockApi();
   openApp("/?town=BEDOK&page=3");
   await screen.findByRole("option", { name: "BEDOK" });
-  fireEvent.click(within(screen.getByLabelText("Active filters"))
+  fireEvent.click(within(screen.getByRole("region", { name: "Search filters" }))
     .getByRole("button", { name: "Clear all" }));
   await waitFor(() => expect(window.location.search).toBe(""));
   expect(screen.getByLabelText("Town").value).toBe("");
@@ -470,6 +545,7 @@ test("sort, table layout and the price chart follow the search", async () => {
         : json({ items: [sale], total: 1, page: 1, page_size: 20 })));
   vi.stubGlobal("fetch", fetcher);
   openApp("/?town=BEDOK&price_max=350000");
+  fireEvent.click(await screen.findByRole("button", { name: "Max price: S$350,000" }));
   expect(await screen.findByRole("img", { name: /Recorded sale prices range from S\$300K to S\$400K/ })).toBeTruthy();
   expect(fetcher.mock.calls.some(([url]) => url === "/api/price-distribution?town=BEDOK")).toBe(true);
   fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "price_low" } });

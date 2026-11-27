@@ -123,24 +123,26 @@ The command expects the original 24 ambiguous sold blocks. It rejects a
 different baseline, including the project database after its successful
 correction. The correction record explains the guarded application command.
 
-In another terminal with the project environment active, start Flask:
-
-```powershell
-flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000
-```
-
 To use the React application, install Node.js 22.12 or newer (an
-even-numbered release such as 22 or 24). In a third terminal, run:
+even-numbered release such as 22 or 24). Start Flask and React together:
 
 ```sh
 cd frontend
 npm ci
-npm run dev
+npm start
 ```
 
+`npm ci` is needed only after a fresh checkout or a dependency change.
+`npm start` runs Flask with the Python in the project's `.venv`, so the
+environment does not need to be active; without a `.venv`, it uses `python`
+(`python3` on macOS and Linux). It shows both servers' output, labelled `api`
+and `web`; press Ctrl+C to stop both. To run them separately instead, start Flask with
+`flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000` and React
+with `npm run dev` in `frontend/`.
+
 Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
-5000. Keep Docker and Flask running. Explore, Compare, Trends, Insights, and
-Admin are available in React. Explore also opens the location ranking.
+5000. Keep Docker running. Explore, Compare, Trends, Insights, and
+Admin are available in React.
 Viewing needs no login. Sign in under **Admin** with the username and password
 configured in `.env` when record maintenance is needed.
 
@@ -155,7 +157,7 @@ need the `X-CSRF-Token` header from `/api/admin/session`. `<kind>` is one of
 
 | Method | Path | Main parameters | Sign-in |
 |---|---|---|---|
-| GET | `/transactions` | Sale filters, `sort`, `page`, `page_size` (1–200) | No |
+| GET | `/transactions` | Sale filters, `sort`, `priority` (with `sort=best_match`), `page`, `page_size` (1–200) | No |
 | GET | `/transactions/<sale_id>` | — | No |
 | GET | `/price-distribution` | Sale filters | No |
 | GET | `/blocks/<block_id>/sales` | Sale filters, `scope=all`, `page`, `page_size` | No |
@@ -166,7 +168,6 @@ need the `X-CSRF-Token` header from `/api/admin/session`. `<kind>` is one of
 | GET | `/trends` | Sale filters, `by=month` or `by=town` | No |
 | GET | `/insights/places` | — | No |
 | GET | `/insights` | `place`, `kind`, sale filters | No |
-| GET | `/shortlist` | Sale filters and `profile`. Custom profiles also use five weight parameters | No |
 | GET | `/admin/session` | — | No |
 | POST | `/admin/login` | JSON `username`, `password` | No |
 | POST | `/admin/logout` | — | Yes |
@@ -181,8 +182,12 @@ need the `X-CSRF-Token` header from `/api/admin/session`. `<kind>` is one of
 For example, `http://127.0.0.1:5000/api/transactions?town=ANG%20MO%20KIO&page=1&page_size=50`
 returns filtered historical sales. The API uses the existing PostgreSQL data;
 this endpoint does not require MongoDB to be available. Add
-`sort=newest|oldest|price_high|price_low` to choose the order; without it, the
-closest matches to a search come first, then the newest sales.
+`sort=newest|oldest|price_high|price_low|best_match` to choose the order;
+without it, the closest matches to a search come first, then the newest sales.
+`best_match_available` says whether `sort=best_match` can score the matching
+sales: at least one and at most 2,000 HDB blocks must have a confirmed location
+and three or more matching sales. If it is false, `sort=best_match` returns the
+newest sales first.
 `/api/price-distribution` takes the same filters and returns the number of
 matching sales in 24 equal price bands. It ignores `price_min` and `price_max`,
 so Explore can show where the chosen price range sits.
@@ -228,17 +233,18 @@ a block-level correlation. Transaction filters can narrow the sales. The
 result describes an association in recorded sales. It does not prove that
 distance caused the price difference.
 
-`/api/shortlist?profile=balanced&town=BEDOK&flat_type=4%20ROOM` ranks HDB
-blocks from the matching past sales. A block needs a confirmed location and
-at least three matching sales. The endpoint returns at most five blocks.
-Each result includes its relative score, five component scores, historical
-medians, amenity distances, and missing inputs. Presets are `balanced`,
-`affordability`, `mrt`, and `amenities`. A `custom` profile requires
-`price_weight`, `lease_weight`, `mrt_weight`, `school_weight`, and
-`hawker_weight`. Each weight is a whole number from 0 to 100. The endpoint
-asks for narrower filters when more than 2,000 blocks qualify. The scores
-compare only the eligible blocks. They do not predict prices or measure
-neighbourhood quality.
+`/api/transactions?town=BEDOK&flat_type=4%20ROOM&sort=best_match&priority=mrt`
+orders the matching sales by their block's relative score, best first, with
+each block's cheapest sale first; equal scores put the lower median price per
+m² first, and sales at blocks that cannot be scored come last. `top_blocks`
+lists the five best blocks with their medians, nearest distances, score and
+component scores. Each sale then has `match_score` and
+`match_components`: five scores from 0 to 100 for historical price per m²,
+remaining lease, and straight-line distance to the nearest MRT exit, school
+and hawker centre. `priority` weights them and is `balanced` (the default),
+`price`, `mrt` or `amenities`. A measure without data drops out of the
+weighting. The scores compare only the matching blocks. They do not predict
+prices or measure neighbourhood quality.
 
 `/api/admin/session` starts a signed browser session and supplies a CSRF token.
 Sign in through the React Admin page with the `.env` administrator account.

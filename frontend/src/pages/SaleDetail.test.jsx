@@ -95,14 +95,14 @@ test("card link opens details while selection stays on Explore", async () => {
 });
 
 test("selection persists across navigation and reload, then removes", async () => {
+  sessionStorage.setItem("hdbms:comparison-ids", "[7]");
   mockApi();
   openApp("/sales/7");
   await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" });
-  fireEvent.click(screen.getByRole("button", { name: "Add to comparison" }));
-  // Only Explore shows the comparison bar; the details page keeps its own button.
+  // The details page has no comparison button or bar, and keeps the selection.
+  expect(screen.queryByRole("button", { name: /comparison/ })).toBeNull();
   expect(screen.queryByRole("complementary", { name: "Selected past sales" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Remove from comparison" }));
-  expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[]");
+  expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[7]");
   // A restored selection keeps its order and is not replaced by page navigation.
   cleanup();
   sessionStorage.setItem("hdbms:comparison-ids", "[3,2,1,7]");
@@ -141,18 +141,13 @@ test("remove all clears the comparison bar", async () => {
 test("adding is disabled at four sales and the bar names added sales by address", async () => {
   sessionStorage.setItem("hdbms:comparison-ids", "[3,2,1,4]");
   mockApi();
-  openApp("/sales/7");
-  await screen.findByRole("heading", { name: "406 ANG MO KIO AVE 10" });
-  const full = screen.getByRole("button", { name: "Add to comparison" });
-  expect(full.disabled).toBe(true);
-  expect(full.title).toBe("Four sales are selected. Remove one to add another.");
-  fireEvent.click(full);
-  expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[3,2,1,4]");
-
-  cleanup();
   openApp(EXPLORE);
   const card = await screen.findByRole("article", { name: "Past sale 7" });
   const add = within(card).getByRole("button", { name: "Add to comparison" });
+  expect(add.disabled).toBe(true);
+  expect(add.title).toBe("Four sales are selected. Remove one to add another.");
+  fireEvent.click(add);
+  expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[3,2,1,4]");
   fireEvent.click(screen.getByRole("button", { name: "Remove sale #2" }));
   expect(add.disabled).toBe(false);
   fireEvent.click(add);
@@ -188,7 +183,7 @@ test("missing property, zero and unavailable amenities remain distinct", async (
   expect(await screen.findByText("Property information is not recorded for this block.")).toBeTruthy();
   expect(screen.getByText("0 mths (0 months)")).toBeTruthy();
   const school = await screen.findByRole("region", { name: "Schools" });
-  expect(within(school).getByText("0 within radius")).toBeTruthy();
+  expect(within(school).getByText("0 within 1 km")).toBeTruthy();
   expect(within(school).getByText(/Partial data/)).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "MRT exits" })).getByText("Unavailable")).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "MRT stations" })).queryByText(/Nearest recorded exit/)).toBeNull();
@@ -200,9 +195,9 @@ test("radius buttons reload nearby places and redraw the mini map", async () => 
   openApp("/sales/7");
   const map = await screen.findByRole("img", { name: "Map of this block and the amenities within 1 km" });
   expect(map.dataset.radius).toBe("1000");
-  const radius = screen.getByRole("group", { name: "Nearby radius" });
-  expect(within(radius).getByRole("button", { name: "1 km" }).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(within(radius).getByRole("button", { name: "2 km" }));
+  const radius = screen.getByRole("combobox", { name: "Nearby radius" });
+  expect(radius.value).toBe("1000");
+  fireEvent.change(radius, { target: { value: "2000" } });
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url === "/api/blocks/3/nearby?radius_m=2000")).toBe(true));
   expect(await screen.findByRole("img", { name: "Map of this block and the amenities within 2 km" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Open in map" }).getAttribute("href")).toBe("/?view=map&map_block=3");
@@ -253,11 +248,10 @@ test("property information shows block uses, the lease bar and the unit mix", as
   };
   mockApi({ detail: { ...saleDetail, sale: { ...saleDetail.sale, remaining_lease_months: 736 }, property } });
   openApp("/sales/7");
-  const uses = await screen.findByRole("list", { name: "Block uses" });
-  expect(within(uses).getByText("Residential: Yes")).toBeTruthy();
-  expect(within(uses).getByText("Precinct pavilion: Not recorded")).toBeTruthy();
-  expect(screen.getByText("Unit mix · 220 dwelling units")).toBeTruthy();
+  const uses = await screen.findByRole("group", { name: "Block uses" });
+  expect(within(uses).getByText("Residential").nextSibling.textContent).toBe("Yes");
+  expect(within(uses).getByText("Precinct pavilion").nextSibling.textContent).toBe("Not recorded");
+  expect(screen.getByText("Unit mix")).toBeTruthy();
   expect(screen.getByRole("img", { name: "2-room rental: 139, 2-room sold: 81" })).toBeTruthy();
-  expect(screen.getByRole("img", { name: "61 yrs 4 mths of a 99-year lease remained" })).toBeTruthy();
-  expect(screen.getByText("Lease ends 2079")).toBeTruthy();
+  expect(screen.getByText("61 yrs 4 mths (736 months)")).toBeTruthy();
 });

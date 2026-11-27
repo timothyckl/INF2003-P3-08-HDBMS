@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ChevronDown, Map as MapIcon, MapPin } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Loading, Nothing, Problem } from "@/components/states";
 import { getJson } from "../api";
+import { AXIS, TOOLTIP } from "../chartStyle";
 import { displayName, money, recorded } from "../format";
+import { MARKERS } from "../mapMarkers";
 import MetricStrip from "../MetricStrip";
-import TransactionFilters, { FilterToggle, INSIGHT_FILTER_NAMES } from "../TransactionFilters";
+import TransactionFilters, { FilterSheet, FilterToggle, INSIGHT_FILTER_NAMES } from "../TransactionFilters";
 
 const METRICS = [
   ["median_price_per_sqm", "Median price per m²", "S$/m²"],
@@ -73,39 +83,85 @@ function PlaceCombobox({ choices, available, state, value, onValue, onSelect, on
     }
   }
 
-  return <div className="place-picker panel">
-    <form role="search" onSubmit={submit}>
-      <label className="field" htmlFor="insight-place"><span>Choose a school, MRT station, or hawker centre</span>
-        <div className="place-combobox">
-          <input id="insight-place" type="search" required maxLength={100} value={value}
+  return <div className="grid gap-2">
+    <form role="search" onSubmit={submit} className="grid gap-2">
+      <label htmlFor="insight-place" className="sr-only">Choose a school, MRT station, or hawker centre</label>
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <MapPin className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input id="insight-place" type="search" required maxLength={100} value={value} className="pl-9"
             role="combobox" aria-autocomplete="list" aria-expanded={open && suggestions.length > 0}
             aria-controls="insight-place-options"
             aria-activedescendant={active >= 0 ? `insight-place-${active}` : undefined}
             onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => setOpen(false), 120)}
             onKeyDown={keyDown} onChange={(event) => { onValue(event.target.value); setOpen(true); setActive(-1); }}
             placeholder="Start with a place name, such as Yishun" />
-          {open && suggestions.length > 0 && <ul id="insight-place-options" className="place-options" role="listbox">
+          {open && suggestions.length > 0 && <ul id="insight-place-options" role="listbox"
+            className="absolute inset-x-0 top-11 z-30 max-h-80 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
             {suggestions.map((item, index) => <li id={`insight-place-${index}`} role="option"
-              aria-selected={index === active} className={index === active ? "active" : ""}
+              aria-selected={index === active}
+              className="flex cursor-pointer items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-sm hover:bg-accent aria-selected:bg-accent"
               key={`${item.kind}-${item.name}`} onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(item)}><span>{displayName(item.name)}</span>
-              <small>{kindLabel(item.kind)}</small></li>)}
+              <small className="text-xs text-muted-foreground">{kindLabel(item.kind)}</small></li>)}
           </ul>}
         </div>
-      </label>
-      <button className="primary-button" type="submit">Show analysis</button>
+        <Button type="submit">Show analysis</Button>
+      </div>
     </form>
-    {state === "loading" && <p className="section-help" role="status">Loading place choices…</p>}
-    {state === "error" && <div className="place-choice-error" role="alert">
-      <p className="section-help">The place list could not load.</p>
-      <button className="text-button" type="button" onClick={onRetry}>Try again</button></div>}
-    {unavailable.length > 0 && <p className="section-help" role="status">
+    {state === "loading" && <p className="text-xs text-muted-foreground" role="status">Loading place choices…</p>}
+    {state === "error" && <div className="flex items-center gap-2 text-xs" role="alert">
+      <p className="text-muted-foreground">The place list could not load.</p>
+      <Button variant="link" size="sm" className="h-auto p-0 text-xs" type="button" onClick={onRetry}>Try again</Button></div>}
+    {unavailable.length > 0 && <p className="text-xs text-muted-foreground" role="status">
       {unavailable.map(kindLabel).join(" and ")} choices are not available. Other place types still work.
     </p>}
-    {examples.length > 0 && <div className="place-examples" aria-label="Example places"><span>Examples</span>
-      {examples.map((item) => <button type="button" key={`${item.kind}-${item.name}`}
-        onClick={() => choose(item)}>{displayName(item.name)}</button>)}</div>}
+    {examples.length > 0 && <div className="flex flex-wrap items-center gap-1.5" aria-label="Example places">
+      <span className="mr-1 text-xs text-muted-foreground">Popular</span>
+      {examples.map((item) => <Button type="button" variant="outline" size="xs" className="font-normal"
+        key={`${item.kind}-${item.name}`} onClick={() => choose(item)}>{displayName(item.name)}</Button>)}</div>}
   </div>;
+}
+
+const PLACE_MARKERS = { "MRT station": "mrt_exits", school: "schools", "hawker centre": "hawker_centres" };
+
+// The analysed place, with a link to see it on the Explore map.
+function SelectedPlace({ data }) {
+  const color = MARKERS[PLACE_MARKERS[data.place.kind]]?.color || "var(--primary)";
+  return <Card className="flex-row flex-wrap items-center gap-4 p-5" role="region" aria-label="Selected place">
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }}>
+      <MapPin className="size-5" aria-hidden="true" /></span>
+    <div className="min-w-0 flex-1">
+      <p className="text-xs text-muted-foreground">Selected place</p>
+      <h2 className="text-lg font-semibold tracking-tight">{displayName(data.place.name)}</h2>
+      <p className="text-xs text-muted-foreground">{kindLabel(data.place.kind)} · straight-line distances up to {recorded(data.radius_metres / 1000)} km
+        {data.place.kind === "MRT station" ? ", measured to its nearest exit" : ""}</p>
+    </div>
+    <Button asChild variant="outline"><Link to={`/?${new URLSearchParams({ q: displayName(data.place.name), view: "map" })}`}>
+      <MapIcon aria-hidden="true" />View on map</Link></Button>
+  </Card>;
+}
+
+// Each distance group as a ring around the place, nearest in the middle.
+function DistanceRings({ items }) {
+  const size = 220;
+  const centre = size / 2;
+  const step = (centre - 8) / Math.max(items.length, 1);
+  return <Card className="gap-2 p-5" role="region" aria-label="Distance groups">
+    <h2 className="card-title">Distance groups</h2>
+    <p className="text-xs text-muted-foreground">Sales are grouped by straight-line distance</p>
+    <svg viewBox={`0 0 ${size} ${size}`} className="mx-auto mt-2 w-full max-w-60" role="img"
+      aria-label={`Rings for ${items.map(distanceLabel).join(", ")}`}>
+      {[...items].reverse().map((item, index) => {
+        const radius = (items.length - index) * step;
+        return <g key={item.distance_max_metres}>
+          <circle cx={centre} cy={centre} r={radius} className="fill-brand/5 stroke-brand-border" />
+          <text x={centre} y={centre - radius + 14} textAnchor="middle" className="fill-brand-foreground text-[9px]">{distanceLabel(item)}</text>
+        </g>;
+      })}
+      <circle cx={centre} cy={centre} r={5} className="fill-brand stroke-background" strokeWidth={2} />
+    </svg>
+  </Card>;
 }
 
 function InsightsChart({ items }) {
@@ -114,28 +170,37 @@ function InsightsChart({ items }) {
   const chartItems = items.map((item) => ({ ...item, distance: distanceLabel(item) }));
   const value = (number) => unit === "sales" ? recorded(number) : money(number);
   const axis = (number) => unit === "sales" ? recorded(number) : `S$${recorded(number)}`;
-  return <section className="insight-chart-panel panel" aria-label="Prices by distance chart">
-    <div className="trend-chart-heading"><div><p className="eyebrow">Price pattern</p><h2>Prices by distance</h2></div>
-      <label className="field">Measure<select value={metric} onChange={(event) => setMetric(event.target.value)}>
-        {METRICS.map(([name, title]) => <option value={name} key={name}>{title}</option>)}</select></label></div>
-    <p className="section-help">{label} ({unit}) in each straight-line distance group.</p>
-    <div className="trend-chart-scroll"><div className="trend-chart insight-chart">
+  return <Card className="gap-4 py-5" role="region" aria-label="Prices by distance chart">
+    <CardHeader className="px-5">
+      <CardTitle className="card-title" role="heading" aria-level={2}>Prices by distance</CardTitle>
+      <CardDescription>{label} ({unit}) in each straight-line distance group.</CardDescription>
+      <CardAction><label><span className="sr-only">Measure</span>
+        <NativeSelect value={metric} aria-label="Measure" className="w-auto" onChange={(event) => setMetric(event.target.value)}>
+          {METRICS.map(([name, title]) => <NativeSelectOption value={name} key={name}>{title}</NativeSelectOption>)}
+        </NativeSelect></label></CardAction>
+    </CardHeader>
+    <CardContent className="h-72 px-3">
       <ResponsiveContainer width="100%" height="100%"><BarChart data={chartItems}
         margin={{ top: 12, right: 25, bottom: 8, left: 20 }} accessibilityLayer>
-        <CartesianGrid stroke="#e7eee8" vertical={false} /><XAxis dataKey="distance" tick={{ fontSize: 12 }} />
-        <YAxis width={76} tickFormatter={axis} tick={{ fontSize: 12 }} />
-        <Tooltip formatter={(number) => [value(number), label]} />
-        <Bar dataKey={metric} name={label} fill="#146758" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+        <CartesianGrid stroke="var(--border)" vertical={false} />
+        <XAxis dataKey="distance" tick={AXIS} stroke="var(--border)" />
+        <YAxis width={76} tickFormatter={axis} tick={AXIS} stroke="var(--border)" />
+        <Tooltip formatter={(number) => [value(number), label]} cursor={{ fill: "var(--muted)" }} {...TOOLTIP} />
+        <Bar dataKey={metric} name={label} radius={[4, 4, 0, 0]} maxBarSize={72} isAnimationActive={false}>
+          {chartItems.map((item, index) => <Cell key={item.distance} fill={index === 0 ? "var(--chart-1)" : "var(--chart-2)"} />)}
+          <LabelList dataKey={metric} position="top" formatter={(number) => (number == null ? "" : value(number))}
+            style={{ fontSize: 11, fontWeight: 500, fill: "var(--foreground)" }} />
+        </Bar>
       </BarChart></ResponsiveContainer>
-    </div></div>
-  </section>;
+    </CardContent>
+  </Card>;
 }
 
 function ObservedResult({ difference }) {
-  if (!difference) return <section className="insight-observation panel">
-    <p className="eyebrow">Observed result</p><h2>More comparable data is needed</h2>
-    <p>At least two distance groups need enough sales and blocks for this comparison.</p>
-  </section>;
+  if (!difference) return <Card className="gap-2 p-5">
+    <p className="eyebrow">Observed result</p><h2 className="section-title">More comparable data is needed</h2>
+    <p className="text-sm text-muted-foreground">At least two distance groups need enough sales and blocks for this comparison.</p>
+  </Card>;
   const amount = Math.abs(difference.percent);
   const relation = amount < 0.05 ? "about the same as" :
     difference.percent > 0 ? `${amount.toFixed(1)}% higher than` : `${amount.toFixed(1)}% lower than`;
@@ -143,40 +208,69 @@ function ObservedResult({ difference }) {
     distance_max_metres: difference.near_distance_max_metres });
   const far = distanceLabel({ distance_min_metres: difference.far_distance_min_metres,
     distance_max_metres: difference.far_distance_max_metres });
-  return <section className="insight-observation panel"><p className="eyebrow">Observed result</p>
-    <h2>The closer group recorded {relation} the farther group</h2>
-    <p>The median price per m² for {near} was {money(difference.near_median_price_per_sqm)}.</p>
-    <p>The median price per m² for {far} was {money(difference.far_median_price_per_sqm)}.</p></section>;
+  return <Card className="gap-1.5 border-brand-border bg-brand-soft p-5">
+    <p className="text-xs text-brand-foreground">Observed result</p>
+    <h2 className="text-lg font-semibold tracking-tight">The closer group recorded {relation} the farther group</h2>
+    <p className="text-sm">Median price per m² was {money(difference.near_median_price_per_sqm)} within {near}, compared
+      with {money(difference.far_median_price_per_sqm)} at {far}.</p>
+    <p className="text-xs text-muted-foreground">This describes recorded sales only. It does not show that distance caused the difference.</p>
+  </Card>;
 }
 
 function InsightsTable({ items, minimumSample, minimumBlocks }) {
-  return <section className="insight-table-panel panel" aria-label="Distance group figures">
-    <div><p className="eyebrow">Supporting figures</p><h2>All distance groups</h2></div>
-    <p className="section-help">A group is used when it has at least {recorded(minimumSample)} sales from {recorded(minimumBlocks)} blocks.</p>
-    <div className="trend-table-scroll"><table><thead><tr><th scope="col">Distance</th><th scope="col">Sales</th>
-      <th scope="col">Blocks</th><th scope="col">Median price</th>
-      <th scope="col">Median price per m²</th><th scope="col">Used in comparison</th></tr></thead>
-      <tbody>{items.map((item) => <tr key={item.distance_max_metres}><th scope="row">{distanceLabel(item)}</th>
-        <td>{recorded(item.transactions)}</td><td>{recorded(item.blocks)}</td>
-        <td>{item.median_price == null ? "No sales" : money(item.median_price)}</td>
-        <td>{item.median_price_per_sqm == null ? "No sales" : money(item.median_price_per_sqm)}</td>
-        <td>{item.reliable ? "Yes" : item.transactions ? "No, more data needed" : "No sales"}</td></tr>)}</tbody>
-    </table></div>
-  </section>;
+  return <Card className="gap-4 py-5" role="region" aria-label="Distance group figures">
+    <CardHeader className="px-5">
+      <CardTitle className="card-title" role="heading" aria-level={2}>All distance groups</CardTitle>
+      <CardDescription>A group is used when it has at least {recorded(minimumSample)} sales from {recorded(minimumBlocks)} blocks.</CardDescription>
+    </CardHeader>
+    <CardContent className="px-5"><div className="overflow-x-auto"><Table>
+      <TableHeader className="bg-muted/50"><TableRow>
+        <TableHead scope="col">Distance</TableHead><TableHead scope="col" className="text-right">Sales</TableHead>
+        <TableHead scope="col" className="text-right">Blocks</TableHead><TableHead scope="col" className="text-right">Median price</TableHead>
+        <TableHead scope="col" className="text-right">Median price per m²</TableHead><TableHead scope="col">Used in comparison</TableHead>
+      </TableRow></TableHeader>
+      <TableBody>{items.map((item) => <TableRow key={item.distance_max_metres}>
+        <TableHead scope="row" className="font-medium text-foreground">{distanceLabel(item)}</TableHead>
+        <TableCell className="text-right">{recorded(item.transactions)}</TableCell>
+        <TableCell className="text-right">{recorded(item.blocks)}</TableCell>
+        <TableCell className="text-right">{item.median_price == null ? "No sales" : money(item.median_price)}</TableCell>
+        <TableCell className="text-right">{item.median_price_per_sqm == null ? "No sales" : money(item.median_price_per_sqm)}</TableCell>
+        <TableCell>{item.reliable ? <Badge variant="brand">Yes</Badge>
+          : <span className="text-muted-foreground">{item.transactions ? "No, more data needed" : "No sales"}</span>}</TableCell>
+      </TableRow>)}</TableBody>
+    </Table></div></CardContent>
+  </Card>;
 }
 
-function TechnicalDetails({ data }) {
+function Disclosure({ title, open = false, children }) {
+  return <details className="group border-t first:border-t-0" open={open}>
+    <summary className="flex cursor-pointer list-none items-center justify-between py-3.5 text-sm font-medium">
+      {title}<ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
+    <div className="grid gap-2 pb-4 text-sm text-muted-foreground">{children}</div>
+  </details>;
+}
+
+function ReadingNotes({ data }) {
   const value = data.correlation_price_per_sqm;
-  return <details className="insight-technical panel"><summary>Technical details</summary>
-    <div className="insight-technical-body"><h2>Method and coverage</h2>
+  return <Card className="gap-0 px-5 py-1.5">
+    <Disclosure title="How to read this analysis" open>
+      <p>Median is the middle value when prices are ordered. Price per m² reduces the effect of different flat sizes.</p>
+      <p>Other property and location differences can still affect the recorded prices.</p>
+    </Disclosure>
+    <Disclosure title="Technical details">
       <p>Correlation shows whether price per m² tends to rise or fall as distance increases. It ranges from -1 to 1.</p>
       <p>The calculation uses one median price per m² from each HDB block.</p>
-      <dl><div><dt>Distance and price correlation</dt><dd>{value == null ? "Not available" : value.toFixed(2)}</dd></div>
-        <div><dt>Matching sales</dt><dd>{recorded(data.coverage.total)}</dd></div>
-        <div><dt>Sales with a confirmed location</dt><dd>{recorded(data.coverage.mapped)}</dd></div>
-        <div><dt>Sales without a confirmed location</dt><dd>{recorded(data.coverage.unmapped)}</dd></div></dl>
-      <p className="section-help">The results describe recorded sales. They do not prove that distance caused a price difference.</p>
-    </div></details>;
+      <dl className="grid gap-3 sm:grid-cols-2">
+        {[["Distance and price correlation", value == null ? "Not available" : value.toFixed(2)],
+          ["Matching sales", recorded(data.coverage.total)],
+          ["Sales with a confirmed location", recorded(data.coverage.mapped)],
+          ["Sales without a confirmed location", recorded(data.coverage.unmapped)]].map(([term, detail]) =>
+          <div key={term} className="rounded-md bg-muted p-3"><dt className="text-xs">{term}</dt>
+            <dd className="mt-1 font-medium text-foreground">{detail}</dd></div>)}
+      </dl>
+      <p className="text-xs">The results describe recorded sales. They do not prove that distance caused a price difference.</p>
+    </Disclosure>
+  </Card>;
 }
 
 export default function Insights() {
@@ -198,6 +292,7 @@ export default function Insights() {
   const [placesRetry, setPlacesRetry] = useState(0);
   const [resultRetry, setResultRetry] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const closeFilters = useCallback(() => setFiltersOpen(false), []);
 
   useEffect(() => { document.title = "Amenity insights · HDBMS";
     return () => { document.title = "Explore past HDB sales · HDBMS"; }; }, []);
@@ -253,49 +348,51 @@ export default function Insights() {
   const mappedPercent = data?.coverage.total
     ? data.coverage.mapped / data.coverage.total * 100 : null;
 
-  return <div className="page-wrap"><header className="page-intro"><div><h1>Amenity and price insights</h1></div></header>
-    <PlaceCombobox choices={places.items} available={places.available} state={places.kind}
-      value={placeInput} onValue={setPlaceInput} onSelect={selectPlace}
-      onRetry={() => setPlacesRetry((number) => number + 1)} />
-    {!place && <div className="feedback empty-state insight-start"><h2>Choose a place to start</h2>
-      <p>The analysis groups recorded sales by their distance from the selected place.</p></div>}
-    {place && <div className="trends-layout insights-layout"><aside className="filter-panel panel" aria-label="Filters">
-      {options.kind === "loading" && <p role="status">Loading filters…</p>}
-      {options.kind === "error" && <div role="alert"><p>The filters could not load.</p>
-        <button type="button" onClick={() => setOptionsRetry((number) => number + 1)}>Try again</button></div>}
-      {options.kind === "ready" && <><FilterToggle open={filtersOpen} count={activeFilters} controls="insights-filters"
-        onToggle={() => setFiltersOpen((open) => !open)} />
-        <div id="insights-filters" className={filtersOpen ? "" : "mobile-filters-collapsed"}>
-          <TransactionFilters key={filters} params={filterParams} options={options.data}
-            onApply={applyFilters} onClear={clearFilters} variant="insights" /></div></>}
-    </aside><div className="trends-content">
-      {result.kind === "loading" && <div className="feedback" role="status">Calculating price groups…</div>}
-      {result.kind === "error" && <div className="feedback" role="alert">
-        <h2>{notFound ? "Place not found" : invalid ? "Check your filters" : "Insights are unavailable"}</h2>
-        <p>{notFound || invalid ? result.error.message : "The analysis could not load. Try again."}</p>
-        {!notFound && <button type="button" onClick={() => setResultRetry((number) => number + 1)}>Try again</button>}
-      </div>}
-      {data && <section className="insight-summary panel" aria-label="Selected place"><div>
-        <p className="eyebrow">Selected place</p><h2>{displayName(data.place.name)}</h2>
-        <p>{kindLabel(data.place.kind)} · Straight-line distances up to {recorded(data.radius_metres / 1000)} km</p></div>
-      </section>}
-      {data && <MetricStrip label="Insight coverage summary" items={[
-        { label: "Included sales", value: recorded(data.coverage.within_radius) },
-        { label: "Included blocks", value: recorded(includedBlocks) },
-        { label: "Mapped locations", value: mappedPercent == null ? "Not available" : `${mappedPercent.toFixed(2)}%`,
-          detail: `${recorded(data.coverage.mapped)} of ${recorded(data.coverage.total)} matching sales` },
-        { label: "Reliable groups", value: `${recorded(reliableGroups)} of ${recorded(data.items.length)}`,
-          detail: "Meet the sample thresholds" },
-      ]} />}
-      {data && !hasSales && <div className="feedback empty-state"><h2>No sales match these filters</h2>
-        <p>Use a wider sale period or clear a filter.</p>
-        {activeFilters > 0 && <button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
-      {data && hasSales && <><ObservedResult difference={data.observed_difference} /><InsightsChart items={data.items} />
-        <InsightsTable items={data.items} minimumSample={data.minimum_sample} minimumBlocks={data.minimum_blocks} />
-        <section className="insight-reading panel"><h2>How to read this analysis</h2>
-          <p>Median is the middle value when prices are ordered. Price per m² reduces the effect of different flat sizes.</p>
-          <p>Other property and location differences can still affect the recorded prices.</p></section>
-        <TechnicalDetails data={data} /></>}
-    </div></div>}
+  return <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8 md:py-10">
+    <h1 className="page-title">Amenity insights</h1>
+    <div className="mt-6">
+      <PlaceCombobox choices={places.items} available={places.available} state={places.kind}
+        value={placeInput} onValue={setPlaceInput} onSelect={selectPlace}
+        onRetry={() => setPlacesRetry((number) => number + 1)} />
+    </div>
+    {!place && <Nothing className="mt-6" headingLevel={2} icon={MapPin} title="Choose a place to start">
+      The analysis groups recorded sales by their distance from the selected place.</Nothing>}
+    {place && <>
+      <section className="mt-6" aria-label="Filters">
+        {options.kind === "loading" && <p role="status" className="text-sm text-muted-foreground">Loading filters…</p>}
+        {options.kind === "error" && <div role="alert" className="flex items-center gap-3 text-sm"><p>The filters could not load.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setOptionsRetry((number) => number + 1)}>Try again</Button></div>}
+        {options.kind === "ready" && <><FilterToggle open={filtersOpen} count={activeFilters} controls="insights-filters"
+          onToggle={() => setFiltersOpen((open) => !open)} />
+          <FilterSheet id="insights-filters" open={filtersOpen} onClose={closeFilters}>
+            <TransactionFilters key={filters} params={filterParams} options={options.data} layout="bar"
+              onApply={applyFilters} onClear={clearFilters} variant="insights" /></FilterSheet></>}
+      </section>
+      <div className="mt-6 grid gap-6">
+        {result.kind === "loading" && <Loading>Calculating price groups…</Loading>}
+        {result.kind === "error" && <Problem headingLevel={2}
+          title={notFound ? "Place not found" : invalid ? "Check your filters" : "Insights are unavailable"}
+          actions={!notFound && <Button type="button" variant="outline" onClick={() => setResultRetry((number) => number + 1)}>Try again</Button>}>
+          {notFound || invalid ? result.error.message : "The analysis could not load. Try again."}
+        </Problem>}
+        {data && <SelectedPlace data={data} />}
+        {data && <MetricStrip label="Insight coverage summary" items={[
+          { label: "Included sales", value: recorded(data.coverage.within_radius) },
+          { label: "Included blocks", value: recorded(includedBlocks) },
+          { label: "Mapped locations", value: mappedPercent == null ? "Not available" : `${mappedPercent.toFixed(2)}%`,
+            detail: `${recorded(data.coverage.mapped)} of ${recorded(data.coverage.total)} matching sales` },
+          { label: "Reliable groups", value: `${recorded(reliableGroups)} of ${recorded(data.items.length)}`,
+            detail: "Meet the sample thresholds" },
+        ]} />}
+        {data && !hasSales && <Nothing headingLevel={2} title="No sales match these filters"
+          actions={activeFilters > 0 && <Button type="button" variant="outline" onClick={clearFilters}>Clear filters</Button>}>
+          Use a wider sale period or clear a filter.</Nothing>}
+        {data && hasSales && <><ObservedResult difference={data.observed_difference} />
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <InsightsChart items={data.items} /><DistanceRings items={data.items} /></div>
+          <InsightsTable items={data.items} minimumSample={data.minimum_sample} minimumBlocks={data.minimum_blocks} />
+          <ReadingNotes data={data} /></>}
+      </div>
+    </>}
   </div>;
 }

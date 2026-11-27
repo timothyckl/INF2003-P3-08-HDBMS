@@ -20,6 +20,7 @@ def test_filter_options_use_existing_service_and_omit_null_values():
             "flat_type": ["2 ROOM", "4 ROOM"],
             "flat_model": ["Improved"],
             "street_name": ["", "ANG MO KIO AVE 10"],
+            "streets_by_town": {"ANG MO KIO": ["ANG MO KIO AVE 10"]},
         }
 
     response = (
@@ -34,6 +35,7 @@ def test_filter_options_use_existing_service_and_omit_null_values():
         "flat_type": ["2 ROOM", "4 ROOM"],
         "flat_model": ["Improved"],
         "street_name": ["ANG MO KIO AVE 10"],
+        "streets_by_town": {"ANG MO KIO": ["ANG MO KIO AVE 10"]},
     }
     assert calls == [True]
 
@@ -55,6 +57,11 @@ def test_filter_options_work_without_mongo(db):
     assert response.status_code == 200
     assert response.json["town"] == ["ANG MO KIO"]
     assert response.json["flat_type"] == []
+    streets = response.json["streets_by_town"]
+    assert set(streets) <= set(response.json["town"])
+    assert {name for names in streets.values() for name in names} == set(
+        response.json["street_name"]
+    )
 
 
 def test_filter_options_database_error_is_safe(caplog):

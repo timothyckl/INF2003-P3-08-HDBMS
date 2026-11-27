@@ -1,12 +1,20 @@
-import { useEffect, useState } from "react";
-import { RiArrowDownSLine } from "react-icons/ri";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowUpRight, Info } from "lucide-react";
 import { useSearchParams } from "react-router";
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Loading, Nothing, Problem } from "@/components/states";
+import { ON_PILL, SlidingGroup } from "@/components/sliding-group";
+import { cn } from "@/lib/utils";
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line,
   ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getJson } from "../api";
 import { money, recorded, saleMonth } from "../format";
+import { AXIS, TOOLTIP } from "../chartStyle";
 import MetricStrip from "../MetricStrip";
-import TransactionFilters, { FILTER_NAMES, FilterToggle } from "../TransactionFilters";
+import TransactionFilters, { FILTER_NAMES, FilterSheet, FilterToggle } from "../TransactionFilters";
 
 const METRICS = [
   ["prices", "Mean and median resale prices", "S$"],
@@ -35,90 +43,117 @@ function chartMonths(items) {
   return series;
 }
 
-function TrendsChart({ items, by }) {
-  const [metric, setMetric] = useState("prices");
-  const activeMetric = by === "town" && metric === "prices" ? "median_price" : metric;
+// The measure a grouping can show: towns have no paired mean and median line.
+const measureFor = (metric, by) => (by === "town" && metric === "prices" ? "median_price" : metric);
+
+function LegendKey({ color, children }) {
+  return <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded-full" style={{ background: color }} />{children}</span>;
+}
+
+function TrendsChart({ items, by, metric }) {
+  const activeMetric = measureFor(metric, by);
   const [key, label, unit] = METRICS.find(([name]) => name === activeMetric);
   const category = by === "month" ? "month" : "town";
   const chartItems = by === "month" ? chartMonths(items) : items;
-  const tick = by === "month" ? Math.max(0, Math.ceil(chartItems.length / 8) - 1) : 0;
+  // Month charts mark each January, or every month when the range is short.
+  const yearTicks = chartItems.length > 24
+    ? chartItems.filter((item) => item.month?.endsWith("-01")).map((item) => item.month) : undefined;
   const chartHeight = by === "town" ? Math.max(360, items.length * 34) : 340;
   const formatValue = (value) => unit === "sales" ? recorded(value) : money(value);
   const axisValue = (value) => unit === "sales" ? recorded(value) : `S$${recorded(value)}`;
 
-  return <section className="trend-chart-panel panel" aria-label="Historical resale chart">
-    <div className="trend-chart-heading">
-      <div><p className="eyebrow">Visual summary</p><h2>{by === "month" ? "Prices over time" : "Compare towns"}</h2></div>
-      <label className="field">Measure
-        <select value={activeMetric} onChange={(event) => setMetric(event.target.value)}>
-          {METRICS.filter(([name]) => by === "month" || name !== "prices")
-            .map(([name, title]) => <option value={name} key={name}>{title}</option>)}
-        </select>
-      </label>
-    </div>
-    <p className="section-help">{label} ({unit}) by {by === "month" ? "sale month" : "town"}. Hover or focus a data point for its value.
-      {by === "month" && " Months without recorded sales appear as gaps."}</p>
-    <div className={by === "town" ? "trend-chart-scroll town" : "trend-chart-scroll"}>
-      <div className="trend-chart" style={{ height: chartHeight }}>
+  return <Card className="gap-4 py-5" role="region" aria-label="Historical resale chart">
+    <CardHeader className="px-5">
+      <CardTitle className="card-title" role="heading" aria-level={2}>{by === "month" ? "Prices over time" : "Compare towns"}</CardTitle>
+      <CardDescription>{label} ({unit}) by {by === "month" ? "sale month" : "town"}. Hover a point for its value{by === "month"
+        ? "; months without sales appear as gaps." : "."}</CardDescription>
+      {key === "prices" && <CardAction className="flex gap-4 text-xs font-medium" aria-hidden="true">
+        <LegendKey color="var(--chart-1)">Median price</LegendKey><LegendKey color="var(--chart-2)">Mean price</LegendKey>
+      </CardAction>}
+    </CardHeader>
+    <CardContent className={cn("px-3", by === "town" && "max-h-[32rem] overflow-y-auto")}>
+      <div style={{ height: chartHeight }}>
         <ResponsiveContainer width="100%" height="100%">
-          {by === "month" ? <LineChart data={chartItems} margin={{ top: 12, right: 25, bottom: 8, left: 20 }} accessibilityLayer>
-            <CartesianGrid stroke="#e7eee8" vertical={false} />
-            <XAxis dataKey={category} tickFormatter={saleMonth} interval={tick} tick={{ fontSize: 12 }} />
-            <YAxis width={76} tickFormatter={axisValue} tick={{ fontSize: 12 }} />
-            <Tooltip labelFormatter={saleMonth} formatter={(value, name) => [formatValue(value), name]} />
+          {by === "month" ? <ComposedChart data={chartItems} margin={{ top: 12, right: 25, bottom: 8, left: 20 }} accessibilityLayer>
+            <defs><linearGradient id="median-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.14} />
+              <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+            </linearGradient></defs>
+            <CartesianGrid stroke="var(--border)" vertical={false} />
+            <XAxis dataKey={category} ticks={yearTicks} interval={yearTicks ? 0 : "preserveStartEnd"}
+              tickFormatter={(value) => (yearTicks ? value.slice(0, 4) : saleMonth(value))}
+              tick={AXIS} stroke="var(--border)" tickLine={false} />
+            <YAxis width={76} tickFormatter={axisValue} tick={AXIS} stroke="var(--border)"
+              domain={unit === "sales" ? [0, "auto"] : ["auto", "auto"]} />
+            <Tooltip labelFormatter={saleMonth} formatter={(value, name) => [formatValue(value), name]} {...TOOLTIP} />
             {key === "prices" ? <>
-              <Legend />
-              <Line dataKey="median_price" name="Median price" type="monotone" stroke="#146758" strokeWidth={2.5}
+              <Area dataKey="median_price" type="monotone" fill="url(#median-fill)" stroke="none"
+                isAnimationActive={false} connectNulls={false} legendType="none" tooltipType="none" />
+              <Line dataKey="median_price" name="Median price" type="monotone" stroke="var(--chart-1)" strokeWidth={2}
                 dot={items.length <= 18} activeDot={{ r: 5 }} isAnimationActive={false} connectNulls={false} />
-              <Line dataKey="mean_price" name="Mean price" type="monotone" stroke="#c27b2d" strokeWidth={2.5}
+              <Line dataKey="mean_price" name="Mean price" type="monotone" stroke="var(--chart-2)" strokeWidth={2}
                 dot={items.length <= 18} activeDot={{ r: 5 }} isAnimationActive={false} connectNulls={false} />
-            </> : <Line dataKey={key} name={label} type="monotone" stroke="#146758" strokeWidth={2.5}
+            </> : <Line dataKey={key} name={label} type="monotone" stroke="var(--chart-1)" strokeWidth={2}
               dot={items.length <= 18} activeDot={{ r: 5 }} isAnimationActive={false} connectNulls={false} />}
-          </LineChart> : <BarChart data={items} layout="vertical" margin={{ top: 8, right: 36, bottom: 8, left: 12 }} accessibilityLayer>
-            <CartesianGrid stroke="#e7eee8" horizontal={false} />
-            <XAxis type="number" tickFormatter={axisValue} tick={{ fontSize: 12 }} />
-            <YAxis dataKey={category} type="category" width={145} tick={{ fontSize: 12 }}
+          </ComposedChart> : <BarChart data={items} layout="vertical" margin={{ top: 8, right: 36, bottom: 8, left: 12 }} accessibilityLayer>
+            <CartesianGrid stroke="var(--border)" horizontal={false} />
+            <XAxis type="number" tickFormatter={axisValue} tick={AXIS} stroke="var(--border)" />
+            <YAxis dataKey={category} type="category" width={145} tick={AXIS} stroke="var(--border)"
               tickFormatter={(value) => value ?? "Town not recorded"} />
-            <Tooltip formatter={(value) => [formatValue(value), label]} />
-            <Bar dataKey={key} name={label} fill="#146758" radius={[0, 3, 3, 0]} isAnimationActive={false} />
+            <Tooltip formatter={(value) => [formatValue(value), label]} cursor={{ fill: "var(--muted)" }} {...TOOLTIP} />
+            <Bar dataKey={key} name={label} fill="var(--chart-1)" radius={[0, 4, 4, 0]} isAnimationActive={false} />
           </BarChart>}
         </ResponsiveContainer>
       </div>
-    </div>
-    {by === "town" && <p className="section-help">Scroll within the chart to see every town.</p>}
-  </section>;
+    </CardContent>
+    {by === "town" && <p className="px-5 text-xs text-muted-foreground">Scroll within the chart to see every town.</p>}
+  </Card>;
 }
 
-// The first month has nothing above it to compare with.
 const signedPercent = (value) => (value == null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`);
+const PREVIEW_ROWS = 6;
 
 function TrendsTable({ items, by }) {
-  const [open, setOpen] = useState(true);
+  const [all, setAll] = useState(false);
   const monthly = by === "month";
-  return <section className="trend-table-panel panel" aria-label="Historical resale figures">
-    <div className="trend-table-heading">
-      <div><p className="eyebrow">Exact figures</p><h2>All {by === "month" ? "months" : "towns"}</h2></div>
-      <button className="text-action" type="button" aria-expanded={open} aria-controls="trend-table"
-        onClick={() => setOpen(!open)}>
-        {open ? "Collapse table" : "Show table"}<RiArrowDownSLine aria-hidden="true" className={open ? "flipped" : undefined} />
-      </button>
-    </div>
-    <p className="section-help">Mean is the average price. Median is the middle price when sales are ordered by price.
-      {monthly && " Monthly change compares each month's median with the month listed above it."}</p>
-    <div className="trend-table-scroll" id="trend-table" hidden={!open}><table>
-      <thead><tr><th scope="col">{monthly ? "Sale month" : "Town"}</th>
-        <th scope="col">Sales</th><th scope="col">Mean price</th><th scope="col">Median price</th>
-        {monthly && <th scope="col">Monthly change</th>}
-        <th scope="col">Mean price per m²</th></tr></thead>
-      <tbody>{items.map((item, index) => <tr key={`${item[by]}-${index}`}>
-        <th scope="row">{monthly ? saleMonth(item.month) : item.town ?? "Town not recorded"}</th>
-        <td>{recorded(item.transactions)}</td><td>{money(item.mean_price)}</td>
-        <td>{money(item.median_price)}</td>
-        {monthly && <td>{signedPercent(item.median_change_percent)}</td>}
-        <td>{money(item.mean_price_per_sqm)}</td>
-      </tr>)}</tbody>
-    </table></div>
-  </section>;
+  const noun = monthly ? "months" : "towns";
+  // Months read newest first; towns keep the order the analysis returns.
+  const ordered = monthly ? [...items].reverse() : items;
+  const rows = all ? ordered : ordered.slice(0, PREVIEW_ROWS);
+  const more = items.length > PREVIEW_ROWS;
+  return <Card className="gap-4 py-5" role="region" aria-label="Historical resale figures">
+    <CardHeader className="px-5">
+      <CardTitle className="card-title" role="heading" aria-level={2}>Exact figures</CardTitle>
+      <CardDescription>Mean is the average price. Median is the middle price when sales are ordered by price.</CardDescription>
+      {more && <CardAction>
+        <Button variant="outline" size="sm" type="button" aria-expanded={all} aria-controls="trend-table"
+          onClick={() => setAll(!all)}>{all ? `Show the latest ${PREVIEW_ROWS}` : `Show all ${recorded(items.length)} ${noun}`}</Button>
+      </CardAction>}
+    </CardHeader>
+    <CardContent className="px-5" id="trend-table">
+      <div className={cn("overflow-auto", all && "max-h-[28rem]")}>
+        <Table>
+          <TableHeader className="sticky top-0 bg-muted/50"><TableRow>
+            <TableHead scope="col" className="text-xs text-muted-foreground">{monthly ? "Sale month" : "Town"}</TableHead>
+            <TableHead scope="col" className="text-right text-xs text-muted-foreground">Sales</TableHead>
+            <TableHead scope="col" className="text-right text-xs text-muted-foreground">Mean price</TableHead>
+            <TableHead scope="col" className="text-right text-xs text-muted-foreground">Median price</TableHead>
+            <TableHead scope="col" className="text-right text-xs text-muted-foreground">Mean price per m²</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>{rows.map((item, index) => <TableRow key={`${item[by]}-${index}`}>
+            <TableHead scope="row" className="py-3 font-medium text-foreground">
+              {monthly ? saleMonth(item.month) : item.town ?? "Town not recorded"}</TableHead>
+            <TableCell className="text-right">{recorded(item.transactions)}</TableCell>
+            <TableCell className="text-right">{money(item.mean_price)}</TableCell>
+            <TableCell className="text-right">{money(item.median_price)}</TableCell>
+            <TableCell className="text-right">{money(item.mean_price_per_sqm)}</TableCell>
+          </TableRow>)}</TableBody>
+        </Table>
+      </div>
+      {more && !all && <p className="mt-3 text-xs text-muted-foreground">
+        Showing the {monthly ? "latest" : "first"} {PREVIEW_ROWS} of {recorded(items.length)} {noun}</p>}
+    </CardContent>
+  </Card>;
 }
 
 function trendMetrics(items, by, total) {
@@ -139,14 +174,18 @@ function trendMetrics(items, by, total) {
   const latest = items.at(-1);
   const change = first?.median_price && latest?.median_price
     ? (latest.median_price - first.median_price) / first.median_price * 100 : null;
+  const gaps = chartMonths(items).length - items.length;
   return [
-    { label: "Recorded sales", value: recorded(total) },
+    { label: "Recorded sales", value: recorded(total),
+      detail: items.length ? `${saleMonth(first.month)} – ${saleMonth(latest.month)}` : null },
     { label: "Months shown", value: recorded(items.length),
-      detail: items.length ? `${saleMonth(first.month)}–${saleMonth(latest.month)}` : null },
+      detail: gaps > 0 ? `${recorded(gaps)} months without sales` : "Every month in range" },
     { label: "Latest median", value: latest?.median_price == null ? "Not available" : money(latest.median_price),
-      detail: latest ? saleMonth(latest.month) : null },
+      detail: latest ? saleMonth(latest.month) : null,
+      badge: latest?.median_change_percent != null && signedPercent(latest.median_change_percent) },
     { label: "Median change", value: change == null ? "Not available" : signedPercent(change),
-      detail: items.length > 1 ? "First to latest month shown" : "More months needed" },
+      detail: change == null ? "More months needed" : `${money(first.median_price)} → ${money(latest.median_price)}`,
+      badge: change != null && <><ArrowUpRight className="size-3" aria-hidden="true" />since {saleMonth(first.month)}</> },
   ];
 }
 
@@ -166,6 +205,8 @@ export default function Trends() {
   const [optionsRetry, setOptionsRetry] = useState(0);
   const [resultRetry, setResultRetry] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [metric, setMetric] = useState("prices");
+  const closeFilters = useCallback(() => setFiltersOpen(false), []);
 
   useEffect(() => {
     document.title = "Resale trends · HDBMS";
@@ -209,49 +250,55 @@ export default function Trends() {
   const total = items.reduce((sum, item) => sum + item.transactions, 0);
   const activeFilters = TREND_FILTERS.filter((name) => params.has(name)).length;
 
-  return <div className="page-wrap">
-    <header className="page-intro"><div>
-      <h1>Explore resale trends</h1>
-    </div></header>
-    <div className="trends-layout">
-      <aside className="filter-panel panel" aria-label="Trends filters">
-        {options.kind === "loading" && <p role="status">Loading filters…</p>}
-        {options.kind === "error" && <div role="alert"><p>Filters are unavailable.</p>
-          <button type="button" onClick={() => setOptionsRetry((n) => n + 1)}>Try again</button></div>}
-        {options.kind === "ready" && <>
-          <FilterToggle open={filtersOpen} count={activeFilters} controls="trends-filters"
-            onToggle={() => setFiltersOpen((open) => !open)} />
-          <div id="trends-filters" className={filtersOpen ? "" : "mobile-filters-collapsed"}>
-            <TransactionFilters key={filters} params={filterParams}
-              options={options.data} onApply={applyFilters} onClear={clearFilters} />
-          </div>
-        </>}
-      </aside>
-      <div className="trends-content">
-        <div className="trend-controls panel"><div><p className="eyebrow">Group records by</p>
-          <div className="explore-view-switch" role="group" aria-label="Trend grouping">
-            <button type="button" aria-pressed={by === "month"} onClick={() => setGrouping("month")}>Month</button>
-            <button type="button" aria-pressed={by === "town"} onClick={() => setGrouping("town")}>Town</button>
-          </div></div>
-        </div>
-        {result.kind === "ready" && items.length > 0 && <MetricStrip label="Trend summary"
-          items={trendMetrics(items, by, total)} />}
-        {result.kind === "loading" && <div className="feedback" role="status">Loading historical analysis…</div>}
-        {result.kind === "error" && <div className="feedback" role="alert">
-          <h2>{invalid ? "Check your filters" : "Trends are unavailable"}</h2>
-          <p>{invalid ? result.error.message : "We could not load the analysis. Try again shortly."}</p>
-          <button type="button" onClick={() => setResultRetry((n) => n + 1)}>Try again</button>
-        </div>}
-        {result.kind === "ready" && items.length === 0 && <div className="feedback empty-state">
-          <h2>No transactions match these filters</h2><p>Try a wider date range or clear a filter.</p>
-          {activeFilters > 0 && <button type="button" onClick={clearFilters}>Clear filters</button>}
-        </div>}
-        {result.kind === "ready" && items.length > 0 && <>
-          <TrendsChart items={items} by={by} />
-          <TrendsTable items={items} by={by} />
-          <p className="section-help trend-caution">These summaries describe recorded sales and do not establish what caused a price change.</p>
-        </>}
+  const groupButton = (value, label) => <Button type="button" size="sm" variant="ghost"
+    aria-pressed={by === value} onClick={() => setGrouping(value)}
+    className={cn("h-7", by === value ? ON_PILL : "text-muted-foreground")}>
+    {label}</Button>;
+  return <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8 md:py-10">
+    <h1 className="page-title">Price trends</h1>
+    <section className="mt-6" aria-label="Trends filters">
+      {options.kind === "loading" && <p role="status" className="text-sm text-muted-foreground">Loading filters…</p>}
+      {options.kind === "error" && <div role="alert" className="flex items-center gap-3 text-sm"><p>Filters are unavailable.</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOptionsRetry((n) => n + 1)}>Try again</Button></div>}
+      {options.kind === "ready" && <>
+        <FilterToggle open={filtersOpen} count={activeFilters} controls="trends-filters"
+          onToggle={() => setFiltersOpen((open) => !open)} />
+        <FilterSheet id="trends-filters" open={filtersOpen} onClose={closeFilters}>
+          <TransactionFilters key={filters} params={filterParams} layout="bar"
+            options={options.data} onApply={applyFilters} onClear={clearFilters} />
+        </FilterSheet>
+      </>}
+    </section>
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-muted-foreground">Group by</span>
+        <SlidingGroup value={by} className="flex rounded-md bg-muted p-[3px]" pillClassName="bg-background shadow-sm"
+          role="group" aria-label="Trend grouping">
+          {groupButton("month", "Month")}{groupButton("town", "Town")}
+        </SlidingGroup>
       </div>
+      <NativeSelect value={measureFor(metric, by)} aria-label="Measure" onChange={(event) => setMetric(event.target.value)}>
+        {METRICS.filter(([name]) => by === "month" || name !== "prices")
+          .map(([name, title]) => <NativeSelectOption value={name} key={name}>Measure: {title}</NativeSelectOption>)}
+      </NativeSelect>
+    </div>
+    <div className="mt-6 grid grid-cols-1 gap-6">
+      {result.kind === "ready" && items.length > 0 && <MetricStrip label="Trend summary"
+        items={trendMetrics(items, by, total)} />}
+      {result.kind === "loading" && <Loading>Loading historical analysis…</Loading>}
+      {result.kind === "error" && <Problem headingLevel={2} title={invalid ? "Check your filters" : "Trends are unavailable"}
+        actions={<Button type="button" variant="outline" onClick={() => setResultRetry((n) => n + 1)}>Try again</Button>}>
+        {invalid ? result.error.message : "We could not load the analysis. Try again shortly."}
+      </Problem>}
+      {result.kind === "ready" && items.length === 0 && <Nothing headingLevel={2} title="No transactions match these filters"
+        actions={activeFilters > 0 && <Button type="button" variant="outline" onClick={clearFilters}>Clear filters</Button>}>
+        Try a wider date range or clear a filter.</Nothing>}
+      {result.kind === "ready" && items.length > 0 && <>
+        <TrendsChart items={items} by={by} metric={metric} />
+        <TrendsTable items={items} by={by} />
+        <p className="flex gap-1.5 text-xs text-muted-foreground"><Info className="size-3.5 shrink-0" aria-hidden="true" />
+          These summaries describe recorded sales and do not establish what caused a price change.</p>
+      </>}
     </div>
   </div>;
 }

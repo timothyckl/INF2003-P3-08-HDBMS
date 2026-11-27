@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
-import { RiAddLine, RiCloseLine, RiInformationLine, RiShareLine } from "react-icons/ri";
+import { ChevronDown, CircleAlert, Info, Plus, X } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Loading, Nothing, Problem } from "@/components/states";
+import { cn } from "@/lib/utils";
 import { getJson } from "../api";
-import { address, formatRadius, leaseLeft, money, recorded, saleMonth } from "../format";
-import { MARKERS } from "../mapMarkers";
+import { address, formatRadius, money, recorded, saleMonth } from "../format";
 import { useSelection } from "../selection";
 
 const LIMIT = 4;
@@ -16,13 +21,16 @@ const FEATURES = [
   ["Precinct pavilion", "precinct_pavilion"],
 ];
 const AMENITIES = [
-  ["Schools", "schools", "schools"],
-  ["MRT exits", "mrt_exits", "mrt_exits"],
-  ["MRT stations", "mrt_stations", "mrt_exits"],
-  ["Hawker centres", "hawker_centres", "hawker_centres"],
+  ["Schools", "schools"],
+  ["MRT exits", "mrt_exits"],
+  ["MRT stations", "mrt_stations"],
+  ["Hawker centres", "hawker_centres"],
 ];
 const signed = (value, text) => `${value >= 0 ? "+" : "−"}${text(Math.abs(value))}`;
-const SUMMARY_METRICS = [
+const metres = (value) => `${recorded(Math.round(value))} m`;
+const nearest = (key) => (item) => item.proximity.summary[key].nearest_distance_metres;
+// Each measure in the At a glance table, with the record that earns its label.
+const GLANCE = [
   { label: "Resale price", value: (item) => item.sale.resale_price, format: money,
     delta: (value) => signed(value, money), best: "min", badge: "Lowest" },
   { label: "Price per m²", value: (item) => item.sale.price_per_sqm, format: money,
@@ -31,147 +39,160 @@ const SUMMARY_METRICS = [
     format: (value) => `${recorded(value)} m²`, delta: (value) => signed(value, (v) => `${recorded(v)} m²`),
     best: "max", badge: "Largest" },
   { label: "Remaining lease", value: (item) => item.sale.remaining_lease_months,
-    format: (value) => `${recorded(value)} months`, detail: (value) => leaseLeft(value),
+    format: (value) => `${recorded(value)} months`,
     delta: (value) => signed(value, (v) => `${recorded(v)} months`), best: "max", badge: "Longest" },
-  { label: "Nearest MRT recorded exit", help: "Straight-line, to the nearest exit",
-    value: (item) => item.proximity.summary.mrt_stations.nearest_distance_metres,
-    format: (value) => `${recorded(Math.round(value))} m`,
-    delta: (value) => signed(value, (v) => `${recorded(Math.round(v))} m`), best: "min", badge: "Closest", bar: false },
+  { label: "Nearest MRT exit", value: nearest("mrt_exits"), format: metres,
+    delta: (value) => signed(value, metres), best: "min", badge: "Closest" },
+  { label: "Nearest school", value: nearest("schools"), format: metres,
+    delta: (value) => signed(value, metres), best: "min", badge: "Closest" },
+  { label: "Nearest hawker centre", value: nearest("hawker_centres"), format: metres,
+    delta: (value) => signed(value, metres), best: "min", badge: "Closest" },
 ];
 
 function flag(value) {
   return value === null || value === undefined ? "Not recorded" : value ? "Yes" : "No";
 }
 
-function proximityText(entry) {
+function amenityText(entry, radius) {
   if (entry.status === "unavailable") return "Unavailable";
   if (entry.status === "partial") return `${recorded(entry.count)} recorded (partial data)`;
-  return `${recorded(entry.count)} within radius`;
+  return `${recorded(entry.count)} · ${entry.nearest_distance_metres == null
+    ? `none within ${formatRadius(radius)}` : `nearest ${metres(entry.nearest_distance_metres)}`}`;
 }
 
-function nearestText(key, entry) {
-  if (entry.status === "unavailable") return null;
-  const label = key === "mrt_stations" ? "Nearest recorded exit" : "Nearest";
-  return `${label}: ${entry.nearest_distance_metres == null
-    ? "none within radius" : recorded(Math.round(entry.nearest_distance_metres), " m")}`;
-}
-
-// One table row; `cells` holds each sale's text, used to find differences.
-// When highlighting, rows that match are hidden and cells unlike Sale 1's are tinted.
-function Row({ label, help, cells, render, highlight, extraColumns }) {
-  const keys = cells.map((cell) => JSON.stringify(cell));
-  if (highlight && new Set(keys).size === 1) return null;
-  return <tr>
-    <th scope="row">{label}{help && <small>{help}</small>}</th>
-    {cells.map((cell, index) => <td key={index}
-      className={highlight && index > 0 && keys[index] !== keys[0] ? "differs" : undefined}>
-      {render ? render(cell, index) : cell}</td>)}
-    {extraColumns > 0 && <td colSpan={extraColumns} />}
-  </tr>;
-}
-
-function SectionRow({ title, note, columns }) {
-  return <tr className="compare-section-row">
-    <th scope="rowgroup" colSpan={columns}>{title}{note && <span>{note}</span>}</th>
-  </tr>;
-}
-
-function SaleHeader({ item, position, remove }) {
-  const { sale, block } = item;
-  return <th scope="col" className={position === 1 ? "reference" : undefined}>
-    <div className="compare-head-top">
-      <span className="eyebrow">Sale {position} · #{sale.resale_id}</span>
-      <button type="button" className="compare-remove" onClick={() => remove(sale.resale_id)}
-        aria-label={`Remove sale #${sale.resale_id} from comparison`}><RiCloseLine aria-hidden="true" />Remove</button>
-    </div>
-    <Link className="sale-card-link" to={`/sales/${sale.resale_id}?${new URLSearchParams({ from: "/compare" })}`}>
-      {address(block)}
-    </Link>
-    <span className="compare-head-meta">{block.town || "Town not recorded"} · {saleMonth(sale.registration_month)}</span>
-    <strong className="compare-price">{money(sale.resale_price)}</strong>
-    {position === 1 && <span className="reference-chip">Reference</span>}
-  </th>;
-}
-
-function CompareTable({ items, remove, radius, highlight }) {
-  const empty = LIMIT - items.length;
-  const columns = items.length + 1 + (empty > 0 ? 1 : 0);
-  const rowProps = { highlight, extraColumns: empty > 0 ? 1 : 0 };
-  const [moreOpen, setMoreOpen] = useState(false);
-  const facts = (read) => items.map(read);
+// Sale 1 is the reference: each other sale shows its difference from it.
+function GlanceTable({ items }) {
   const coverage = items.map((item) => item.proximity.school_coordinate_coverage).find((value) => value?.unmapped > 0);
   const notices = items.flatMap((item, index) => (item.proximity.location === null
     ? [`Sale ${index + 1}: block coordinates are unavailable.`]
     : (item.proximity.notices || []).map((notice) => `Sale ${index + 1}: ${notice}`)));
-  return <div className="compare-table-wrap panel" role="region" aria-label="Selected sale comparison" tabIndex={0}>
-    <table className="compare-table">
-      <thead><tr>
-        <th scope="col" className="compare-corner">
-          <span className="eyebrow">Selected sales</span>
-          <small>Sale 1 is the reference for differences. Selection order sets Sale 1–4.</small>
-        </th>
-        {items.map((item, index) => <SaleHeader key={item.sale.resale_id} item={item} position={index + 1} remove={remove} />)}
-        {empty > 0 && <th scope="col" className="compare-add-column">
-          <Link to="/"><RiAddLine aria-hidden="true" /><strong>Add a sale</strong><span>from Explore</span></Link>
-        </th>}
-      </tr></thead>
-      <tbody>
-        {SUMMARY_METRICS.map((metric) => {
-          const values = items.map(metric.value).map((value) => (value == null ? null : Number(value)));
-          const recordedValues = values.filter((value) => value != null);
-          const best = items.length > 1 && recordedValues.length > 0 ? Math[metric.best](...recordedValues) : null;
-          const largest = Math.max(...recordedValues, 0);
-          return <Row key={metric.label} label={metric.label} help={metric.help} cells={values} {...rowProps}
-            render={(value, index) => value == null ? <strong>Not recorded</strong> : <>
-              <strong>{metric.format(value)}</strong>
-              {value === best && <span className="compare-badge">{metric.badge}</span>}
-              {index === 0 ? <small className="reference-note">Reference</small> : values[0] != null
-                ? <small>{metric.delta(value - values[0])} vs Sale 1</small> : null}
-              {metric.detail && <small>{metric.detail(value)}</small>}
-              {metric.bar !== false && largest > 0 && <span className="compare-bar" aria-hidden="true">
-                <span style={{ width: `${(value / largest) * 100}%` }} />
-              </span>}
-            </>} />;
-        })}
-
-        <SectionRow title="Sale facts" columns={columns} />
-        <Row label="Flat type" cells={facts((item) => item.sale.flat_type || "Not recorded")} {...rowProps} />
-        <Row label="Storey range" cells={facts(({ sale }) => (sale.storey_lower == null || sale.storey_upper == null
-          ? "Not recorded" : `${sale.storey_lower}–${sale.storey_upper}`))} {...rowProps} />
-        <Row label="Flat model" cells={facts((item) => item.sale.flat_model || "Not recorded")} {...rowProps} />
-
-        <SectionRow title="Block and property" columns={columns} />
-        <Row label="Block ID" cells={facts((item) => `#${recorded(item.block.block_id)}`)} {...rowProps} />
-        <Row label="Year completed" cells={facts((item) => item.property?.year_completed ?? "Not recorded")} {...rowProps} />
-        <Row label="Maximum floor" cells={facts((item) => recorded(item.property?.max_floor_lvl))} {...rowProps} />
-        <Row label="Dwelling units" cells={facts((item) => recorded(item.property?.total_dwelling_units))} {...rowProps} />
-        {items.some((item) => item.property === null) && (
-          <Row label="Property information" cells={facts((item) => (item.property === null
-            ? "Property information is not recorded for this block." : "Recorded"))} {...rowProps} />
-        )}
-        <tr className="compare-more-row"><td colSpan={columns}>
-          <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
-            More property details <span>{FEATURES.map(([label]) => label).join(" · ")}</span>
-          </button>
-        </td></tr>
-        {moreOpen && FEATURES.map(([label, key]) => <Row key={key} label={label}
-          cells={facts((item) => (item.property === null ? "Not recorded" : flag(item.property[key])))} {...rowProps} />)}
-
-        <SectionRow title={`Nearby amenities · within ${formatRadius(radius)}`} columns={columns}
-          note="Counts exits and stations separately" />
-        {AMENITIES.map(([label, key, marker]) => {
-          const { color, Icon } = MARKERS[marker];
-          return <Row key={key} label={<span className="compare-amenity-label">
-            <span className="marker-icon" style={{ background: color }} aria-hidden="true"><Icon /></span>{label}
-          </span>} cells={facts((item) => [proximityText(item.proximity.summary[key]), nearestText(key, item.proximity.summary[key])])}
-            {...rowProps} render={([count, nearest]) => <><strong>{count}</strong>{nearest && <small>{nearest}</small>}</>} />;
-        })}
-      </tbody>
-    </table>
-    {(coverage || notices.length > 0) && <div className="compare-notes">
-      {coverage && <p><RiInformationLine aria-hidden="true" />School coordinates: {recorded(coverage.mapped)} of {recorded(coverage.total)} records available.</p>}
-      {notices.map((notice) => <p key={notice}><RiInformationLine aria-hidden="true" />{notice}</p>)}
+  return <Card className="gap-0 p-5 max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:shadow-none" role="region" aria-label="Selected sale comparison">
+    <h2 className="card-title">At a glance</h2>
+    <p className="mt-1 text-xs text-muted-foreground">Differences use Sale 1 as the reference. Labels describe the records only.</p>
+    <div className="mt-4 overflow-x-auto max-md:hidden" tabIndex={0}>
+      <table className="w-full border-collapse text-sm">
+        <thead><tr className="border-b">
+          <th scope="col" className="w-48 px-2 py-2 text-left align-top text-xs font-normal text-muted-foreground">Measure</th>
+          {items.map((item, index) => <th scope="col" key={item.sale.resale_id} className="min-w-40 px-2 py-2 text-left align-top font-normal">
+            <span className="block font-medium">Sale {index + 1}</span>
+            <span className="block truncate text-xs text-muted-foreground">{address(item.block)}</span>
+          </th>)}
+        </tr></thead>
+        <tbody>
+          {GLANCE.map((measure) => {
+            const values = items.map(measure.value).map((value) => (value == null ? null : Number(value)));
+            const shown = values.filter((value) => value != null);
+            const best = items.length > 1 && shown.length > 0 ? Math[measure.best](...shown) : null;
+            return <tr key={measure.label} className="border-b align-top last:border-b-0">
+              <th scope="row" className="px-2 py-3.5 text-left font-normal text-muted-foreground">{measure.label}</th>
+              {values.map((value, index) => <td key={index} className="px-2 py-3.5">
+                {value == null ? <span>Not recorded</span> : <>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span>{measure.format(value)}</span>
+                    {value === best && <Badge variant="brand">{measure.badge}</Badge>}
+                  </span>
+                  <small className="block text-xs text-muted-foreground">{index === 0 ? "Reference"
+                    : values[0] != null ? `${measure.delta(value - values[0])} vs Sale 1` : ""}</small>
+                </>}
+              </td>)}
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+    <div className="mt-4 grid gap-3 md:hidden">
+      {GLANCE.map((measure) => {
+        const values = items.map(measure.value).map((value) => (value == null ? null : Number(value)));
+        const shown = values.filter((value) => value != null);
+        const best = items.length > 1 && shown.length > 0 ? Math[measure.best](...shown) : null;
+        return <section key={measure.label} className="rounded-lg border p-3" aria-label={measure.label}>
+          <h3 className="text-xs text-muted-foreground">{measure.label}</h3>
+          <ul className="mt-2 grid gap-2.5">{items.map((item, index) => <li key={item.sale.resale_id}
+            className="flex items-start justify-between gap-3 text-sm">
+            <span className="min-w-0"><span className="block font-medium">Sale {index + 1}</span>
+              <span className="block truncate text-xs text-muted-foreground">{address(item.block)}</span></span>
+            <span className="text-right">
+              <span className="flex items-center justify-end gap-1.5">
+                {values[index] != null && values[index] === best && <Badge variant="brand">{measure.badge}</Badge>}
+                {values[index] == null ? "Not recorded" : measure.format(values[index])}</span>
+              {values[index] != null && <small className="block text-xs text-muted-foreground">{index === 0 ? "Reference"
+                : values[0] != null ? `${measure.delta(values[index] - values[0])} vs Sale 1` : ""}</small>}
+            </span>
+          </li>)}</ul>
+        </section>;
+      })}
+    </div>
+    {(coverage || notices.length > 0) && <div className="mt-3 grid gap-1 border-t pt-3 text-xs text-muted-foreground">
+      {coverage && <p className="flex gap-1.5"><Info className="size-3.5 shrink-0" aria-hidden="true" />School coordinates: {recorded(coverage.mapped)} of {recorded(coverage.total)} records available.</p>}
+      {notices.map((notice) => <p key={notice} className="flex gap-1.5"><Info className="size-3.5 shrink-0" aria-hidden="true" />{notice}</p>)}
     </div>}
+  </Card>;
+}
+
+function Facts({ title, rows }) {
+  return <div>
+    <h4 className="mb-1.5 text-xs font-medium">{title}</h4>
+    <dl className="grid gap-1.5 text-sm">
+      {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-3">
+        <dt className="text-muted-foreground">{label}</dt><dd className="text-right">{value}</dd>
+      </div>)}
+    </dl>
+  </div>;
+}
+
+// One selected sale: its facts, its block and the amenities around it.
+function SaleCard({ item, position, remove, radius }) {
+  const { sale, block, property } = item;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const storeys = sale.storey_lower == null || sale.storey_upper == null ? "Not recorded"
+    : `${String(sale.storey_lower).padStart(2, "0")}–${String(sale.storey_upper).padStart(2, "0")}`;
+  return <Card className="gap-0 p-4" role="region" aria-label={`Sale ${position} · #${sale.resale_id}`}>
+    <div className="flex items-center justify-between gap-2">
+      <span className="eyebrow">Sale {position}</span>
+      <Button type="button" variant="ghost" size="icon-xs" onClick={() => remove(sale.resale_id)}
+        aria-label={`Remove sale #${sale.resale_id} from comparison`}><X aria-hidden="true" /></Button>
+    </div>
+    <h3 className="mt-2 text-2xl font-semibold">
+      <Link className="underline underline-offset-3 hover:no-underline"
+        to={`/sales/${sale.resale_id}?${new URLSearchParams({ from: "/compare" })}`}>{address(block)}</Link></h3>
+    <p className="text-xs text-muted-foreground">{block.town || "Town not recorded"} · {saleMonth(sale.registration_month)}</p>
+    <strong className="price mt-3 block text-sm">{money(sale.resale_price)}</strong>
+    <Separator className="my-3" />
+    <Facts title="Sale facts" rows={[
+      ["Flat type", sale.flat_type || "Not recorded"],
+      ["Floor area", recorded(sale.floor_area_sqm, " m²")],
+      ["Price per m²", money(sale.price_per_sqm)],
+      ["Storey range", storeys],
+      ["Flat model", sale.flat_model || "Not recorded"],
+      ["Remaining lease", sale.remaining_lease_months == null ? "Not recorded" : `${recorded(sale.remaining_lease_months)} months`],
+    ]} />
+    <Separator className="my-3" />
+    <Facts title="Block and property" rows={[
+      ["Block ID", `#${recorded(block.block_id)}`],
+      ["Year completed", property?.year_completed ?? "Not recorded"],
+      ["Maximum floor", recorded(property?.max_floor_lvl)],
+      ["Dwelling units", recorded(property?.total_dwelling_units)],
+    ]} />
+    {property === null ? <p className="mt-2 flex gap-1.5 text-xs text-warning">
+      <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />Property information is not recorded for this block.</p> : <>
+      <Button type="button" variant="ghost" size="xs" className="mt-1.5 -ml-2 w-fit" aria-expanded={moreOpen}
+        onClick={() => setMoreOpen(!moreOpen)}>More property details
+        <ChevronDown aria-hidden="true" className={cn("transition-transform", moreOpen && "rotate-180")} /></Button>
+      {moreOpen && <dl className="mt-1 grid gap-1.5 text-sm">{FEATURES.map(([label, key]) => <div key={key} className="flex justify-between gap-3">
+        <dt className="text-muted-foreground">{label}</dt><dd>{flag(property[key])}</dd></div>)}</dl>}
+    </>}
+    <Separator className="my-3" />
+    <Facts title={`Nearby amenities · ${formatRadius(radius)}`}
+      rows={AMENITIES.map(([label, key]) => [label, amenityText(item.proximity.summary[key], radius)])} />
+  </Card>;
+}
+
+function AddSaleCard() {
+  return <div className="flex min-h-64 flex-col items-center justify-center gap-1 rounded-xl border border-dashed bg-muted/30 p-6 text-center">
+    <span className="mb-2 flex size-8 items-center justify-center rounded-full bg-muted"><Plus className="size-4" aria-hidden="true" /></span>
+    <strong className="text-sm font-medium">Add another sale</strong>
+    <p className="text-xs text-muted-foreground">You can compare up to {LIMIT}.</p>
+    <Button asChild variant="outline" size="sm" className="mt-3"><Link to="/">Explore past sales</Link></Button>
   </div>;
 }
 
@@ -181,10 +202,8 @@ export default function Compare() {
   const navigate = useNavigate();
   const [radiusDraft, setRadiusDraft] = useState(1000);
   const [radius, setRadius] = useState(1000);
-  const [highlight, setHighlight] = useState(false);
   const [result, setResult] = useState({ kind: "empty" });
   const [retry, setRetry] = useState(0);
-  const [copied, setCopied] = useState("");
   const idsKey = ids.join(",");
 
   useEffect(() => {
@@ -235,77 +254,71 @@ export default function Compare() {
     return () => controller.abort();
   }, [idsKey, radius, retry]);
 
-  async function copyLink() {
-    const link = `${window.location.origin}/compare?ids=${idsKey}`;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied("Comparison link copied.");
-    } catch {
-      setCopied(`Copy this link to share the comparison: ${link}`);
-    }
-  }
-
   return (
-    <div className="page-wrap compare-page">
-      <header className="page-intro">
-        <div>
-          <h1>Compare past HDB sales</h1>
-        </div>
-        {ids.length > 0 && <div className="page-actions">
-          <button className="text-action" type="button" onClick={copyLink}><RiShareLine aria-hidden="true" />Copy comparison link</button>
-          <button className="outline-button" type="button" onClick={clear}>Clear selection</button>
-        </div>}
-        <p className="visually-hidden" role="status">{copied}</p>
+    <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8 md:py-10">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="page-title">Compare</h1>
+        {ids.length > 0 && <Button type="button" variant="outline" className="max-md:hidden" onClick={clear}>Clear selection</Button>}
       </header>
 
       {ids.length === 0 ? (
-        <div className="feedback compare-empty">
-          <h2>No sales selected yet</h2>
+        <Nothing className="mt-6" headingLevel={2} title="No sales selected yet"
+          actions={<Button asChild><Link to="/">Explore past sales</Link></Button>}>
           <p>Build a side-by-side comparison in three quick steps.</p>
-          <ol>
-            <li><strong>Search</strong><span>Find recorded sales on Explore.</span></li>
-            <li><strong>Select</strong><span>Add up to four relevant sales.</span></li>
-            <li><strong>Compare</strong><span>Review prices, property facts and nearby amenities.</span></li>
+          <ol className="mt-4 grid gap-2 text-left sm:grid-cols-3">
+            <li className="rounded-lg border p-3"><strong className="block font-medium text-foreground">Search</strong><span>Find recorded sales on Explore.</span></li>
+            <li className="rounded-lg border p-3"><strong className="block font-medium text-foreground">Select</strong><span>Add up to four relevant sales.</span></li>
+            <li className="rounded-lg border p-3"><strong className="block font-medium text-foreground">Compare</strong><span>Review prices, property facts and nearby amenities.</span></li>
           </ol>
-          <Link className="primary-button compare-explore-link" to="/">Explore past sales</Link>
-        </div>
+        </Nothing>
       ) : <>
-        <div className="compare-toolbar panel">
-          <div>
-            <strong>{ids.length} of 4 past sales selected</strong>
-            {ids.length === 1 && <p>Add another sale to compare prices and amenities.</p>}
+        <Card className="mt-6 flex-row flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-4">
+          <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+            <div>
+            <strong className="text-sm font-medium">{ids.length} of 4 past sales selected</strong>
+            {ids.length === 1 && <p className="text-xs text-muted-foreground">Add another sale to compare prices and amenities.</p>}
+            </div>
+            <Button type="button" variant="ghost" size="sm" className="md:hidden" onClick={clear}>Clear</Button>
           </div>
-          <label className="compare-radius">
-            <span>Nearby radius: {formatRadius(radiusDraft)}{radiusDraft !== radius ? " · Updating…" : ""}</span>
-            <input type="range" min="100" max="5000" step="100" value={radiusDraft}
+          <label className="grid w-full gap-2 sm:w-56">
+            <span className="flex justify-between text-xs font-medium">Nearby radius
+              <span className="text-brand-foreground">{formatRadius(radiusDraft)}{radiusDraft !== radius ? " · Updating…" : ""}</span></span>
+            <input type="range" min="100" max="5000" step="100" value={radiusDraft} className="range-input"
+              style={{ "--fill": `${((radiusDraft - 100) / 4900) * 100}%` }}
               aria-valuetext={formatRadius(radiusDraft)}
               onChange={(event) => setRadiusDraft(Number(event.target.value))} />
-            <span className="compare-radius-scale" aria-hidden="true"><span>100 m</span><span>5 km · step 100 m</span></span>
           </label>
-          <label className="switch-field">
-            <input type="checkbox" role="switch" checked={highlight} onChange={(event) => setHighlight(event.target.checked)} />
-            Highlight differences only
-          </label>
-          <p className="compare-distance"><RiInformationLine aria-hidden="true" />Nearest distances are geographical and limited to the selected radius. They do not describe walking routes or MRT station access.</p>
-        </div>
+        </Card>
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><Info className="size-3.5 shrink-0" aria-hidden="true" />
+          Distances are straight-line, not walking routes.</p>
 
-        {result.kind === "loading" && <div className="feedback" role="status">Loading comparison…</div>}
-        {result.kind === "error" && <div className="feedback" role="alert">
-          <h2>Comparison is unavailable</h2>
-          <p>{result.error.status === 400 ? "The selected sale IDs or radius are invalid." : "We could not load the comparison. Your selection is still saved."}</p>
-          <button type="button" onClick={() => setRetry((n) => n + 1)}>Try again</button>
-        </div>}
-        {result.kind === "missing" && <div className="feedback" role="alert">
-          <h2>A selected sale is no longer available</h2>
-          <p>Your selection is unchanged. Remove the unavailable sale to continue.</p>
-          {result.ids.map((id) => <button className="missing-remove" type="button" key={id}
-            onClick={() => remove(id)}>Remove sale #{id}</button>)}
-        </div>}
-        {result.kind === "ready" && <>
-          {ids.length > 1 && <p className="compare-scroll-hint">Scroll sideways to see all selected sales on smaller screens.</p>}
-          <CompareTable items={result.data.items} remove={remove} radius={radius} highlight={highlight} />
-          {ids.length === 1 && <p className="compare-add"><Link to="/">Add another sale from Explore</Link></p>}
-        </>}
+        <div className="mt-6">
+          {result.kind === "loading" && <Loading>Loading comparison…</Loading>}
+          {result.kind === "error" && <Problem headingLevel={2} title="Comparison is unavailable"
+            actions={<Button type="button" variant="outline" onClick={() => setRetry((n) => n + 1)}>Try again</Button>}>
+            {result.error.status === 400 ? "The selected sale IDs or radius are invalid." : "We could not load the comparison. Your selection is still saved."}
+          </Problem>}
+          {result.kind === "missing" && <Problem headingLevel={2} title="A selected sale is no longer available"
+            actions={result.ids.map((id) => <Button variant="outline" type="button" key={id}
+              onClick={() => remove(id)}>Remove sale #{id}</Button>)}>
+            Your selection is unchanged. Remove the unavailable sale to continue.
+          </Problem>}
+          {result.kind === "ready" && <>
+            <GlanceTable items={result.data.items} />
+            <div className="mt-6 flex items-center justify-between sm:hidden">
+              <h2 className="section-title">Sale details</h2>
+              {result.data.items.length > 1 && <span className="text-xs text-muted-foreground">Swipe for more →</span>}
+            </div>
+            <div className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:mt-4 sm:grid sm:items-start sm:overflow-visible sm:pb-0 sm:grid-cols-2 xl:grid-cols-4">
+              {result.data.items.map((item, index) => <div key={item.sale.resale_id}
+                className="w-[85%] shrink-0 snap-start sm:w-auto"><SaleCard item={item}
+                position={index + 1} remove={remove} radius={radius} /></div>)}
+              {result.data.items.length < LIMIT && <div className="hidden sm:block"><AddSaleCard /></div>}
+            </div>
+            {result.data.items.length < LIMIT && <Button asChild variant="outline" className="mt-3 w-full sm:hidden">
+              <Link to="/">Add another sale from Explore</Link></Button>}
+          </>}
+        </div>
       </>}
     </div>
   );

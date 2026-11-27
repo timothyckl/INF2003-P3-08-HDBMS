@@ -120,13 +120,18 @@ test("empty, invalid, and database errors have separate feedback", async () => {
   expect(screen.queryByText("private server detail")).toBeNull();
 });
 
-test("monthly figures show each month's median change from the month above", async () => {
-  const february = { ...monthRow, month: "2025-02", median_price: 502250, median_change_percent: 2.5 };
-  mockApi({ month: [{ ...monthRow, median_change_percent: null }, february], town: [townRow] });
+test("exact figures list the latest six months first and can show them all", async () => {
+  const months = Array.from({ length: 8 }, (_, index) => ({
+    ...monthRow, month: `2025-0${index + 1}`, median_change_percent: index ? 2.5 : null,
+  }));
+  mockApi({ month: months, town: [townRow] });
   render(<BrowserRouter><App /></BrowserRouter>);
   const table = await screen.findByRole("table", {}, { timeout: 10000 });
-  expect(within(table).getByRole("columnheader", { name: "Monthly change" })).toBeTruthy();
-  const [, january, feb] = within(table).getAllByRole("row");
-  expect(within(january).getByText("–")).toBeTruthy();
-  expect(within(feb).getByText("+2.5%")).toBeTruthy();
+  const monthNames = () => within(table).getAllByRole("rowheader").map((cell) => cell.textContent);
+  expect(monthNames()).toEqual(["Aug 2025", "Jul 2025", "Jun 2025", "May 2025", "Apr 2025", "Mar 2025"]);
+  expect(screen.getByText("Showing the latest 6 of 8 months")).toBeTruthy();
+  // The latest month's change from the month before sits beside the latest median.
+  expect(within(screen.getByRole("group", { name: "Trend summary" })).getByText("+2.5%")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 8 months" }));
+  expect(monthNames().length).toBe(8);
 });

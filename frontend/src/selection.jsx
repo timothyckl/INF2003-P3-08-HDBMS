@@ -1,6 +1,8 @@
 import { createContext, useContext, useState } from "react";
-import { RiAddLine, RiArrowRightLine, RiCloseLine } from "react-icons/ri";
+import { Columns2, X } from "lucide-react";
 import { Link, useLocation } from "react-router";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 
 const KEY = "hdbms:comparison-ids";
 const LABELS_KEY = "hdbms:comparison-labels";
@@ -106,39 +108,39 @@ export function SelectionBar() {
   const { ids, labels, notice, remove, clear } = useSelection();
   const location = useLocation();
   // Only Explore (its list and map) shows the bar; other pages keep the
-  // selection and the header's Compare count without it covering the page.
+  // selection and the sidebar's Compare count without it covering the page.
   if (!ids.length || location.pathname !== "/") {
-    return <span className="visually-hidden" role="status">{notice}</span>;
+    return <span className="sr-only" role="status">{notice}</span>;
   }
   return (
-    <aside className="selection-bar" aria-label="Selected past sales">
-      <div className="selection-inner">
-        <p className="selection-count"><span>Selected for comparison</span><strong>{ids.length} of 4</strong></p>
-        <ol>
-          {ids.map((id) => (
-            <li key={id}>
+    <aside aria-label="Selected past sales"
+      className="sticky bottom-0 z-20 flex w-full items-center gap-3 border-t bg-background px-4 py-3 md:bottom-4 md:mx-auto md:mb-4 md:w-[calc(100%-2rem)] md:max-w-4xl md:rounded-xl md:border md:p-2 md:pl-4 md:shadow-lg">
+      <p className="flex shrink-0 flex-col text-sm leading-tight">
+        <span className="text-xs text-muted-foreground">Selected for comparison</span>
+        <span><strong className="font-medium">{ids.length} of 4</strong> sales</span>
+      </p>
+      <Separator orientation="vertical" className="hidden h-8 md:block" />
+      <ol className="hidden min-w-0 flex-1 flex-wrap gap-1.5 md:flex">
+        {ids.map((id) => (
+          <li key={id} className="flex min-w-0 items-center gap-1 rounded-md bg-secondary py-1 pr-1 pl-2.5 text-xs">
+            <span className="truncate">
               {labels[id]
-                ? <span className="selection-label">
-                  {labels[id].address} <small>{labels[id].month} · Sale #{id}</small>
-                </span>
-                : <span className="selection-label">Sale #{id}</span>}
-              <button type="button" onClick={() => remove(id)} aria-label={`Remove ${saleName(labels, id)}`}>
-                <RiCloseLine aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-          {Array.from({ length: LIMIT - ids.length }, (_, index) => (
-            <li className="selection-empty" key={`empty-${index}`} aria-hidden="true">
-              <RiAddLine />Add a sale
-            </li>
-          ))}
-        </ol>
-        <div className="selection-actions">
-          <button className="selection-clear" type="button" onClick={clear}>Remove all</button>
-          <Link className="selection-compare" to="/compare">Compare selected<RiArrowRightLine aria-hidden="true" /></Link>
-        </div>
-        <span className="visually-hidden" role="status">{notice}</span>
+                ? <><span>{labels[id].address}</span> <small className="text-muted-foreground">· {labels[id].month}</small></>
+                : <span>Sale #{id}</span>}
+            </span>
+            <Button type="button" variant="ghost" size="icon-xs" onClick={() => remove(id)}
+              aria-label={`Remove ${saleName(labels, id)}`}>
+              <X aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
+      </ol>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <Button type="button" variant="ghost" className="hidden md:inline-flex" onClick={clear}>Remove all</Button>
+        <Button asChild><Link to="/compare" aria-label="Compare selected"><Columns2 aria-hidden="true" />
+          <span className="md:hidden">Compare</span><span className="hidden md:inline">Compare selected</span></Link></Button>
       </div>
+      <span className="sr-only" role="status">{notice}</span>
     </aside>
   );
 }

@@ -40,7 +40,7 @@ function addMarkerImage(map, name) {
   const size = MARKER_SIZE[name];
   const iconSize = Math.round(size * 0.6);
   const offset = (size - iconSize) / 2;
-  const icon = svgMarkup(<Icon size={iconSize} color="#ffffff" x={offset} y={offset} />);
+  const icon = svgMarkup(<Icon size={iconSize} color="#ffffff" strokeWidth={2.5} x={offset} y={offset} />);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size * PIXEL_RATIO}" height="${size * PIXEL_RATIO}" viewBox="0 0 ${size} ${size}">`
     + `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 1}" fill="${color}" stroke="#ffffff" stroke-width="1.5"/>${icon}</svg>`;
   const image = new Image();
@@ -97,10 +97,10 @@ function showRing(map, centre, radius) {
   }
   map.addSource("ring", { type: "geojson", data });
   const below = map.getLayer("hdb-clusters") ? "hdb-clusters" : undefined;
-  map.addLayer({ id: "ring-fill", type: "fill", source: "ring", paint: { "fill-color": "#3e5c80", "fill-opacity": 0.08 } }, below);
+  map.addLayer({ id: "ring-fill", type: "fill", source: "ring", paint: { "fill-color": "#2563eb", "fill-opacity": 0.08 } }, below);
   map.addLayer({
     id: "ring-line", type: "line", source: "ring",
-    paint: { "line-color": "#3e5c80", "line-width": 1.5, "line-dasharray": [3, 2] },
+    paint: { "line-color": "#2563eb", "line-width": 1.5, "line-dasharray": [3, 2] },
   }, below);
 }
 
@@ -197,11 +197,11 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
     if (ready && map) showRing(map, selected?.feature?.geometry?.coordinates, ringRadius);
   }, [ready, layers, selected, ringRadius]);
 
-  return <div className="map-canvas-wrap">
-    <div className="map-canvas" ref={container} aria-label="Map of HDB blocks and nearby amenities" />
+  return <div className="relative h-[28rem] min-w-0 overflow-hidden rounded-xl border bg-muted lg:h-[36rem]">
+    <div className="size-full" ref={container} aria-label="Map of HDB blocks and nearby amenities" />
     {failed
-      ? <p className="map-canvas-error" role="alert">The interactive map could not start. Use block search to inspect available locations.</p>
-      : offline && <p className="map-canvas-error" role="status">{OFFLINE} Block search still works.</p>}
+      ? <p className="absolute inset-x-3 bottom-3 z-[2] m-0 rounded-md border bg-background p-3 text-sm text-warning" role="alert">The interactive map could not start. Use block search to inspect available locations.</p>
+      : offline && <p className="absolute inset-x-3 bottom-3 z-[2] m-0 rounded-md border bg-background p-3 text-sm text-warning" role="status">{OFFLINE} Block search still works.</p>}
   </div>;
 }
 
@@ -290,10 +290,10 @@ export function MiniMap({ location, amenities, radius, label }) {
     map.fitBounds(data.bounds, { padding: 14, duration: 0 });
   }, [ready, location, amenities, radius]);
 
-  return <div className="mini-map" role="img" aria-label={label}>
-    <div className="mini-map-canvas" ref={container} />
+  return <div className="relative h-56 w-full overflow-hidden rounded-lg bg-muted" role="img" aria-label={label}>
+    <div className="size-full" ref={container} />
     {failed
-      ? <p className="map-canvas-error">The map could not start. The lists below still show every nearby place.</p>
-      : offline && <p className="map-canvas-error" role="status">{OFFLINE} The lists below still show every nearby place.</p>}
+      ? <p className="absolute inset-x-3 bottom-3 z-[2] m-0 rounded-md border bg-background p-3 text-sm text-warning">The map could not start. The lists below still show every nearby place.</p>
+      : offline && <p className="absolute inset-x-3 bottom-3 z-[2] m-0 rounded-md border bg-background p-3 text-sm text-warning" role="status">{OFFLINE} The lists below still show every nearby place.</p>}
   </div>;
 }

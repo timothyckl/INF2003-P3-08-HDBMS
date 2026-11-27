@@ -23,8 +23,8 @@ npm test
 npm run build
 ```
 
-On 25 November 2026, the default suite passed 414 tests and skipped 25
-integration tests. The React suite (Vitest 5.1.1) passed 131 tests. Black,
+On 27 November 2026, the default suite passed 416 tests and skipped 26
+integration tests. The React suite (Vitest 5.1.1) passed 136 tests. Black,
 Flake8, mypy, the production build, and `git diff --check` also passed. Both
 `npm audit` commands found no vulnerabilities. The read-only benchmark also
 completed. The dated measurements in this document remain reference results,
@@ -53,7 +53,7 @@ responses. The administrator tests use isolated databases for write and
 rollback checks. Never run write-producing integration tests against the
 imported project databases.
 
-On 25 November 2026, the read-only command above passed 21 integration tests
+On 27 November 2026, the read-only command above passed 22 integration tests
 against the complete project databases. The database audit passed all 53
 source, index, import-ledger, and coordinate checks.
 
@@ -73,7 +73,7 @@ source, index, import-ledger, and coordinate checks.
 | NFR-06 and NFR-07 | PostgreSQL constraints, MongoDB validators, and shared application validation protect stored data. Relational writes use database transactions. Tests cover rejected values, conflicts, and rollback behavior. |
 | NFR-08 to NFR-10 | Docker Compose runs both databases on a local computer. The README and user manual describe installation, configuration, startup, and the main workflows. Clean setup and import tests cover the documented commands. |
 | NFR-11 to NFR-14 | Black, Flake8, mypy, dependency tests, and named package layers support maintainability. The repository includes the source datasets, application code, tests, README, and user manual. |
-| AF-02 and AF-03 | Explore opens a focused location ranking for the current filters. PostgreSQL aggregates historical block measures. PostgreSQL and MongoDB provide mapped place coordinates. The service calculates five relative component scores and applies a selected preset or custom weights. The page shows at most five results, missing inputs, the candidate count, and the method. API, service, repository, and React tests cover this workflow. |
+| AF-02 and AF-03 | Explore's **Best match** sort orders the filtered sales by their block's score, with a **Priorities** choice of four weightings. PostgreSQL aggregates historical block measures. PostgreSQL and MongoDB provide mapped place coordinates. The service calculates five relative component scores and weights them by the chosen priority. **Top matching blocks** shows the five best blocks with their medians, nearest distances and five component scores, and each block's cheapest sale comes first. Each card shows its relative match, with the five component scores on hover, or **No score**. The option is greyed out unless one to 2,000 blocks can be scored. API, service, repository, integration and React tests cover this workflow. |
 | AF-05 | Insights compares fixed distance bands around a selected school, MRT station, or hawker centre. It calculates SQL medians and a block-level Pearson correlation, reports coordinate coverage, and states the minimum sample rule. API, service, SQL, integration, and React tests cover the analysis. |
 
 AF-01 and AF-04 remain future work outside the final project scope. No base
@@ -320,6 +320,6 @@ The Map loads its MapLibre code only when opened. The build puts
 from the app's 7 kB map code, so a change to the app does not invalidate the
 cached library. The library cannot be split further, so the warning threshold
 is 1,100 kB; the app's own files stay under Vite's default 500 kB. The local
-map and search workflows remain usable on the full dataset. On 25 November
+map and search workflows remain usable on the full dataset. On 27 November
 2026, with Vite 8.3.8 and Vitest 5.1.1, both `npm audit` and
 `npm audit --omit=dev` reported no vulnerabilities.

@@ -84,17 +84,13 @@ test("empty comparison links to Explore without an API request", async () => {
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-// The comparison is one table: a column per sale and a row per measure.
+// At a glance is a table with a column per sale; each sale also has its own card.
 async function findTable() {
   return within(await screen.findByRole("region", { name: "Selected sale comparison" }));
 }
 
 function saleColumn(position, id) {
-  return screen.findByRole("columnheader", { name: new RegExp(`^Sale ${position} · #${id}`) });
-}
-
-function columnText(table, position) {
-  return table.getAllByRole("row").map((row) => row.querySelectorAll("td")[position - 1]?.textContent || "").join(" | ");
+  return screen.findByRole("region", { name: `Sale ${position} · #${id}` });
 }
 
 function cell(table, rowName, position) {
@@ -105,26 +101,27 @@ function cell(table, rowName, position) {
 test("one sale stays readable and invites another selection", async () => {
   mockCompare();
   openApp([2]);
-  const header = await saleColumn(1, 2);
-  expect(within(header).getByText("S$200,000")).toBeTruthy();
-  const table = await findTable();
-  expect(cell(table, "Property information", 1).getByText("Property information is not recorded for this block.")).toBeTruthy();
+  const card = await saleColumn(1, 2);
+  expect(within(card).getByText("S$200,000")).toBeTruthy();
+  expect(within(card).getByText("Property information is not recorded for this block.")).toBeTruthy();
   expect(screen.getByText("Add another sale to compare prices and amenities.")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Add another sale from Explore" })).toBeTruthy();
+  expect(screen.getByText("Add another sale")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Explore past sales" })).toBeTruthy();
 });
 
 test("four sales follow selection order and show distinct availability states", async () => {
   const fetcher = mockCompare();
   openApp([4, 2, 1, 3]);
-  await saleColumn(4, 3);
+  const fourth = await saleColumn(4, 3);
   const table = await findTable();
-  expect(table.getAllByRole("columnheader").map((header) => header.textContent.match(/^Sale \d · #\d+/)?.[0])
-    .filter(Boolean)).toEqual(["Sale 1 · #4", "Sale 2 · #2", "Sale 3 · #1", "Sale 4 · #3"]);
+  expect(screen.getAllByRole("region", { name: /^Sale \d/ }).map((card) => card.getAttribute("aria-label")))
+    .toEqual(["Sale 1 · #4", "Sale 2 · #2", "Sale 3 · #1", "Sale 4 · #3"]);
   expect(fetcher.mock.calls.some(([url]) => url.includes("ids=4%2C2%2C1%2C3") && url.includes("radius_m=1000"))).toBe(true);
-  const first = columnText(table, 1);
-  for (const text of ["0 recorded (partial data)", "Unavailable", "2 within radius", "1 within radius"]) {
+  const first = screen.getByRole("region", { name: "Sale 1 · #4" }).textContent;
+  for (const text of ["0 recorded (partial data)", "Unavailable", "2 · nearest 125 m", "1 · nearest 125 m"]) {
     expect(first).toContain(text);
   }
+  expect(fourth.textContent).toContain("Unavailable");
   expect(table.getByText("Sale 4: block coordinates are unavailable.")).toBeTruthy();
   expect(table.getByRole("rowheader", { name: "Resale price" })).toBeTruthy();
   expect(cell(table, "Resale price", 2).getByText("−S$200,000 vs Sale 1")).toBeTruthy();
@@ -148,7 +145,7 @@ test("the shared radius changes one comparison request after adjustment", async 
   await saleColumn(2, 2);
   fireEvent.change(screen.getByRole("slider", { name: /Nearby radius/ }), { target: { value: "2000" } });
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes("radius_m=2000"))).toBe(true));
-  expect(screen.getByText(/Nearest distances are geographical/)).toBeTruthy();
+  expect(screen.getByText("Distances are straight-line, not walking routes.")).toBeTruthy();
 });
 
 test("a missing sale is identified without clearing other selections", async () => {
@@ -186,20 +183,15 @@ test("a selected sale opens in Detail and returns to Compare", async () => {
   expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[1,2]");
 });
 
-test("highlight differences hides matching rows and tints cells unlike Sale 1", async () => {
+test("At a glance labels the best record and compares the rest with Sale 1", async () => {
   mockCompare();
   openApp([1, 2]);
   await saleColumn(2, 2);
   const table = await findTable();
-  const priceCells = () => table.getByRole("rowheader", { name: "Resale price" })
-    .closest("tr").querySelectorAll("td");
-  expect(table.getByRole("rowheader", { name: "Flat type" })).toBeTruthy();
-  expect(priceCells()[1].classList.contains("differs")).toBe(false);
-
-  fireEvent.click(screen.getByRole("switch", { name: "Highlight differences only" }));
-  expect(table.queryByRole("rowheader", { name: "Flat type" })).toBeNull();
-  expect(priceCells()[0].classList.contains("differs")).toBe(false);
-  expect(priceCells()[1].classList.contains("differs")).toBe(true);
+  expect(cell(table, "Resale price", 1).getByText("Lowest")).toBeTruthy();
+  expect(cell(table, "Resale price", 1).getByText("Reference")).toBeTruthy();
+  expect(cell(table, "Resale price", 2).getByText("+S$100,000 vs Sale 1")).toBeTruthy();
+  expect(cell(table, "Nearest MRT exit", 2).getByText("+0 m vs Sale 1")).toBeTruthy();
 });
 
 test("a comparison link replaces the selection", async () => {

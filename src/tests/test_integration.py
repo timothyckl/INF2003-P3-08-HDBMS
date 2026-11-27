@@ -136,12 +136,18 @@ def test_filter_options_api_uses_imported_postgres_choices(database):
     response = create_app(analysis).test_client().get("/api/filter-options")
 
     assert response.status_code == 200
+    choices = analysis.choices()
+    streets_by_town = choices.pop("streets_by_town")
     assert response.json == {
         name: [value for value in values if value is not None and value != ""]
-        for name, values in analysis.choices().items()
-    }
+        for name, values in choices.items()
+    } | {"streets_by_town": streets_by_town}
     assert "ANG MO KIO" in response.json["town"]
     assert "4 ROOM" in response.json["flat_type"]
+    # Each town lists only its own streets.
+    assert "YISHUN RING RD" in streets_by_town["YISHUN"]
+    assert "ANCHORVALE DR" not in streets_by_town["YISHUN"]
+    assert set(response.json["town"]) == set(streets_by_town)
 
 
 def test_views_cover_every_base_row(database):
@@ -426,7 +432,7 @@ def test_insights_api_combines_named_amenity_and_postgres_prices(database):
         assert item["transactions"] >= item["blocks"]
 
 
-def test_shortlist_api_combines_postgres_and_mongo_scores(database):
+def test_best_match_combines_postgres_and_mongo_scores(database):
     locations = LocationRepository(database)
     analysis = AnalysisService(Queries(database), None, locations)
 
@@ -434,36 +440,61 @@ def test_shortlist_api_combines_postgres_and_mongo_scores(database):
         create_app(analysis)
         .test_client()
         .get(
-            "/api/shortlist",
+            "/api/transactions",
             query_string={
-                "profile": "balanced",
+                "sort": "best_match",
+                "priority": "balanced",
                 "town": "BEDOK",
                 "flat_type": "4 ROOM",
                 "month_from": "2024-01",
+                "page_size": 50,
             },
         )
     )
 
     assert response.status_code == 200
     data = response.json
-    assert data["profile"] == "balanced"
-    assert data["candidate_count"] >= len(data["items"]) > 0
-    assert len(data["items"]) <= 5
-    assert [item["score"] for item in data["items"]] == sorted(
-        (item["score"] for item in data["items"]), reverse=True
-    )
-    for item in data["items"]:
-        assert item["transactions"] >= data["minimum_sales"]
-        assert item["distance_mrt_metres"] >= 0
-        assert item["distance_school_metres"] >= 0
-        assert item["distance_hawker_metres"] >= 0
-        assert set(item["components"]) == {
+    assert data["best_match_available"] is True
+    scores = [item["match_score"] for item in data["items"]]
+    scored = [score for score in scores if score is not None]
+    assert scored
+    # Scored blocks come first, best first; unscored sales follow.
+    assert scores[: len(scored)] == sorted(scored, reverse=True)
+    top = data["top_blocks"]
+    assert 0 < len(top) <= 5
+    assert top[0]["score"] == scores[0]
+    assert top[0]["transactions"] >= 3
+    # Within a block, the cheapest sale comes first.
+    first_block = [
+        item["resale_price"]
+        for item in data["items"]
+        if item["block_id"] == top[0]["block_id"]
+    ]
+    assert first_block == sorted(first_block)
+    for item in data["items"][: len(scored)]:
+        assert set(item["match_components"]) == {
             "price",
             "lease",
             "mrt",
             "school",
             "hawker",
         }
+
+
+def test_best_match_is_unavailable_for_an_unfiltered_search(database):
+    analysis = AnalysisService(
+        Queries(database), None, LocationRepository(database)
+    )
+
+    response = (
+        create_app(analysis)
+        .test_client()
+        .get("/api/transactions?sort=best_match&page_size=5")
+    )
+
+    assert response.status_code == 200
+    assert response.json["best_match_available"] is False
+    assert "match_score" not in response.json["items"][0]
 
 
 def test_postgres_crud_rollback(database, auth, signed_in, transaction):

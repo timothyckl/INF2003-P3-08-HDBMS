@@ -77,9 +77,17 @@ class Queries:
             return bool(session.scalar(statement))
 
     @staticmethod
-    def _order(filters, sort):
+    def _order(filters, sort, ranks=None):
         """A chosen sort, or the closest matches and then the newest."""
         s = sale_details.c
+        if sort == "best_match":
+            # Blocks in rank order, unranked ones last; cheapest sale first.
+            rank = (
+                case(ranks, value=s.block_id, else_=None)
+                if ranks
+                else literal(None)
+            )
+            return (rank.nulls_last(), s.resale_price, s.resale_id)
         if sort == "oldest":
             return (s.registration_month, s.resale_id)
         if sort == "price_high":
@@ -93,14 +101,23 @@ class Queries:
         )
         return (*relevance, s.registration_month.desc(), s.resale_id.desc())
 
-    def search(self, filters, page=1, page_size=50, block_id=None, sort=None):
+    def search(
+        self,
+        filters,
+        page=1,
+        page_size=50,
+        block_id=None,
+        sort=None,
+        ranks=None,
+    ):
+        """One page of sales; best_match orders by each block's rank."""
         if page < 1 or not 1 <= page_size <= 200:
             raise ValueError("Invalid pagination.")
         base = self.joined(select(sale_details), filters, block_id)
         with self.db.session() as session:
             records = (
                 session.execute(
-                    base.order_by(*self._order(filters, sort))
+                    base.order_by(*self._order(filters, sort, ranks))
                     .offset((page - 1) * page_size)
                     .limit(page_size)
                 )
@@ -109,24 +126,37 @@ class Queries:
             )
         return [serialise(dict(r)) for r in records]
 
-    def shortlist_candidates(self, filters, minimum_sales, maximum):
-        """Aggregate mapped blocks that have enough matching past sales."""
+    def _scorable(self, statement, filters, minimum_sales, *columns):
+        """Group matching sales by mapped block, keeping well-sampled ones."""
         s, c = sale_details.c, BlockCoordinate
-        columns = (
-            s.block_id,
-            s.blk_no,
-            s.street_name,
-            s.town,
-            c.latitude,
-            c.longitude,
+        return (
+            self.joined(statement, filters)
+            .join(c, c.block_id == s.block_id)
+            .where(c.status == "matched")
+            .group_by(s.block_id, *columns)
+            .having(func.count(s.resale_id) >= minimum_sales)
         )
-        statement = self.joined(
+
+    def scorable_blocks(self, filters, minimum_sales, limit):
+        """How many blocks best match would score, counting up to limit + 1."""
+        blocks = self._scorable(
+            select(sale_details.c.block_id), filters, minimum_sales
+        )
+        statement = select(func.count()).select_from(
+            blocks.limit(limit + 1).subquery()
+        )
+        with self.db.session() as session:
+            return session.scalar(statement)
+
+    def best_match_candidates(self, filters, minimum_sales):
+        """Address, location and median measures of each scorable block."""
+        s, c = sale_details.c, BlockCoordinate
+        columns = (s.blk_no, s.street_name, s.town, c.latitude, c.longitude)
+        statement = self._scorable(
             select(
+                s.block_id,
                 *columns,
                 func.count(s.resale_id).label("transactions"),
-                func.percentile_cont(0.5)
-                .within_group(s.resale_price)
-                .label("median_price"),
                 func.percentile_cont(0.5)
                 .within_group(s.price_per_sqm)
                 .label("median_price_per_sqm"),
@@ -135,15 +165,9 @@ class Queries:
                 .label("median_remaining_lease_months"),
             ),
             filters,
-        )
-        statement = (
-            statement.join(c, c.block_id == s.block_id)
-            .where(c.status == "matched")
-            .group_by(*columns)
-            .having(func.count(s.resale_id) >= minimum_sales)
-            .order_by(func.count(s.resale_id).desc(), s.block_id)
-            .limit(maximum + 1)
-        )
+            minimum_sales,
+            *columns,
+        ).order_by(s.block_id)
         with self.db.session() as session:
             rows = session.execute(statement).mappings()
             return [serialise(dict(row)) for row in rows]
@@ -455,9 +479,20 @@ class Queries:
             return [dict(row) for row in rows]
 
     def choices(self):
+        """Filter values, and the streets in each town for the Street list."""
         s, a = sale_details.c, block_address.c
         with self.db.session() as session:
+            streets_by_town: dict[str, list[str]] = {}
+            for town, street in session.execute(
+                select(a.town, a.street_name)
+                .distinct()
+                .where(a.town.is_not(None), a.street_name.is_not(None))
+                .order_by(a.town, a.street_name)
+            ):
+                streets_by_town.setdefault(town, []).append(street)
             return {
+                "streets_by_town": streets_by_town,
+            } | {
                 name: list(
                     session.scalars(
                         select(distinct(column))

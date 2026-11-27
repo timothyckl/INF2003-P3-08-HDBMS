@@ -1,8 +1,11 @@
 import { defineConfig } from "vite";
+import { fileURLToPath, URL } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // Tests get their own cache so a run cannot clear the dev server's packages.
   cacheDir: process.env.VITEST ? "node_modules/.vite-test" : undefined,
   server: {

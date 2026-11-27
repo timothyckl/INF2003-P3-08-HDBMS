@@ -1,5 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { Check, ChevronLeft, ChevronRight, CircleAlert, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
+import { Loading, Problem } from "@/components/states";
+import { cn } from "@/lib/utils";
 import { getJson } from "../api";
 import { displayName, formatRadius, money, recorded, saleMonth } from "../format";
 import { MARKERS } from "../mapMarkers";
@@ -52,38 +59,42 @@ function nearbyFeatures(features, blocks, radius) {
   });
 }
 
-function RadiusControl({ index, setIndex, layers, blockCount }) {
-  const radius = formatRadius(RADII[index]);
-  const counts = AMENITIES.filter(([key]) => layers[key].status !== "unavailable").map(([key, one, many]) => {
-    const count = layers[key].geojson.features.length;
-    return `${recorded(count)} ${count === 1 ? one : many}`;
-  });
-  return <div className="map-radius">
-    <label htmlFor="map-radius">Show amenities within <strong>{radius}</strong> of the shown HDB blocks</label>
-    <input id="map-radius" type="range" min="0" max={RADII.length - 1} step="1" value={index}
-      aria-valuetext={radius} onChange={(event) => setIndex(Number(event.target.value))} />
-    <div className="map-radius-scale" aria-hidden="true">
-      <span>{formatRadius(RADII[0])}</span><span>{formatRadius(RADII.at(-1))}</span>
-    </div>
-    <p>{blockCount === 0 ? "No HDB blocks are shown, so no amenities are nearby." : counts.join(" · ")}</p>
-  </div>;
+// Amenity layers show only places within the chosen distance of the shown blocks.
+function RadiusControl({ index, setIndex }) {
+  return <label className="grid gap-1.5">
+    <span className="text-xs font-medium text-muted-foreground">Amenities within</span>
+    <NativeSelect value={index} wrapperClassName="w-full" onChange={(event) => setIndex(Number(event.target.value))}>
+      {RADII.map((radius, position) => <NativeSelectOption key={radius} value={position}>
+        {formatRadius(radius)} of shown blocks</NativeSelectOption>)}
+    </NativeSelect>
+  </label>;
 }
 
-function MapKey({ name }) {
-  const { color, Icon } = MARKERS[name];
-  return <span className="map-key" style={{ background: color }} aria-hidden="true"><Icon /></span>;
+export function MapKey({ name, className }) {
+  const { color } = MARKERS[name];
+  return <span className={cn("inline-block size-2.5 shrink-0 rounded-full", className)}
+    style={{ background: color }} aria-hidden="true" />;
 }
 
+// Each layer's checkbox is a circle in its map colour; the count is the places shown.
+// Phones show the layers as a row of chips above the map.
 function LayerControls({ layers, visible, setVisible }) {
-  return <fieldset className="map-layers">
-    <legend>Map layers</legend>
+  return <fieldset className="flex gap-2 overflow-x-auto [scrollbar-width:none] lg:grid lg:gap-1 lg:overflow-visible lg:pb-0">
+    <legend className="mb-2 text-xs font-medium text-muted-foreground max-lg:sr-only">Map layers</legend>
     {LAYERS.map(([key, label]) => {
       const unavailable = layers[key].status === "unavailable";
-      return <label key={key}>
-        <input type="checkbox" checked={visible[key] && !unavailable} disabled={unavailable}
-          onChange={(event) => setVisible((previous) => ({ ...previous, [key]: event.target.checked }))} />
-        <MapKey name={key} />
-        {label}{unavailable && <span className="map-layer-note">unavailable</span>}
+      const checked = visible[key] && !unavailable;
+      return <label key={key} className={cn("flex min-h-9 shrink-0 items-center gap-2 rounded-full border px-2.5 text-sm font-medium lg:gap-2.5 lg:rounded-md lg:border-0 lg:px-1",
+        unavailable ? "text-muted-foreground" : "cursor-pointer hover:bg-accent")}>
+        <span className="relative flex size-4.5 shrink-0 items-center justify-center rounded-full border-2 has-focus-visible:ring-2 has-focus-visible:ring-ring"
+          style={{ borderColor: MARKERS[key].color, background: checked ? MARKERS[key].color : "transparent" }}>
+          <input type="checkbox" checked={checked} disabled={unavailable}
+            className="absolute inset-0 cursor-pointer appearance-none rounded-full outline-none"
+            onChange={(event) => setVisible((previous) => ({ ...previous, [key]: event.target.checked }))} />
+          {checked && <Check className="pointer-events-none size-3 text-white" strokeWidth={3} aria-hidden="true" />}
+        </span>
+        <span className="flex-1">{label}{unavailable && <span className="ml-1 text-xs font-normal"> unavailable</span>}</span>
+        {!unavailable && <span className="text-xs font-normal text-muted-foreground" aria-hidden="true">{recorded(layers[key].geojson.features.length)}</span>}
       </label>;
     })}
   </fieldset>;
@@ -142,28 +153,33 @@ function AmenitySelection({ selected, layers, onSelect, filters }) {
   for (const [name, value] of new URLSearchParams(filters)) {
     if (INSIGHT_FILTERS.has(name)) insightParams.set(name, value);
   }
-  return <section className="map-detail panel" aria-label="Selected map location">
+  return <Card className="gap-0 p-4 text-sm" aria-label="Selected map location" role="region">
     <p className="eyebrow">{labels[kind]}</p>
-    <h3>{kind === "mrt_exits" ? displayName(feature.properties.station_name) : displayName(feature.properties.label)}</h3>
-    {kind === "mrt_exits" && <p>{feature.properties.exit_code}</p>}
-    <Link className="map-insight-link" to={`/insights?${insightParams}`}>
-      Analyse resale prices near this place
-    </Link>
-    <div className="map-detail-group map-detail-group-plain">
-      <h4>Nearby amenities</h4>
-      {nearbyAmenities(kind, feature, layers).map(([key, items]) => <div className="map-nearby-list" key={key}>
-        <h5><MapKey name={key} />{NEARBY_TITLES[key]}</h5>
-        {items === null ? <p>Unavailable</p> : items.length === 0 ? <p>None within 1 km</p> : <ul>
-          {items.map(({ feature: other, metres }) => <li key={featureId(other.properties)}>
-            <button type="button" onClick={() => onSelect({ kind: key, feature: other })}>
-              {amenityName(key, other.properties)}
-            </button>
-            <span>{formatDistance(metres)}</span>
-          </li>)}
-        </ul>}
+    <h3 className="card-title mt-1">{kind === "mrt_exits" ? displayName(feature.properties.station_name) : displayName(feature.properties.label)}</h3>
+    {kind === "mrt_exits" && <p className="text-muted-foreground">{feature.properties.exit_code}</p>}
+    <Button asChild variant="outline" size="sm" className="mt-3 w-fit">
+      <Link to={`/insights?${insightParams}`}>Analyse resale prices near this place</Link>
+    </Button>
+    <Separator className="my-4" />
+    <h4 className="text-xs font-medium text-muted-foreground">Nearby amenities</h4>
+    <div className="mt-2 grid gap-3">
+      {nearbyAmenities(kind, feature, layers).map(([key, items]) => <div key={key}>
+        <h5 className="flex items-center gap-2 text-xs font-medium"><MapKey name={key} />{NEARBY_TITLES[key]}</h5>
+        {items === null ? <p className="ml-4.5 text-xs text-muted-foreground">Unavailable</p>
+          : items.length === 0 ? <p className="ml-4.5 text-xs text-muted-foreground">None within 1 km</p>
+            : <ul className="ml-4.5">
+              {items.map(({ feature: other, metres }) => <li key={featureId(other.properties)}
+                className="flex items-baseline justify-between gap-3 py-1">
+                <button type="button" className="text-left font-medium hover:underline"
+                  onClick={() => onSelect({ kind: key, feature: other })}>
+                  {amenityName(key, other.properties)}
+                </button>
+                <span className="shrink-0 text-xs text-muted-foreground">{formatDistance(metres)}</span>
+              </li>)}
+            </ul>}
       </div>)}
     </div>
-  </section>;
+  </Card>;
 }
 
 function NearbySummary({ data }) {
@@ -171,22 +187,24 @@ function NearbySummary({ data }) {
     ["schools", "Schools"], ["mrt_exits", "MRT exits"],
     ["mrt_stations", "Distinct MRT stations"], ["hawker_centres", "Hawker centres"],
   ];
-  return <div className="map-nearby">
-    {data.location === null && <p className="sale-notice">Block coordinates are unavailable.</p>}
+  return <div className="grid gap-2">
+    {data.location === null && <p className="text-xs text-warning">Block coordinates are unavailable.</p>}
     {names.map(([key, label]) => {
       const item = data.summary[key];
-      return <div key={key}>
-        <strong>{label}</strong>
-        <span>{item.status === "unavailable" ? "Unavailable" :
-          `${recorded(item.count)} recorded${item.status === "partial" ? " · partial data" : ""}`}</span>
-        {item.status !== "unavailable" && <small>{key === "mrt_stations" ? "Nearest recorded exit" : "Nearest"}: {item.nearest_distance_metres == null
+      return <div key={key} className="flex items-baseline justify-between gap-3 border-t pt-2 first:border-t-0 first:pt-0">
+        <div>
+          <strong className="block text-xs font-normal text-muted-foreground">{label}</strong>
+          <span className="font-medium">{item.status === "unavailable" ? "Unavailable" :
+            `${recorded(item.count)} recorded${item.status === "partial" ? " · partial data" : ""}`}</span>
+        </div>
+        {item.status !== "unavailable" && <small className="text-right text-xs text-muted-foreground">{key === "mrt_stations" ? "Nearest recorded exit" : "Nearest"}: {item.nearest_distance_metres == null
           ? "none within radius" : recorded(Math.round(item.nearest_distance_metres), " m")}</small>}
       </div>;
     })}
     {data.school_coordinate_coverage?.unmapped > 0 &&
-      <p className="section-help">School coordinates available for {recorded(data.school_coordinate_coverage.mapped)} of {recorded(data.school_coordinate_coverage.total)} records.</p>}
-    {data.notices?.map((notice) => <p className="sale-notice" key={notice}>{notice}</p>)}
-    <p className="section-help">Distances are geographical, not walking distances or travel times.</p>
+      <p className="text-xs text-muted-foreground">School coordinates available for {recorded(data.school_coordinate_coverage.mapped)} of {recorded(data.school_coordinate_coverage.total)} records.</p>}
+    {data.notices?.map((notice) => <p className="text-xs text-warning" key={notice}>{notice}</p>)}
+    <p className="text-xs text-muted-foreground">Distances are geographical, not walking distances or travel times.</p>
   </div>;
 }
 
@@ -224,41 +242,46 @@ function BlockSelection({ selected, scope, filters, returnTo, onOpen, radius, se
     return () => controller.abort();
   }, [blockId, radius, nearbyRetry]);
 
-  return <section className="map-detail panel" aria-label="Selected HDB block">
+  const pages = sales.kind === "ready" ? Math.ceil(sales.data.total / 5) : 1;
+  return <Card className="gap-0 p-4 text-sm" aria-label="Selected HDB block" role="region">
     <p className="eyebrow">HDB block · #{blockId}</p>
-    <h3>{block.label}</h3>
-    <p>{block.town || "Town not recorded"}</p>
-    <p className="map-block-count">{recorded(block.transactions_in_scope)} recorded {scope === "matching" ? "matching " : ""}past sales</p>
-    <div className="map-detail-group">
-      <h4>Past sales at this block</h4>
-      {sales.kind === "loading" && <p role="status">Loading past sales…</p>}
-      {sales.kind === "error" && <p role="alert">Past sales are unavailable. <button type="button" onClick={() => setSalesRetry((n) => n + 1)}>Try again</button></p>}
+    <h3 className="card-title mt-1">{block.label}</h3>
+    <p className="text-xs text-muted-foreground">{block.town || "Town not recorded"} · <span>{recorded(block.transactions_in_scope)} recorded {scope === "matching" ? "matching " : ""}past sales</span></p>
+    <Separator className="my-3" />
+    <h4 className="text-xs font-medium text-muted-foreground">Past sales at this block</h4>
+    <div className="mt-2">
+      {sales.kind === "loading" && <p role="status" className="text-muted-foreground">Loading past sales…</p>}
+      {sales.kind === "error" && <p role="alert">Past sales are unavailable. <Button variant="link" size="sm" className="h-auto p-0" type="button" onClick={() => setSalesRetry((n) => n + 1)}>Try again</Button></p>}
       {sales.kind === "ready" && (sales.data.total === 0
-        ? <p>No recorded {scope === "matching" ? "matching " : ""}resale sales at this block.</p>
+        ? <p className="text-muted-foreground">No recorded {scope === "matching" ? "matching " : ""}resale sales at this block.</p>
         : <>
-          <ul className="map-sales">{sales.data.items.map((sale) => <li key={sale.resale_id}>
-            <Link to={`/sales/${sale.resale_id}?${new URLSearchParams({ from: returnTo })}`} onClick={onOpen}>
+          <ul className="grid gap-1">{sales.data.items.map((sale) => <li key={sale.resale_id}>
+            <Link className="text-brand-foreground underline underline-offset-3 hover:no-underline"
+              to={`/sales/${sale.resale_id}?${new URLSearchParams({ from: returnTo })}`} onClick={onOpen}>
               {saleMonth(sale.registration_month)} · {sale.flat_type || "Flat type not recorded"} · {money(sale.resale_price)}
             </Link>
           </li>)}</ul>
-          {sales.data.total > 5 && <div className="map-sales-pages">
-            <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-            <span>Page {page} of {Math.ceil(sales.data.total / 5)}</span>
-            <button type="button" disabled={page >= Math.ceil(sales.data.total / 5)} onClick={() => setPage(page + 1)}>Next</button>
+          {sales.data.total > 5 && <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              <ChevronLeft aria-hidden="true" />Previous</Button>
+            <span>Page {page} of {pages}</span>
+            <Button type="button" variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+              Next<ChevronRight aria-hidden="true" /></Button>
           </div>}
         </>)}
     </div>
-    <div className="map-detail-group">
-      <div className="section-heading"><h4>Nearby amenities</h4>
-        <label>Radius <select value={radius} onChange={(event) => setRadius(Number(event.target.value))}>
-          {[100, 500, 1000, 2000, 5000].map((value) => <option value={value} key={value}>{formatRadius(value)}</option>)}
-        </select></label>
-      </div>
-      {nearby.kind === "loading" && <p role="status">Loading nearby amenities…</p>}
-      {nearby.kind === "error" && <p role="alert">Nearby data is unavailable. <button type="button" onClick={() => setNearbyRetry((n) => n + 1)}>Try again</button></p>}
-      {nearby.kind === "ready" && <NearbySummary data={nearby.data} />}
+    <Separator className="my-3" />
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <h4 className="text-xs font-medium text-muted-foreground">Nearby amenities</h4>
+      <label className="flex items-center gap-2 text-xs">Radius
+        <NativeSelect size="sm" value={radius} onChange={(event) => setRadius(Number(event.target.value))}>
+          {[100, 500, 1000, 2000, 5000].map((value) => <NativeSelectOption value={value} key={value}>{formatRadius(value)}</NativeSelectOption>)}
+        </NativeSelect></label>
     </div>
-  </section>;
+    {nearby.kind === "loading" && <p role="status" className="text-muted-foreground">Loading nearby amenities…</p>}
+    {nearby.kind === "error" && <p role="alert">Nearby data is unavailable. <Button variant="link" size="sm" className="h-auto p-0" type="button" onClick={() => setNearbyRetry((n) => n + 1)}>Try again</Button></p>}
+    {nearby.kind === "ready" && <NearbySummary data={nearby.data} />}
+  </Card>;
 }
 
 export default function ExploreMap({ filters, scope, setScope, selectedBlockId, onSelectBlock, returnTo, onOpen }) {
@@ -315,46 +338,53 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
 
   const ready = request.kind === "ready";
   const blockRing = selected?.kind === "hdb_blocks" ? blockRadius : null;
-  return <div className="explore-map">
-    {ready && request.data.notices.length > 0 && <div className="map-notices" role="status">
-      {request.data.notices.map((notice) => <p key={notice}>{notice}</p>)}
+  return <div className="grid gap-4">
+    {ready && request.data.notices.length > 0 && <div role="status"
+      className="flex gap-2 rounded-lg border border-warning-border bg-warning-soft p-3 text-sm text-warning">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div>{request.data.notices.map((notice) => <p key={notice}>{notice}</p>)}</div>
     </div>}
-    <div className={`map-stage${selected ? " has-selection" : ""}`}>
-      <aside className="map-controls panel" aria-label="Map options">
-        <div className="map-scope" role="group" aria-label="Map scope">
-          <div><strong>Show on map</strong><p>Choose which HDB blocks to explore.</p></div>
-          <div className="map-scope-options">
-            <button type="button" aria-pressed={scope === "matching"} onClick={() => setScope("matching")}>Matching past sales</button>
-            <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>All HDB blocks</button>
-          </div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <aside className="grid content-start gap-5 max-lg:contents" aria-label="Map options">
+        {ready && <div className="max-lg:order-1"><LayerControls layers={layers} visible={visible} setVisible={setVisible} /></div>}
+        <Separator className={ready ? "max-lg:hidden" : "hidden"} />
+        <div className="grid gap-1.5 max-lg:order-3">
+          <label className="grid gap-1.5"><span className="text-xs font-medium text-muted-foreground">Show blocks</span>
+            <NativeSelect value={scope} wrapperClassName="w-full" onChange={(event) => setScope(event.target.value)}>
+              <NativeSelectOption value="matching">Matching past sales</NativeSelectOption>
+              <NativeSelectOption value="all">All HDB blocks</NativeSelectOption>
+            </NativeSelect></label>
+          {scope === "all" && <p className="text-xs text-muted-foreground">Showing every available HDB block, including blocks with no recorded sales. Transaction filters do not apply in this view.</p>}
         </div>
-        {scope === "all" && <p className="section-help">Showing every available HDB block, including blocks with no recorded sales. Transaction filters do not apply in this view.</p>}
-        {ready && <>
-          <LayerControls layers={request.data.layers} visible={visible} setVisible={setVisible} />
-          <RadiusControl index={radiusIndex} setIndex={setRadiusIndex} layers={layers} blockCount={blocks.length} />
-        </>}
+        {ready && <div className="max-lg:order-3"><RadiusControl index={radiusIndex} setIndex={setRadiusIndex} /></div>}
+        <p className="flex gap-1.5 text-xs text-muted-foreground max-lg:order-3"><CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+          Distances are straight-line, not walking distances.</p>
       </aside>
-      <div className="map-main">
-        {request.kind === "loading" && <div className="feedback" role="status">Loading map locations…</div>}
-        {request.kind === "error" && <div className="feedback" role="alert">
-          <h3>{request.error.status === 400 ? "Check your filters" : "Map locations are unavailable"}</h3>
-          <p>{request.error.status === 400 ? request.error.message : "The map could not load. Your search results remain available."}</p>
-          <button type="button" onClick={() => setRetry((n) => n + 1)}>Try again</button>
-        </div>}
-        {ready && blocks.length === 0 && <p className="map-empty">No HDB blocks with mapped coordinates are available in this scope.</p>}
-        {ready && <Suspense fallback={<div className="feedback" role="status">Starting map…</div>}>
+      <div className="relative min-w-0 max-lg:order-2">
+        {request.kind === "loading" && <Loading>Loading map locations…</Loading>}
+        {request.kind === "error" && <Problem
+          title={request.error.status === 400 ? "Check your filters" : "Map locations are unavailable"}
+          actions={<Button type="button" variant="outline" onClick={() => setRetry((n) => n + 1)}>Try again</Button>}>
+          {request.error.status === 400 ? request.error.message : "The map could not load. Your search results remain available."}
+        </Problem>}
+        {ready && blocks.length === 0 && <p className="mb-3 rounded-md border bg-card p-3 text-sm text-muted-foreground">No HDB blocks with mapped coordinates are available in this scope.</p>}
+        {ready && <Suspense fallback={<Loading>Starting map…</Loading>}>
           <MapCanvas layers={layers} visible={visible} selected={selected} onSelect={chooseLocation}
             ringRadius={blockRing} />
         </Suspense>}
+        {ready && selected && <div ref={detailRef} tabIndex={-1}
+          className="outline-none max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[60svh] max-lg:overflow-y-auto max-lg:rounded-t-2xl max-lg:shadow-[0_-8px_24px_rgba(0,0,0,0.12)] lg:absolute lg:top-4 lg:right-4 lg:max-h-[calc(100%-2rem)] lg:w-80 lg:overflow-y-auto lg:rounded-xl lg:shadow-lg">
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Close details"
+            className="absolute top-2 right-2 z-10" onClick={() => { setSelected(null); onSelectBlock(null); }}>
+            <X aria-hidden="true" /></Button>
+          {selected.kind === "hdb_blocks" ? <BlockSelection key={selected.feature.properties.block_id}
+            selected={selected} scope={scope} filters={filters} returnTo={returnTo} onOpen={onOpen}
+            radius={blockRadius} setRadius={setBlockRadius} />
+            : <AmenitySelection key={`${selected.kind}-${featureId(selected.feature.properties)}`}
+              selected={selected} layers={request.data.layers} onSelect={chooseLocation}
+              filters={effectiveFilters} />}
+        </div>}
       </div>
-      {ready && selected && <div className="map-selection" ref={detailRef} tabIndex={-1}>
-        {selected.kind === "hdb_blocks" ? <BlockSelection key={selected.feature.properties.block_id}
-          selected={selected} scope={scope} filters={filters} returnTo={returnTo} onOpen={onOpen}
-          radius={blockRadius} setRadius={setBlockRadius} />
-          : <AmenitySelection key={`${selected.kind}-${featureId(selected.feature.properties)}`}
-            selected={selected} layers={request.data.layers} onSelect={chooseLocation}
-            filters={effectiveFilters} />}
-      </div>}
     </div>
   </div>;
 }

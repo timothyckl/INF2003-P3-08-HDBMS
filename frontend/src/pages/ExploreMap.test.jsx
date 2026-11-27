@@ -101,35 +101,38 @@ test("matching map uses all transaction filters without search pagination", asyn
   }
 });
 
-test("amenities are limited to the radius slider around shown blocks", async () => {
+// The layer list shows how many places each layer has on the map.
+const layerCount = (name) => screen.getByRole("checkbox", { name }).closest("label").textContent.replace(name, "");
+
+test("amenities are limited to the chosen distance around shown blocks", async () => {
   mockApi();
   window.history.replaceState({}, "", "/?view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
 
-  // Without a search, the slider starts at its maximum.
-  const slider = await screen.findByRole("slider", { name: /Show amenities within 50 km/ });
-  expect(slider.max).toBe("16");
-  expect(slider.value).toBe("16");
+  // Without a search, the distance starts at its maximum.
+  const radius = await screen.findByRole("combobox", { name: "Amenities within" });
+  expect(radius.options.length).toBe(17);
+  expect(radius.selectedOptions[0].textContent).toBe("50 km of shown blocks");
   expect(await screen.findByText("hdb_blocks: 1")).toBeTruthy();
   expect(screen.getByText("hawker_centres: 2")).toBeTruthy();
 
-  fireEvent.change(slider, { target: { value: "8" } });
-  expect(slider.getAttribute("aria-valuetext")).toBe("2 km");
-  expect(screen.getByText("1 school · 1 hawker centre")).toBeTruthy();
+  fireEvent.change(radius, { target: { value: "8" } });
+  expect(radius.selectedOptions[0].textContent).toBe("2 km of shown blocks");
+  expect([layerCount("Schools"), layerCount("Hawker centres")]).toEqual(["1", "1"]);
   expect(screen.getByText("schools: 1")).toBeTruthy();
   expect(screen.getByText("hawker_centres: 1")).toBeTruthy();
 
-  fireEvent.change(slider, { target: { value: "0" } });
-  expect(slider.getAttribute("aria-valuetext")).toBe("100 m");
-  expect(screen.getByText("1 school · 0 hawker centres")).toBeTruthy();
+  fireEvent.change(radius, { target: { value: "0" } });
+  expect(radius.selectedOptions[0].textContent).toBe("100 m of shown blocks");
+  expect([layerCount("Schools"), layerCount("Hawker centres")]).toEqual(["1", "0"]);
 });
 
 test("a search starts the amenity radius at 2 km", async () => {
   mockApi();
   window.history.replaceState({}, "", "/?town=YISHUN&view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
-  const slider = await screen.findByRole("slider", { name: /Show amenities within 2 km/ });
-  expect(slider.value).toBe("8");
+  const radius = await screen.findByRole("combobox", { name: "Amenities within" });
+  expect(radius.value).toBe("8");
   expect(await screen.findByText("hawker_centres: 1")).toBeTruthy();
 });
 
@@ -168,7 +171,7 @@ test("all-block scope ignores filters and keeps zero-sale blocks honest", async 
   window.history.replaceState({}, "", "/?town=YISHUN&view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
   await findMapLayers();
-  fireEvent.click(screen.getByRole("button", { name: "All HDB blocks" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Show blocks" }), { target: { value: "all" } });
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
     url === "/api/map/points?scope=all")).toBe(true));
   expect(screen.getByText(/Transaction filters do not apply in this view/)).toBeTruthy();
@@ -180,15 +183,15 @@ test("all-block scope ignores filters and keeps zero-sale blocks honest", async 
   expect(window.location.search).toContain("map_block=7");
 });
 
-test("the header search narrows the map instead of a separate map search", async () => {
+test("the Explore search narrows the map instead of a separate map search", async () => {
   const fetcher = mockApi();
   window.history.replaceState({}, "", "/?view=map");
   render(<BrowserRouter><App /></BrowserRouter>);
   await findMapLayers();
   expect(screen.queryByRole("combobox", { name: /Find a mapped block/ })).toBeNull();
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Search past sales" }), { target: { value: "yishun ave 4" } });
-  fireEvent.submit(screen.getByRole("search", { name: "Search past sales" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Search recorded sales" }), { target: { value: "yishun ave 4" } });
+  fireEvent.submit(screen.getByRole("search", { name: "Search recorded sales" }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) =>
     url === "/api/map/points?q=yishun+ave+4&scope=matching")).toBe(true));
   expect(new URLSearchParams(window.location.search).get("view")).toBe("map");

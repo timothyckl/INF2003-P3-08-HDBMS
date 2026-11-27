@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { RiSearchLine } from "react-icons/ri";
+import { ArrowRight, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 const LIMIT = 8;
 
@@ -82,43 +85,51 @@ export default function SaleSearch({ value = "", onSearch, options, places = [],
 
   const listId = compact ? "header-search-suggestions" : "explore-search-suggestions";
   return (
-    <form className={compact ? "sale-search compact" : "sale-search"} role="search"
+    <form className={cn("relative", compact ? "w-64" : "w-full")} role="search"
       aria-label={compact ? "Search past sales" : "Search recorded sales"}
       onSubmit={(event) => { event.preventDefault(); submit(); }}>
-      {!compact && <label htmlFor="explore-search">Search recorded sales</label>}
-      <div className="sale-search-control">
-        <RiSearchLine aria-hidden="true" />
-        <input id={compact ? undefined : "explore-search"} type="search" value={text}
-          role="combobox" maxLength={100} autoComplete="off" aria-autocomplete="list"
-          aria-expanded={open && suggestions.length > 0} aria-controls={listId}
-          aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-          aria-label={compact ? "Search past sales" : undefined}
-          placeholder={compact ? "Search past sales" : "Search block, street, town, flat type or nearby place"}
-          onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={keyDown}
-          onChange={(event) => { setText(event.target.value); setOpen(true); setActive(-1); }} />
-        <button className="sale-search-submit" type="submit"
-          aria-label={compact ? "Search" : undefined}>
-          {compact ? <RiSearchLine aria-hidden="true" /> : "Search"}
-        </button>
-        {!compact && open && text.trim().length >= 2 && (
-          <ul id={listId} className="sale-search-options" role="listbox">
-            {suggestions.map((item, index) => (
-              <li id={`${listId}-${index}`} key={`${item.group}-${item.label}`} role="option"
-                aria-selected={active === index}
-                onMouseDown={(event) => { event.preventDefault(); submit(item.label); }}>
-                <span>{item.label}</span><small>{item.detail || item.group}</small>
-              </li>
-            ))}
-            {suggestions.length === 0 && <li className="sale-search-empty">
-              No suggestions. Press Enter to search this text.
-            </li>}
-          </ul>
-        )}
+      {!compact && <label htmlFor="explore-search" className="sr-only">Search recorded sales</label>}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true" />
+          <Input id={compact ? undefined : "explore-search"} type="search" value={text}
+            className={cn("pl-9", compact ? "h-8 pr-9" : "h-10")}
+            role="combobox" maxLength={100} autoComplete="off" aria-autocomplete="list"
+            aria-expanded={open && suggestions.length > 0} aria-controls={listId}
+            aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+            aria-label={compact ? "Search past sales" : undefined}
+            placeholder={compact ? "Search past sales…" : "Search block, street, town, flat type or nearby place"}
+            onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={keyDown}
+            onChange={(event) => { setText(event.target.value); setOpen(true); setActive(-1); }} />
+          {compact && <Button type="submit" variant="ghost" size="icon"
+            className="absolute top-0 right-0 size-8 text-muted-foreground" aria-label="Search">
+            <ArrowRight aria-hidden="true" />
+          </Button>}
+        </div>
+        {!compact && <Button type="submit" size="lg" className="h-10">Search</Button>}
       </div>
-      {!compact && examples.length > 0 && <div className="sale-search-examples" aria-label="Example searches">
-        <span>Try</span>
-        {examples.map(({ label, query = label }) => <button type="button" key={query}
-          onClick={() => submit(query)}>{label}</button>)}
+      {!compact && open && text.trim().length >= 2 && (
+        <ul id={listId} role="listbox"
+          className="absolute inset-x-0 top-12 z-30 max-h-80 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+          {suggestions.map((item, index) => (
+            <li id={`${listId}-${index}`} key={`${item.group}-${item.label}`} role="option"
+              aria-selected={active === index}
+              className="flex cursor-pointer items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-sm hover:bg-accent aria-selected:bg-accent"
+              onMouseDown={(event) => { event.preventDefault(); submit(item.label); }}>
+              <span>{item.label}</span><small className="text-xs text-muted-foreground">{item.detail || item.group}</small>
+            </li>
+          ))}
+          {suggestions.length === 0 && <li className="px-2 py-1.5 text-sm text-muted-foreground">
+            No suggestions. Press Enter to search this text.
+          </li>}
+        </ul>
+      )}
+      {!compact && examples.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5"
+        aria-label="Example searches">
+        <span className="mr-1 text-xs text-muted-foreground">Popular</span>
+        {examples.map(({ label, query = label }) => <Button type="button" key={query} variant="outline"
+          size="xs" className="font-normal" onClick={() => submit(query)}>{label}</Button>)}
       </div>}
     </form>
   );

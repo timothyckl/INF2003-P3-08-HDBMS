@@ -20,10 +20,13 @@ INSIGHT_BANDS = (500, 1000, 2000, 5000)
 INSIGHT_MINIMUM_SAMPLE = 30
 INSIGHT_MINIMUM_BLOCKS = 5
 PLACE_KINDS = ("school", "MRT station", "hawker centre")
-SHORTLIST_MINIMUM_SALES = 3
-SHORTLIST_MAXIMUM_CANDIDATES = 2000
-SHORTLIST_RESULT_LIMIT = 5
-SHORTLIST_PRESETS = {
+# Best match scores blocks with enough matching sales, relative to the other
+# blocks that match. Nearest distances are worked out per search, so the
+# number of blocks it can score at once is capped.
+BEST_MATCH_MINIMUM_SALES = 3
+BEST_MATCH_MAXIMUM_BLOCKS = 2000
+BEST_MATCH_TOP_BLOCKS = 5
+BEST_MATCH_PRIORITIES = {
     "balanced": {
         "price": 30,
         "lease": 20,
@@ -31,7 +34,7 @@ SHORTLIST_PRESETS = {
         "school": 15,
         "hawker": 15,
     },
-    "affordability": {
+    "price": {
         "price": 60,
         "lease": 15,
         "mrt": 10,
@@ -220,35 +223,66 @@ class AnalysisService:
             coverage=coverage,
         )
 
-    def search_page(self, filters, page=1, page_size=50, sort=None):
+    def search_page(
+        self, filters, page=1, page_size=50, sort=None, priority="balanced"
+    ):
         if sort is not None and sort not in EXPLORE_SORTS:
             raise ValueError("Unknown sort order.")
+        if priority not in BEST_MATCH_PRIORITIES:
+            raise ValueError("Unknown best match priority.")
         filters, place = self._prepare(filters)
         total = self.queries.count(filters)
+        # Best match needs at least one block to score, and not too many.
+        available = bool(total) and (
+            0
+            < self.queries.scorable_blocks(
+                filters, BEST_MATCH_MINIMUM_SALES, BEST_MATCH_MAXIMUM_BLOCKS
+            )
+            <= BEST_MATCH_MAXIMUM_BLOCKS
+        )
+        ranked = []
+        if sort == "best_match":
+            if available:
+                ranked = self.ranked_blocks(
+                    filters, BEST_MATCH_PRIORITIES[priority]
+                )
+            else:
+                sort = None  # Too many blocks to score: newest first.
+        ranks = {block["block_id"]: rank for rank, block in enumerate(ranked)}
         items = (
-            self.queries.search(filters, page, page_size, sort=sort)
+            self.queries.search(
+                filters, page, page_size, sort=sort, ranks=ranks
+            )
             if total
             else []
         )
-        return dict(total=total, items=items, place=place)
-
-    def shortlist(self, filters, weights):
-        """Rank filtered blocks by transparent, relative preferences."""
-        filters, _ = self._prepare(filters)
-        candidates = self.queries.shortlist_candidates(
-            filters,
-            SHORTLIST_MINIMUM_SALES,
-            SHORTLIST_MAXIMUM_CANDIDATES,
+        page_result = dict(
+            total=total,
+            items=items,
+            place=place,
+            best_match_available=available,
         )
-        if len(candidates) > SHORTLIST_MAXIMUM_CANDIDATES:
-            return {
-                "too_broad": True,
-                "candidate_limit": SHORTLIST_MAXIMUM_CANDIDATES,
-            }
-        if not candidates:
-            return self._shortlist_result([], weights, {})
+        if sort == "best_match":
+            scores = {block["block_id"]: block for block in ranked}
+            for item in items:
+                match = scores.get(item["block_id"], {})
+                item["match_score"] = match.get("score")
+                item["match_components"] = match.get("components")
+            page_result["top_blocks"] = ranked[:BEST_MATCH_TOP_BLOCKS]
+        return page_result
 
-        points = self.locations.shortlist_points()
+    def ranked_blocks(self, filters, weights):
+        """Matching blocks with their weighted scores, best first.
+
+        Equal scores put the lower median price per m² first.
+        """
+        candidates = self.queries.best_match_candidates(
+            filters, BEST_MATCH_MINIMUM_SALES
+        )
+        if not candidates:
+            return []
+
+        points = self.locations.amenity_points()
         for candidate in candidates:
             latitude = candidate.pop("latitude")
             longitude = candidate.pop("longitude")
@@ -281,6 +315,7 @@ class AnalysisService:
                 name: scores[index]
                 for name, scores in component_scores.items()
             }
+            # A measure without data drops out instead of scoring zero.
             available_weight = sum(
                 weights[name]
                 for name, value in components.items()
@@ -298,32 +333,18 @@ class AnalysisService:
             )
             candidate["score"] = round(score, 1)
             candidate["components"] = components
-            candidate["missing"] = [
-                name for name, value in components.items() if value is None
-            ]
-
-        candidates.sort(
-            key=lambda row: (
-                -row["score"],
-                row["median_price_per_sqm"],
-                row["block_id"],
-            )
+        return sorted(
+            candidates,
+            key=lambda block: (
+                -block["score"],
+                (
+                    math.inf
+                    if block["median_price_per_sqm"] is None
+                    else block["median_price_per_sqm"]
+                ),
+                block["block_id"],
+            ),
         )
-        return self._shortlist_result(candidates, weights, points)
-
-    @staticmethod
-    def _shortlist_result(candidates, weights, points):
-        return {
-            "too_broad": False,
-            "candidate_count": len(candidates),
-            "minimum_sales": SHORTLIST_MINIMUM_SALES,
-            "items": candidates[:SHORTLIST_RESULT_LIMIT],
-            "weights": weights,
-            "available": {
-                name: bool(points.get(name, []))
-                for name in ("mrt", "school", "hawker")
-            },
-        }
 
     @staticmethod
     def _nearest_distance(latitude, longitude, points):

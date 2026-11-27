@@ -69,70 +69,86 @@ npm run dev
 Open `http://127.0.0.1:5173`. Keep Docker, Flask, and Vite running. The React
 development server forwards `/api` requests to Flask.
 
+The sidebar on the left opens Explore, Compare, Trends, Insights and, at the
+bottom, the administrator sign-in. The panel button at the top hides or shows
+the sidebar; on a phone, the menu button at the top right opens it. The moon or
+sun button beside **Admin log in** switches between the light and dark themes,
+and the browser remembers the choice. Without a saved choice the app follows the
+device's light or dark setting.
+
 ## Explore past sales
 
-Explore opens with the most recent recorded sales. Use the visible town, flat
-type, month, and price filters. **More filters** contains street, flat model,
-floor area, storey, remaining lease, completion year, and residential status.
-Choose **Apply filters** to update the results; **Clear all** starts over.
-**Sale period** also has quick choices: **Last 12 months**, **Since 2020** and
-**All**. Above the price boxes, a small chart shows how many matching sales
-fall in each price band; the bands inside your price range are darker. Drag
-the two handles under the chart to set the price range in S$10,000 steps, or
-type exact prices in the boxes; a handle at either end means no limit on that
-side. When **More filters** is open, the filter panel scrolls on its own.
+Explore opens with the most recent recorded sales. The filter row under the
+search box holds **Town**, **Flat type**, the sale period and the price. The
+sale period button opens the from and to months and the quick choices
+**Last 12 months**, **Since 2020** and **All**. The price button opens a small
+chart of how many matching sales fall in each price band; the bands inside your
+price range are darker. Drag the two handles under the chart to set the price
+range in S$10,000 steps, or type exact prices in the boxes; a handle at either
+end means no limit on that side. **More filters** opens a panel with street,
+flat model, floor area, storey, remaining lease, completion year, and
+residential status; it opens by itself when one of those filters is in use.
+Once a town is chosen, **Street** lists only that town's streets.
+**Apply filters** appears once you change a filter and updates the results;
+**Clear all** appears while filters are in use and starts over. On a phone,
+**Filters** opens the filters in a sheet from the bottom of the screen and
+gives the number of filters in use.
 Type a month as `2021-06`, `06-21`, `06-2021`, `Jun-21`, `Jun 2021` or
 `June 2021`, in any letter case, with a dash, spaces or no separator. A
 two-digit year means 20YY.
 The search address includes the filters and page, so reloading or sharing that
 address restores the same search. Use the page controls to browse 20 sales at
-a time: the arrow buttons go to the first, previous, next or last page, and
-**Go** opens the page number you type. **Sort by** orders the results by newest, oldest, highest or lowest
-price; without a choice, the closest matches to a search come first. **Density**
-switches between cards and a compact table. A card shows the recorded sale
-month, address, price, price per square metre, flat model, storey range,
-remaining lease, flat type, floor area and completion year. **Not recorded**
-means the source data lacks that field; it is different from a recorded zero.
+a time: **Previous** and **Next** step one page, and the numbered buttons open
+the first page, the last page or a page near the current one. **Sort** orders
+the results by newest, oldest, highest or lowest price, or by **Best match**;
+without a choice, the closest matches to a search come first. On a wider screen, the grid and table
+buttons beside **Sort** switch between cards and a compact table. A card shows the recorded
+sale month, address, town, price, price per square metre, flat type, floor
+area, remaining lease, flat model and storey range. **Not recorded** means the
+source data lacks that field; it is different from a recorded zero.
 
 Choose a sale's address for its property, block, nearby amenities,
-and other recorded sales at the same block. The sale page shows the remaining
-lease as a bar out of 99 years, the block's uses as Yes or No labels, and its
-dwelling units by flat type and tenure. A chart plots every recorded sale at
-the block, with this sale highlighted. **Nearby amenities** has radius buttons
-from 100 m to 5 km and a small map of the block, the radius and each nearby
-place; **Open in map** opens the block on the Explore map. **Share link**
-copies the sale's address. **Back to results** returns to the filtered Explore
-search and its previous position. A direct detail link falls back to Explore.
+and other recorded sales at the same block. The top bar shows the sale's
+address after **Explore**. The sale page lists the block's uses as Yes or No
+and its dwelling units by flat type and tenure. **Nearest places** names the
+closest MRT exit, school and hawker centre. A chart plots every recorded sale at
+the block, with this sale labelled, and the table under it lists those sales
+five at a time. **Nearby amenities** has a radius list from 100 m to 5 km and a
+small map of the block, the radius and each nearby place; **Open in map** opens
+the block on the Explore map. **Back to results** returns to the filtered
+Explore search and its previous position; on a phone it sits in the top bar. A
+direct detail link falls back to Explore. To share a sale, copy the address
+from the browser.
 
-## Rank matching locations
+## Sort by best match
 
-Apply one or more Explore filters first. Select `Rank matching locations`
-under the results. The ranking keeps the same filters and compares eligible
-HDB blocks. Each block needs a confirmed location and at least three matching
-past sales.
+Choose **Sort: Best match** in Explore to put the sales at the best-matching
+blocks first, each block's cheapest sale first. **Top matching blocks** above
+the sales shows the five best blocks with their median price per square
+metre, median lease left, nearest MRT exit, school and hawker centre, and a bar
+for each part of the score; **View this block's sales** lists only that block's
+sales, lowest price first. It compares the HDB blocks in your filtered results that have a
+confirmed location and at least three matching sales. The option is greyed out
+until your filters leave at most 2,000 such blocks; add a town, flat type,
+date or price filter to use it. If your filters become too broad while it is
+chosen, Explore lists the newest sales first and says so.
 
-Choose `Balanced`, `Lower historical prices`, `MRT access`, or
-`Schools and food`. Select `Customize priorities` only when you want to
-change the five weights. Select `Update ranking` after you change a preset or
-a weight.
-
-The page shows at most five blocks. The score is relative to the eligible
-blocks, so it is not a prediction or a measure of neighbourhood quality. The
-breakdown shows the effect of historical price per square metre, remaining
-lease at sale, and distance to the nearest MRT exit, school, and hawker
-centre. The distances are straight-line distances. The page identifies a
-missing input and removes its weight from the calculation.
-
-Select `View this block's past sales` to return to Explore for one block.
-Select `Back to Explore` to keep the original filters. If too many blocks
-qualify, add a town, flat type, date, or price filter in Explore.
+**Priorities** beside **Sort** chooses what matters most: **Balanced**,
+**Lower prices**, **MRT access** or **Schools and food**. Each card shows its
+block's score, such as **82.4 · relative match**; point at it to see the five
+parts: historical price per square metre, remaining lease, and straight-line
+distance to the nearest MRT exit, school and hawker centre. A part without data
+drops out of the score. **No score** marks a block that has too few matching
+sales or no confirmed location. The score is relative to the other matching
+blocks, so it is not a price prediction or a measure of neighbourhood quality.
 
 ## Search past sales
 
-Type in the search bar at the top of the page (every page except Admin) and
-press Enter. Explore opens with the matching sales. A search made on Explore
-keeps the filters you have applied; a search from another page starts without
-filters. Search again with an empty box, or choose **Clear all**, to remove the
+On Explore, type in the large search box and press Enter. On every other page
+except Admin, use the search box in the top bar; Explore then opens with the
+matching sales. **Popular** under the Explore search box offers example
+searches. A search made on Explore keeps the filters you have applied; a
+search from another page starts without filters. Search again with an empty box, or choose **Clear all**, to remove the
 search. Closer matches come first, then the most recent sales. The search
 understands:
 
@@ -156,16 +172,17 @@ filters but not the search term.
 
 ## Use the map
 
-Choose **Map** in Explore. **Matching past sales** shows distinct mapped HDB
-blocks with sales matching the current filters and search, across all result
-pages. **All HDB blocks** shows every block with a confirmed map location,
+Choose **Map** in Explore. Under **Show blocks**, **Matching past sales** shows
+distinct mapped HDB blocks with sales matching the current filters and search,
+across all result pages. **All HDB blocks** shows every block with a confirmed map location,
 including blocks without recorded sales; sale filters do not apply in that
 scope. The scope changes only when you choose it. The map opens zoomed to fit
 the shown blocks and their nearby amenities. HDB, school, MRT-exit, and
-hawker-centre layers start on; turn any of them off with their switches in
-the panel above the map. School, MRT-exit, and
-hawker-centre markers appear only within the distance chosen with
-**Show amenities within**, from 100 m to 50 km, of a shown block. It starts at
+hawker-centre layers start on; turn any of them off with their checkboxes in
+**Map layers** beside the map (above it on a phone), which also shows how many
+of each are shown. School, MRT-exit, and hawker-centre markers appear only
+within the distance chosen in **Amenities within**, from 100 m to 50 km, of a
+shown block. It starts at
 50 km with no search or filters, and at 2 km once you search or filter. Use the
 Search bar to find a particular block. Select a block marker
 for its past sales and nearby amenities; a dashed circle on the map shows the
@@ -179,7 +196,10 @@ A notice lists any blocks that cannot appear on the map because their
 locations could not be confirmed. A sale at an unmapped block remains in
 Explore search even though
 it cannot have a map marker. A block without recorded sales does not offer a
-sale-detail action. A missing amenity collection is labelled unavailable;
+sale-detail action. Details for a selected place open in a card over the map on
+a wide screen and in a sheet from the bottom of the screen on a phone; the
+close button hides them. A
+missing amenity collection is labelled unavailable;
 an available collection with no nearby result shows zero. The streets and
 place names under the markers come from an online map service. Without an
 internet connection the map says **Map tiles are unavailable offline**; the
@@ -187,19 +207,24 @@ block and amenity markers still come from the local databases.
 
 ## Compare sales
 
-Use **Add to comparison** on Explore cards or sale details. On Explore (the
-list and the map), the dock at the bottom of the page shows the selection in
-order and lets you remove a sale. Other pages keep the selection without the
-dock; the number beside **Compare** in the header shows how many are chosen.
-On a phone, the dock shows only the count; remove a sale from its card or from
-the Compare page. Select up to four distinct sales. The selection lasts through page navigation and normal reloads in the
-same browser tab. Open **Compare** to see prices, sale and property facts, and
-nearby summaries side by side in one table, with a column for each sale. Sale 1
-is the reference: other sales show their difference from it, and labels such
-as **Lowest** or **Largest** mark the extreme values. **Highlight differences
-only** hides rows where every sale has the same value. **Copy comparison link**
-copies an address that opens the same selection in another browser. On a
-narrow screen, swipe the comparison area sideways. Change the nearby radius to compare the same geographical range for
+Use **Add to comparison** on Explore cards; a chosen card shows
+**Added to comparison** and a blue outline. On Explore (the list and the map),
+the comparison bar at the bottom of the page shows the selection in order and
+lets you remove a sale or open **Compare selected**. Other pages keep the
+selection without the bar; the number beside **Compare** in the sidebar shows
+how many are chosen. On a phone, the bar shows only the count and **Compare**;
+remove a sale from its card or from the Compare page. Select up to four distinct
+sales. The selection lasts through page navigation and normal reloads in the
+same browser tab. Open **Compare** for **At a glance**: price, price per square
+metre, floor area, remaining lease, and the nearest MRT exit, school and hawker
+centre, with a column for each sale. Sale 1 is the reference: other sales show
+their difference from it, and labels such as **Lowest**, **Largest** or
+**Closest** mark the best recorded value. Under it, a card for each sale lists
+its sale facts, its block and property, and the amenities nearby; **More
+property details** shows the block's uses. On a phone, At a glance lists each
+measure on its own card and you swipe sideways between the sale cards. An
+address such as `/compare?ids=4,1,2` opens that selection in another browser.
+Change the nearby radius to compare the same geographical range for
 all selected blocks. MRT **exits** count individual exits; MRT **stations**
 count distinct station names, with distance measured to the nearest recorded
 exit. Distances are geographical straight-line distances, not walking routes.
@@ -209,24 +234,26 @@ exit. Distances are geographical straight-line distances, not walking routes.
 Open **Trends** to view monthly or town-level summaries. Apply the same
 filters used by Explore, then select **Month** or **Town**. The chart gives a
 visual summary; the figures table lists recorded sale counts, mean and median
-sale prices, and mean price per square metre. By month, **Monthly change**
-shows how much each month's median moved from the month listed above it; the
-first month shows a dash. **Collapse table** hides the
-figures table. Months without recorded sales
-appear as gaps. These summaries show associations in historical data and do
+sale prices, and mean price per square metre, starting with the latest six
+months; **Show all** lists every month or town. **Measure** beside **Group by**
+changes what the chart plots. The summary cards show the latest median, with its
+change from the month before, and the median change since the first month shown.
+Months without recorded sales appear as gaps. These summaries show associations in historical data and do
 not establish the cause of a price change.
 
-## Review amenity and price insights
+## Review amenity insights
 
 Open **Insights** to compare recorded prices at different straight-line
 distances from one school, MRT station, or hawker centre. Start to type a place
-name. Choose a suggestion from the list, or use one of the example places. You
+name. Choose a suggestion from the list, or use one of the **Popular** places,
+then **Show analysis**. **View on map** opens the place on the Explore map. You
 can also select an amenity marker on the Explore map and choose **Analyse resale
 prices near this place**.
 
 The result groups mapped sales into four fixed distance bands: 0 to 500 m,
 500 m to 1 km, 1 to 2 km, and 2 to 5 km. Fixed bands make different places
-comparable and stop a user from changing a boundary to favor one result. Use
+comparable and stop a user from changing a boundary to favor one result.
+**Distance groups** draws the four bands as rings around the place. Use
 the filters to compare sales with similar dates and property details. Town is
 a sale filter. It is not the location of the selected amenity.
 
@@ -237,7 +264,8 @@ statistical significance. The table always shows every group and states when
 more data is needed.
 
 Use median price per m² to reduce the effect of different flat sizes. Median
-is the middle value after the prices are ordered. Open **Technical details**
+is the middle value after the prices are ordered. **How to read this
+analysis** explains the measures. Open **Technical details**
 for map coverage and correlation. Correlation shows whether block prices tend
 to rise or fall with distance. The calculation uses one median value for each
 block, so blocks with many sales do not control the result. Other property and
@@ -247,28 +275,32 @@ distance caused a price difference.
 ## Manage source records
 
 Open **Admin** and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from
-`.env`. Choose one of the five datasets from the list on the left: resale
-transactions, HDB properties, schools, MRT exits, or hawker centres. The list
-shows each dataset's record count. Search or page through records, then
+`.env`. The sign-in page shows only the logo and the theme button; the sidebar
+returns after you sign in. Choose one of the five datasets from the tabs above
+the records: resale transactions, HDB properties, schools, MRT exits, or hawker
+centres; a phone shows them as a list. The tabs show each dataset's record count. Search or page through records, then
 open one to read or edit it. Search words match the start of words in a name
 or address, every word must match, and road words match their abbreviations,
 so `Avenue` finds `AVE`. For resale transactions, the search also accepts a
 price, such as `300,000`, `300000` or `S$300,000`, and a sale month written
 as a month name and a four-digit year, such as `Jan 2017` or
 `December 2021`. Other month forms, such as `2017-01`, are read as numbers.
-A sale number written with `#`, such as `#214086` or `Sale #214086` as
-Explore shows it, finds that sale.
+A sale number written with `#`, such as `#214086` or `Sale #214086`, finds that
+sale.
 A number below 10,000 matches a block or street number rather than a price.
 Resale transactions also have **Sort by** (record number, sale month or
 price), with an arrow beside it that switches between ascending and
-descending order, and **Filter sales**, which offers the Explore filters. A minimum above its maximum, such as a from-month after the
+descending order, and **Filters**, which shows the Explore filters and how many
+are applied. A minimum above its maximum, such as a from-month after the
 to-month, shows an error. **Create record** opens an example source record.
-On a narrow screen, the record list and the editor are two tabs: opening or
-creating a record switches to **Record editor**, and **Close editor** returns
-to the list where you left it.
-The editor has two views, **Form** and **Source JSON**, that stay in step:
+On a narrow screen, the record list and the editor are two tabs, **Records** and
+**Record editor**: opening or creating a record switches to **Record editor**,
+and the close button returns to the list where you left it. A phone lists each
+record with its month, price and record number.
+The editor has two views, **Form** and **JSON**, that stay in step:
 edit either one and the other updates as you type; **Save changes** sends the
-JSON. **Unsaved changes** appears after an edit, and **Discard** returns the
+JSON. Required fields are marked with an asterisk. **Unsaved changes** appears
+after an edit, and **Discard changes** returns the
 record to how it was loaded. While the JSON is not a valid JSON object, the form keeps the last valid
 record and saving is blocked. The form uses the same
 limits as the database: required fields, formats such as `YYYY-MM` months,
@@ -288,7 +320,7 @@ notice says so; run `python -m hdbms.cli setup` to rebuild it.
 Admin writes change the connected databases. For demonstrations, browse
 records in the imported project databases and perform create/update/delete
 tests only against separate, disposable test databases. Choose **Sign out**
-beside the page title (in the header on a phone) when you finish. If your
+in the top bar when you finish. If your
 session expires, sign in again. The API enforces administrator authorization
 and CSRF checks for changes even when requests bypass the page.
 

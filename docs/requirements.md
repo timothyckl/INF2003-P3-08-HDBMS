@@ -86,7 +86,7 @@ requirements. AF-02, AF-03, and AF-05 are in the final project scope. AF-01
 and AF-04 remain possible future work.
 
 - AF-01 (future): Predict resale prices using statistical or machine-learning models.
-- AF-02 (implemented): Recommend locations from the viewer's Explore filters and selected priorities.
+- AF-02 (implemented): Recommend locations from the viewer's Explore filters and selected priorities, through the Explore **Best match** sort.
 - AF-03 (implemented): Calculate transparent weighted scores from historical price, remaining lease, and amenity distances.
 - AF-04 (future): Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
 - AF-05 (implemented): Analyse the association between amenity proximity and resale prices beyond the required comparisons and summaries.

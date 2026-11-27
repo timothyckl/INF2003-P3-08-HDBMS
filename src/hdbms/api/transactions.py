@@ -8,6 +8,7 @@ from flask import Blueprint, current_app, request
 
 from hdbms.models.keywords import NEAR_PLACE_METRES
 from hdbms.models.records import EXPLORE_SORTS, SearchFilters
+from hdbms.services.analysis import BEST_MATCH_PRIORITIES
 
 transactions = Blueprint("transactions", __name__)
 
@@ -153,6 +154,9 @@ def _sale_item(row):
     item["property_information_available"] = (
         row["property_block_id"] is not None
     )
+    for name in ("match_score", "match_components"):
+        if name in row:
+            item[name] = row[name]
     return item
 
 
@@ -179,13 +183,30 @@ def search_transactions():
     sorts = arguments.poplist("sort")
     if len(sorts) > 1 or (sorts and sorts[0] not in EXPLORE_SORTS):
         raise InvalidQuery(f"sort must be one of {', '.join(EXPLORE_SORTS)}.")
+    sort = sorts[0] if sorts else None
+    priorities = arguments.poplist("priority")
+    if priorities and sort != "best_match":
+        raise InvalidQuery("priority applies only to sort=best_match.")
+    if len(priorities) > 1 or (
+        priorities and priorities[0] not in BEST_MATCH_PRIORITIES
+    ):
+        raise InvalidQuery(
+            f"priority must be one of {', '.join(BEST_MATCH_PRIORITIES)}."
+        )
     filters, page, page_size = filters_and_page(arguments)
     analysis = current_app.extensions["hdbms_analysis"]()
     result = analysis.search_page(
-        filters, page, page_size, sorts[0] if sorts else None
+        filters,
+        page,
+        page_size,
+        sort,
+        priorities[0] if priorities else "balanced",
     )
     place = result["place"]
-    return {
+    top_blocks = (
+        {"top_blocks": result["top_blocks"]} if "top_blocks" in result else {}
+    )
+    return top_blocks | {
         "items": [_sale_item(row) for row in result["items"]],
         "total": result["total"],
         "page": page,
@@ -196,6 +217,7 @@ def search_transactions():
             "kind": place.kind,
             "radius_metres": NEAR_PLACE_METRES,
         },
+        "best_match_available": result["best_match_available"],
     }
 
 

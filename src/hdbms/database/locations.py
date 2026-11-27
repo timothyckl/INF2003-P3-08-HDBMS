@@ -297,7 +297,7 @@ class LocationRepository:
             self.db.mongo[collection].find({}, projection).sort("source_id", 1)
         )
 
-    def shortlist_points(self):
+    def amenity_points(self):
         """Return mapped school, station-exit and hawker coordinates."""
         schools, _ = self.schools()
         school_points = [

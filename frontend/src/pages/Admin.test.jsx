@@ -87,12 +87,29 @@ test("admin records remain hidden before sign-in and credentials are not retaine
   expect(within(row).getByRole("cell", { name: "406 ANG MO KIO AVE 10" })).toBeTruthy();
 });
 
+test("the sidebar shows the admin account while signed in", async () => {
+  mockAdmin();
+  render(<BrowserRouter><App /></BrowserRouter>);
+  fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const account = await screen.findByRole("link", { name: "admin" });
+  expect(account.getAttribute("href")).toBe("/admin");
+  expect(screen.queryByRole("link", { name: "Admin log in" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  fireEvent.click(await screen.findByRole("link", { name: "HDBMS home" }));
+  expect(await screen.findByRole("link", { name: "Admin log in" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "admin" })).toBeNull();
+});
+
 test("admin keeps comparison selections without showing the selection bar", async () => {
   sessionStorage.setItem("hdbms:comparison-ids", "[3,2]");
   mockAdmin();
   render(<BrowserRouter><App /></BrowserRouter>);
   expect(await screen.findByRole("region", { name: "Administrator sign in" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Compare" })).toBeTruthy();
+  // The sign-in page stands alone: only the logo and theme button remain.
+  await waitFor(() => expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull());
+  expect(screen.getByRole("link", { name: "HDBMS home" })).toBeTruthy();
   expect(screen.queryByLabelText("Selected past sales")).toBeNull();
   expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[3,2]");
 });
@@ -164,6 +181,7 @@ test("resale search, filters and sort reach the records request", async () => {
   expect(descending.getAttribute("aria-pressed")).toBe("true");
   fireEvent.change(await screen.findByLabelText("Town"), { target: { value: "ANG MO KIO" } });
   fireEvent.change(screen.getByLabelText("From month"), { target: { value: "jun 2021" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
   await waitFor(() => expect(recordCalls().at(-1)).toBe(
     "/api/admin/records/transactions?town=ANG+MO+KIO&month_from=2021-06&q=Jan+2017&sort=price&order=desc&page=1&page_size=20"));
@@ -183,7 +201,7 @@ test("opening a record shows the editor tab and closing returns to the records",
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   const tabs = within(await screen.findByRole("group", { name: "Administration view" }));
-  const records = tabs.getByRole("button", { name: "Resale transactions" });
+  const records = tabs.getByRole("button", { name: "Records" });
   const editor = tabs.getByRole("button", { name: "Record editor" });
   expect(records.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(await screen.findByRole("button", { name: "Open record" }));
@@ -246,6 +264,7 @@ test("rejected filters explain the problem and can be cleared", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   fireEvent.change(await screen.findByLabelText("From month"), { target: { value: "Jun 2021" } });
   fireEvent.change(screen.getByLabelText("To month"), { target: { value: "Jan 2017" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
   expect(await screen.findByRole("heading", { name: "Check your filters" })).toBeTruthy();
   expect(screen.getByText("Minimum values must not exceed maximum values.")).toBeTruthy();
@@ -281,9 +300,9 @@ test("clicking anywhere on a record row opens it, and the header has only Sign o
   fireEvent.click(row.querySelectorAll("td")[1]);
   expect(await screen.findByLabelText("Resale price (S$)")).toBeTruthy();
   expect(row.classList.contains("selected")).toBe(true);
-  // One Sign out beside the title, one in the site header for phones (CSS shows one at a time).
-  const signOuts = screen.getAllByRole("button", { name: "Sign out" });
-  expect(signOuts.map((button) => button.parentElement.className)).toEqual(["header-actions", "page-actions"]);
+  // Sign out sits once, in the top bar.
+  const signOut = screen.getByRole("button", { name: "Sign out" });
+  expect(signOut.closest(".header-actions")).toBeTruthy();
   expect(screen.queryByText("Signed in as admin")).toBeNull();
 });
 
@@ -298,14 +317,14 @@ test("editor tabs switch views and Discard restores the loaded record", async ()
   const price = await screen.findByLabelText("Resale price (S$)");
   const json = screen.getByLabelText("Source record (JSON)");
   const views = within(screen.getByRole("group", { name: "Editor view" }));
-  expect(json.closest("label").hidden).toBe(true);
-  fireEvent.click(views.getByRole("button", { name: "Source JSON" }));
-  expect(json.closest("label").hidden).toBe(false);
+  expect(json.closest(".record-json").hidden).toBe(true);
+  fireEvent.click(views.getByRole("button", { name: "JSON" }));
+  expect(json.closest(".record-json").hidden).toBe(false);
   expect(price.closest(".record-fields").hidden).toBe(true);
-  expect(screen.getByRole("button", { name: "Discard" }).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "Discard changes" }).disabled).toBe(true);
   fireEvent.change(price, { target: { value: "250000" } });
   expect(screen.getByText("Unsaved changes")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
   expect(price.value).toBe("232000.00");
   expect(screen.queryByText("Unsaved changes")).toBeNull();
 });
