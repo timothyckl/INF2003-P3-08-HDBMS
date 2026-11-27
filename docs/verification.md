@@ -7,6 +7,61 @@ correction and the verified HDB coordinate correction. The
 
 ## Safe checks
 
+### Fresh installation without OneMap
+
+On 28 November 2026, a disposable PostgreSQL 17 and MongoDB 7 pair with empty
+data directories was started on alternate local ports. With no OneMap key, the
+normal `setup` and five-dataset `import` completed. The bundled
+`prepared_coordinates.json` restored 13,693 block and school location rows;
+repeating restore inserted zero rows. The read-only source audit passed all
+53 checks. The fresh database returned HTTP 200 for these API workflows:
+
+| Workflow | Fresh-install result |
+|---|---|
+| Map (`scope=all`) | 13,351 HDB blocks, 337 schools, 613 MRT exits, 129 hawker centres |
+| Nearby (`block_id=1`, 1 km) | Mapped block and 337/337 mapped schools |
+| Best Match (Bedok four-room, from 2024) | Available, five sales and five top blocks |
+| Insights (Yishun MRT station) | 240,770/240,807 mapped sales; 37 unmapped |
+
+The map's street tiles still require internet access from the chosen base-map
+provider. The markers, proximity data, scoring, and analysis require no OneMap
+account. The source snapshot is tied to the three supplied relational CSV
+checksums and refuses conflicting existing coordinates.
+
+The snapshot tests cover repeated restore, source-file mismatch, conflicting
+existing rows, a changed snapshot checksum, and incomplete export. The full
+Python suite passed 421 tests and skipped 26 opt-in integration tests. The
+React suite passed 137 tests. Black, Flake8, mypy, and the Vite build passed.
+
+### Refinement decisions
+
+This table records the review of the comprehensive refinement proposal. The
+status describes the repository after the coordinate restore work. An optional
+item stays in the backlog until a measured need justifies it.
+
+| Proposal area | Status | Evidence and decision |
+|---|---|---|
+| Offline coordinate restoration | Already implemented and sufficiently verified | Bundled snapshot, source checksums, fresh database rehearsal, and snapshot tests above. |
+| Full Docker deployment of API and React | Optional enhancement | Compose starts both databases; the documented `npm start` starts Flask and React. Containers for the app add no required database evidence. |
+| Relational schema and BCNF review | Already implemented and sufficiently verified | [ERDs](erds/normalisation_erd.md), model constraints, and source audit. |
+| Materialized analytical views | Optional enhancement | Ordinary views and indexed queries serve current workloads; no measured need for refresh complexity. |
+| MongoDB schema and spatial index review | Already implemented and sufficiently verified | [MongoDB model](erds/mongodb_schema.md), `2dsphere` checks, and proximity plan. |
+| Station summary rebuild and recovery | Already implemented and sufficiently verified | Setup, imports, and exit CRUD rebuild it; the audit detects stale content. A failed rebuild is reported to Admin. |
+| PostgreSQL transaction rollback | Already implemented and sufficiently verified | Repository writes use `session.begin()`; isolated rollback tests cover failed writes. |
+| Optimistic concurrency control | Optional enhancement | Current CRUD does not version records. Add only after a demonstrated lost-update risk and API design review. |
+| MongoDB conditional version updates | Optional enhancement | Same decision as PostgreSQL concurrency control. |
+| Separate database reader, writer, maintenance roles | Optional enhancement | The local scope permits one database account; services and routes enforce access. Role separation touches every connection. |
+| Password hashing and rate limiting | Optional enhancement | The local-demo password comparison, signed session, and CSRF protection are documented. Public deployment is outside scope. |
+| Administrative audit trail | Optional enhancement | Source reconciliation shows changes but does not attribute an actor. The rubric does not require an actor log. |
+| Separate source and integrity audit modes | High-value, low-risk enhancement | The 53-check audit includes source comparison and internal checks. A source mismatch after a valid admin edit needs a clearer integrity-only result. |
+| Controlled Insights comparisons | Already implemented and sufficiently verified | Existing filters, sample rules, coverage, and the measured example in [report evidence](reports/final_report_evidence.md). |
+| Multivariable regression | Optional enhancement | Existing Insights states its exploratory limits. A model needs a separate assumptions and interpretation review. |
+| PostGIS comparison | Optional enhancement | The current benchmark compares equivalent data and results for the selected indexed designs. Its PostGIS limitation is stated. |
+| Query optimization and scalability experiments | Optional enhancement | Existing execution plans, index trials, and throughput measurements are recorded below. Expand after a measured bottleneck. |
+| Failure recovery | Already implemented and sufficiently verified | Safe API errors, relational rollback, idempotent imports, summary rebuild, and source audit cover the local scope. |
+| Tests and documentation | Already implemented and sufficiently verified | Backend, frontend, build, audit, user manual, and report evidence are recorded here. |
+| Final report, slides, and video | Unmet assessment requirement | The repository has report-ready evidence, but no submitted final deliverables. The team must finish them. |
+
 Run these commands from the repository root with the project environment
 active. The default Python suite uses isolated SQLite fixtures. It skips tests
 that require local PostgreSQL and MongoDB services.
