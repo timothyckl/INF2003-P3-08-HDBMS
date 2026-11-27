@@ -22,10 +22,15 @@ such as 22 or 24), and Docker Compose. Open a terminal in the repository
 directory. On Windows PowerShell:
 
 ```powershell
-python -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python --version
 python -m pip install -e .
 ```
+
+The version command must show Python 3.11 or newer. If the Windows `py -3`
+launcher selects an older version, install Python 3.11 or newer first. If
+`py` is unavailable, use a compatible `python` command.
 
 If `.env` does not already exist, copy `.env.example` to `.env` before starting
 Docker. Keep an existing `.env` rather than replacing its settings. On Windows,

@@ -28,6 +28,15 @@ provider. The markers, proximity data, scoring, and analysis require no OneMap
 account. The source snapshot is tied to the three supplied relational CSV
 checksums and refuses conflicting existing coordinates.
 
+A second rehearsal cloned the pushed `feat/final_refinement` branch into a new
+directory and used another empty PostgreSQL and MongoDB pair. It again
+restored 13,693 rows, inserted zero on a repeat, passed 53/53 audit checks,
+and returned HTTP 200 for Map, Nearby, Best Match, and Insights. In that
+checkout, `npm ci` and `npm run build` passed. A fresh Python 3.12 virtual
+environment installed the package with `pip install -e .`. The host's plain
+`python` command selected Python 3.10 and was rejected by the declared
+Python 3.11 minimum; the Windows manual now uses `py -3` and a version check.
+
 The snapshot tests cover repeated restore, source-file mismatch, conflicting
 existing rows, a changed snapshot checksum, and incomplete export. The full
 Python suite passed 421 tests and skipped 26 opt-in integration tests. The

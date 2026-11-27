@@ -70,10 +70,16 @@ Requires Python 3.11+ and Docker Compose. From the project directory on
 Windows PowerShell:
 
 ```powershell
-python -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python --version
 python -m pip install -e .
 ```
+
+The version command must show Python 3.11 or newer. The Windows `py -3`
+launcher selects the newest installed Python 3 version. If that version is
+older, install Python 3.11 or newer before continuing. If `py` is unavailable,
+use a `python` command that points to a compatible version.
 
 On macOS or Linux:
 
