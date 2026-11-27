@@ -26,6 +26,17 @@ def _source_hashes(directory):
     }
 
 
+def _source_matches(path, expected):
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() == expected:
+        return True
+    lf_data = data.replace(b"\r\n", b"\n")
+    return expected in {
+        hashlib.sha256(lf_data).hexdigest(),
+        hashlib.sha256(lf_data.replace(b"\n", b"\r\n")).hexdigest(),
+    }
+
+
 def _validate_row(row):
     if set(row) != {
         "kind",
@@ -114,7 +125,16 @@ class CoordinateSnapshot:
             or payload["format_version"] != 1
         ):
             raise ValueError("Unsupported coordinate snapshot format.")
-        if payload["sources_sha256"] != _source_hashes(self.datasets):
+        sources = payload["sources_sha256"]
+        if (
+            not isinstance(sources, dict)
+            or set(sources) != set(SOURCE_FILES)
+            or any(
+                not isinstance(sources[name], str)
+                or not _source_matches(self.datasets / name, sources[name])
+                for name in SOURCE_FILES
+            )
+        ):
             raise ValueError(
                 "Coordinate snapshot does not match the supplied datasets."
             )

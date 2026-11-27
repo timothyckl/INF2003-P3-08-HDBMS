@@ -1,5 +1,6 @@
 """Portable coordinates preserve source identity and existing changes."""
 
+import hashlib
 import json
 from decimal import Decimal
 
@@ -80,6 +81,45 @@ def test_restore_rejects_changed_dataset_without_writes(prepared):
         snapshot.restore(path)
     with db.session() as session:
         assert session.get(BlockCoordinate, 1) is None
+
+
+@pytest.mark.parametrize("name", SOURCE_FILES)
+@pytest.mark.parametrize("snapshot_newline", [b"\n", b"\r\n"])
+def test_restore_accepts_equivalent_csv_line_endings(
+    prepared, name, snapshot_newline
+):
+    snapshot, path, _, datasets = prepared
+    source = datasets / name
+    source.write_bytes(
+        b"header\nfirst\nsecond\n".replace(b"\n", snapshot_newline)
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["sources_sha256"][name] = hashlib.sha256(
+        source.read_bytes()
+    ).hexdigest()
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    other_newline = b"\r\n" if snapshot_newline == b"\n" else b"\n"
+    source.write_bytes(
+        b"header\nfirst\nsecond\n".replace(b"\n", other_newline)
+    )
+    assert snapshot.restore(path) == 0
+
+
+def test_restore_rejects_modified_csv_with_newline_change(prepared):
+    snapshot, path, _, datasets = prepared
+    source = datasets / SOURCE_FILES[0]
+    source.write_bytes(b"changed\r\n")
+    with pytest.raises(ValueError, match="does not match"):
+        snapshot.restore(path)
+
+
+def test_restore_rejects_corrupted_source_hash_manifest(prepared):
+    snapshot, path, _, _ = prepared
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    del payload["sources_sha256"][SOURCE_FILES[0]]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not match"):
+        snapshot.restore(path)
 
 
 def test_restore_rejects_conflict_and_rolls_back(prepared):
