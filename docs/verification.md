@@ -28,6 +28,51 @@ provider. The markers, proximity data, scoring, and analysis require no OneMap
 account. The source snapshot is tied to the three supplied relational CSV
 checksums and refuses conflicting existing coordinates.
 
+The first two CSVs in the preceding GitHub Download ZIP (`6920f4e`) had LF
+line endings while the snapshot records their CRLF byte checksums. Changing
+only LF to CRLF reproduces the recorded hashes. Restoration accepts either form
+for the same bytes and still rejects changed content. Imports and their ledgers
+continue to use raw file checksums; an audit must use the same dataset copy
+as the import. The ZIP installation is verified separately below.
+
+### Final portability rehearsal (28 November 2026)
+
+The preceding GitHub-generated archive reproduced the defect: the school and
+property CSV raw hashes differed from the snapshot, but their LF-to-CRLF
+conversions matched exactly. The corrected feature branch archive (`671e332`)
+has CRLF for all three pinned CSVs. A disposable copy of its two CSV files was
+changed to LF after import; `restore-coordinates` still succeeded and inserted
+zero existing rows. The files were returned to archive bytes before the final
+audit. Regression tests also exercise both conversion directions, real
+content changes, invalid manifests, and tampered rows.
+
+A fresh local Git clone with `core.autocrlf=false` and the downloaded GitHub
+ZIP each used a new Python 3.12 virtual environment and `pip install -e .`.
+The Windows `py -3` launcher was unavailable to this process, so the installed
+Python 3.12 executable created the environments, as the README fallback
+allows. Both used `npm ci` and `npm run build` successfully. Each installation
+used its own empty PostgreSQL 17 and MongoDB 7 containers on alternate ports
+and no OneMap key. The CLI was invoked with an in-process `Settings.load`
+override to target only those ports; the setup, import, restore, and audit
+handlers were otherwise unchanged. Existing project containers on ports 5432
+and 27017 were not used. A second clone with `core.autocrlf=true` confirmed
+that all three CSVs match the pinned hashes under both Git configurations.
+
+| Check | Fresh checkout | GitHub ZIP |
+|---|---:|---:|
+| Import | 240,807 sales, 13,357 properties, 337 schools, 129 hawker centres, 613 MRT exits | Same |
+| Coordinate restore, then repeat | 13,693, then 0 | 13,693, then 0 |
+| Coordinate status | 13,351 matched, 5 ambiguous, 2 missing blocks; 335 matched school locations | Same |
+| Map, Nearby, Best Match, Insights API | HTTP 200 for each | HTTP 200 for each |
+| Source reconciliation audit | 53/53 passed | 53/53 passed |
+
+The fresh checkout passed 26 opt-in database integration tests (432 other
+cases deselected); its audit passed 53/53 again after those tests. The ZIP
+audit also passed 53/53 after the temporary LF conversion was reversed.
+The current working tree passed 432 Python tests with 26 integration cases
+skipped by default, 137 React tests, the Vite build, Black, Flake8, and mypy.
+The original project databases were not tested or changed in this rehearsal.
+
 A second rehearsal cloned the pushed `feat/final_refinement` branch into a new
 directory and used another empty PostgreSQL and MongoDB pair. It again
 restored 13,693 rows, inserted zero on a repeat, passed 53/53 audit checks,
@@ -314,6 +359,8 @@ and 5 documents for the 1 km MRT-exit count, and PostgreSQL used a
 `Bitmap Index Scan` under a `Bitmap Heap Scan`.
 
 The times are close because the data is small and both queries are indexed.
+This 21 November run is separate from the 28 November three-way run below;
+the numbers should not be combined as one experiment.
 The difference lies in the work each needs. MongoDB's `2dsphere` index
 understands distance on a sphere, so one stage finds, measures and sorts the
 points. Plain PostgreSQL has no spherical index without the PostGIS extension.
@@ -337,6 +384,11 @@ set; `ST_DistanceSphere` with the benchmark's 6,378,100 m radius applies the
 exact distance limit and nearest ordering. Each database queried hawker
 centres and MRT exits separately. The script stopped with an error if IDs,
 nearest order, distances to 1 mm, or counts differed. All four cases agreed.
+This is the primary comparative result because all three systems were measured
+within the same experiment. PostgreSQL 17, MongoDB 7, and PostGIS 3.5 ran in
+local Docker containers. Their CPU and memory limits were not fixed, and host
+hardware specifications were not recorded for this run. Each timed case had
+one warm-up followed by five measured runs; the table gives their medians.
 
 | Question (median of five runs after warm-up) | Rows | MongoDB | Plain PostgreSQL | PostGIS |
 |---|---:|---:|---:|---:|
@@ -409,8 +461,8 @@ Four workers nearly triple both throughputs, so both databases serve
 requests in parallel. From four to eight workers, throughput grows by only
 19% for PostgreSQL and 7% for MongoDB, while median times rise by 70–90%:
 the local machine is near its limit, and further requests queue. Even at eight
-workers, the slowest 5% of results pages took under 52 ms, which is well
-within interactive use for a local demonstration.
+workers, a p95 of 51.8 ms for Explore means approximately 95% of measured
+requests completed within that time. The remaining 5% may have taken longer.
 
 ### Distance measures
 

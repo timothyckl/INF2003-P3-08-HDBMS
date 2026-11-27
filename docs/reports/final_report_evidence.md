@@ -13,6 +13,10 @@ information, and schools. MongoDB stores one document for each hawker centre
 and MRT exit. The service layer combines the results. It does not use a
 cross-database join or foreign key.
 
+The initial proposal used Streamlit. The delivered interface uses React with
+Vite and calls a Flask API. PostgreSQL and MongoDB remain the planned data
+stores; React does not connect to either database directly.
+
 The [relational design](../erds/normalisation_erd.md) documents the move from
 the source files to BCNF relations. Each resale event has a generated key
 because the source contains 318 duplicate occurrences. A block can lack a
@@ -36,12 +40,22 @@ property records, 337 schools, 129 hawker centres, and 613 MRT exits. The
 2026. It compares source facts with database facts and checks required indexes.
 An administrator edit can cause a source mismatch without implying database
 corruption.
+This is source reconciliation, not a complete proof of internal database
+integrity. Constraints and validators provide separate checks on stored data.
 
 A bundled coordinate snapshot restores 13,693 location rows after a fresh
 import. It includes five ambiguous and two missing block points. The snapshot
 matches records by block number and street or by school postal code and
 address. It checks the three relational source-file hashes before one
 transaction inserts missing rows. It refuses conflicting existing points.
+Restoration accepts LF or CRLF variants of the same CSV content, including
+the GitHub ZIP files; import ledgers still record exact source bytes.
+On 28 November 2026, separate empty PostgreSQL and MongoDB pairs verified a
+fresh Git checkout and a GitHub-generated ZIP. Each imported all five sources,
+restored 13,693 coordinates (zero on repeat), returned HTTP 200 for Map,
+Nearby, Best Match, and Insights, and passed 53/53 source audit checks. The
+checkout also passed all 26 opt-in integration tests. See the
+[verification record](../verification.md) for the environment and results.
 On a disposable fresh database with no OneMap key, a second restore inserted
 zero rows and the audit passed. The map returned 13,351 HDB blocks, 337
 schools, 613 exits, and 129 hawker centres. Nearby, Best Match, and Insights
@@ -81,15 +95,29 @@ On the fresh database, five measured runs followed one warm-up on 28 November
 5 km, both returned the same 38. Median nearest-query times were 4.6 ms and
 5.0 ms for MongoDB, compared with 6.6 ms at both radii for PostgreSQL.
 The count plans used indexes in both systems. These numbers describe this
-local workload and the selected configurations. An optional follow-up run
-tested PostGIS on the same 742 points in a separate disposable database. Its
-GiST index supported the 1 km count; all four answers matched MongoDB and
-plain PostgreSQL. In the final run, PostGIS median times were 1.80, 1.89,
-3.23, and 2.88 ms
-for the 1 km nearest, 1 km count, 5 km nearest, and 5 km count questions.
-The small dataset, fixed measurement order, and uncontrolled container caches
-prevent a general speed ranking. The [verification record](../verification.md)
-gives the complete three-way table and method.
+local workload and the selected configurations. Those two-way numbers came
+from a separate fresh-install run and should not be combined with the primary
+three-way comparison below.
+
+The three-way run used the same 742 points and the same four questions. A
+separate PostGIS 3.5 / PostgreSQL 17 container held a temporary table with a
+GiST geography index; MongoDB 7 used its `2dsphere` index and plain
+PostgreSQL 17 used a B-tree bounding box. All three returned matching IDs,
+counts, order, and distances to 1 mm. Times are medians of five runs after
+one warm-up per case, measured in a fixed database order.
+
+| Question | Rows | MongoDB | Plain PostgreSQL | PostGIS |
+|---|---:|---:|---:|---:|
+| Nearest within 1 km | 7 | 3.27 ms | 4.25 ms | 1.80 ms |
+| Count within 1 km | 7 | 2.03 ms | 3.42 ms | 1.89 ms |
+| Nearest within 5 km | 38 | 5.77 ms | 7.35 ms | 3.23 ms |
+| Count within 5 km | 38 | 3.27 ms | 4.41 ms | 2.88 ms |
+
+The dataset is small. Container CPU and memory limits, cache state, and host
+hardware specifications were not recorded or controlled for this run. These
+times do not rank the systems generally. PostGIS is an optional benchmark
+dependency and is not part of application startup. The
+[verification record](../verification.md) gives the full method and plans.
 
 ## Security and recovery scope
 
@@ -100,13 +128,18 @@ PostgreSQL changes use transactions. An isolated test forced a foreign-key
 failure after an insert and verified that the insert rolled back. MongoDB
 validates amenity documents.
 The station summary is derived from MRT exits and can be rebuilt after a
-refresh failure. See the [verification record](../verification.md) for tests.
+refresh failure. An exit write can commit even if its summary refresh fails;
+Admin displays a warning and the operator runs `python -m hdbms.cli setup`
+to rebuild it. See the [verification record](../verification.md) for tests.
 
 The application uses one local database account and a plain administrator
 password comparison from `.env`. It does not claim production security. The
 databases do not share a transaction. One block with 37 sales has no supported
 coordinate, so those sales appear in non-spatial results but not map points.
 The map and price analysis use recorded transactions, not current listings.
+The application footer attributes HDB, MOE, NEA, LTA, data.gov.sg, and OneMap
+and links the relevant data.gov.sg and OneMap open-data licences. Any reuse of
+the datasets or prepared coordinates must preserve the required attribution.
 
 ## Suggested report and video focus
 

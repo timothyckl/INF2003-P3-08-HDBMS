@@ -126,6 +126,9 @@ database to add them; it changes no records. The views' SQL is in the
 every block and school identity before writing any point. It restores matched
 and unresolved statuses in one PostgreSQL transaction. Rerunning it changes
 nothing; if existing coordinates differ, it refuses to overwrite them. The
+source check accepts equivalent LF and CRLF line endings in a downloaded ZIP
+or Git checkout. Import ledgers retain byte-for-byte source checksums, so use
+the same dataset copy for import and subsequent source audits. The
 bundled snapshot has 13,693 rows. With the supplied data it restores 13,351
 matched blocks and all 335 school locations; seven blocks remain unresolved.
 Run `python -m hdbms.cli geocode` only to prepare coordinates from a changed
