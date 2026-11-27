@@ -62,6 +62,17 @@ status separately. The verified update changed only 23 HDB block-coordinate
 rows. The [geocoding correction](hdb_geocoding_correction.md) contains the
 pinned evidence and recovery steps.
 
+`datasets/prepared_coordinates.json` now carries all 13,693 prepared location
+rows for a fresh installation. Its manifest records SHA-256 checksums for the
+three relational source files and the snapshot rows. Each block uses its block
+number and street as its identity; each school location uses its postal code
+and address. Restore validates every identity and coordinate, preserves
+unresolved statuses and provenance, and refuses to replace changed existing
+rows. The OneMap-derived points are attributed under the
+[OneMap Open Data Licence](https://www.onemap.gov.sg/legal/opendatalicence.html),
+which permits redistribution with attribution. The 23 reviewed block points
+also use the [HDB Existing Building dataset](https://data.gov.sg/datasets/d_16b157c52ed637edd6ba1232e026258d/view).
+
 | Target | Matched | Ambiguous | Missing |
 |---|---:|---:|---:|
 | HDB blocks | 13,351 | 5 | 2 |

@@ -11,6 +11,7 @@ from hdbms.config import ROOT, Settings
 from hdbms.database.audit import AuditRepository
 from hdbms.database.comparison import AmenityComparison
 from hdbms.database.connections import Database
+from hdbms.database.coordinate_snapshot import CoordinateSnapshotRepository
 from hdbms.database.imports import ImportRepository
 from hdbms.database.locations import LocationRepository
 from hdbms.database.queries import Queries
@@ -20,6 +21,7 @@ from hdbms.errors import DatabaseUnavailable, RecordConflict
 from hdbms.models.records import AMENITIES
 from hdbms.services.audit import DataAuditService
 from hdbms.services.analysis import AnalysisService
+from hdbms.services.coordinate_snapshot import CoordinateSnapshot
 from hdbms.services.geocoding import Geocoder
 from hdbms.services.performance import BenchmarkService
 from hdbms.services.verified_geocoding import (
@@ -41,6 +43,13 @@ def _build_parser():
     sub.add_parser("setup", help="Create local database tables and indexes.")
     sub.add_parser("import", help="Import all five supplied datasets.")
     sub.add_parser("audit", help="Reconcile source files and databases.")
+    sub.add_parser(
+        "export-coordinates",
+        help="Export prepared coordinates for offline setup.",
+    )
+    sub.add_parser(
+        "restore-coordinates", help="Restore the bundled coordinate snapshot."
+    )
     benchmark = sub.add_parser(
         "benchmark", help="Measure the main read-only database workflows."
     )
@@ -169,10 +178,23 @@ def _audit(_args, _settings, db, parser):
         parser.exit(1, "Data reconciliation failed.\n")
 
 
+def _coordinate_snapshot(args, _settings, db, _parser):
+    snapshot = CoordinateSnapshot(
+        CoordinateSnapshotRepository(db), ROOT / "datasets"
+    )
+    path = ROOT / "datasets/prepared_coordinates.json"
+    if args.command == "export-coordinates":
+        print("Exported", snapshot.export(path), "coordinate rows.")
+    else:
+        print("Restored", snapshot.restore(path), "coordinate rows.")
+
+
 COMMAND_HANDLERS = {
     "setup": _setup,
     "import": _import,
     "audit": _audit,
+    "export-coordinates": _coordinate_snapshot,
+    "restore-coordinates": _coordinate_snapshot,
     "benchmark": _benchmark,
     "backfill-2022": _backfill,
     "geocode": _geocode,

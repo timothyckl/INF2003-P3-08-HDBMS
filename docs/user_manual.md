@@ -35,6 +35,7 @@ run `Copy-Item .env.example .env` to make the first copy.
 docker compose up -d --wait
 python -m hdbms.cli setup
 python -m hdbms.cli import
+python -m hdbms.cli restore-coordinates
 python -m hdbms.cli audit
 ```
 
@@ -47,10 +48,11 @@ The audit reads the five source datasets and databases without changing them.
 Edit `.env` before using Administration. Set a private `ADMIN_PASSWORD`;
 there is no default password. `ADMIN_USERNAME` defaults to `admin`.
 `DB_PASSWORD` has the local Docker default shown in `.env.example`. Keep `.env`
-private. If HDB and school coordinates have not been prepared, set
-`ONEMAP_API_KEY` and run `python -m hdbms.cli geocode`. Coordinate preparation
-can take time and uses the OneMap service. You can still search sale records
-without it; unmapped locations will not appear on the map.
+private. The bundled `datasets/prepared_coordinates.json` restores mapped and
+unresolved HDB block and school locations without a OneMap account. It is
+checked against the supplied relational datasets and will not overwrite a
+different existing point. To refresh coordinates for changed source data,
+configure `ONEMAP_API_KEY` and run `python -m hdbms.cli geocode` separately.
 
 Start Flask in a second activated terminal:
 

@@ -84,10 +84,10 @@ python -m pip install -e .
 ```
 
 If `.env` does not exist, copy `.env.example` to `.env`. Set a private
-`ADMIN_PASSWORD` before using Administration. Set `ONEMAP_API_KEY` to your
-OneMap API key when preparing coordinates. The database values use local defaults.
-You can start the application without this key. HDB and school locations need
-coordinate preparation before they appear on maps and in proximity results.
+`ADMIN_PASSWORD` before using Administration. The database values use local
+defaults. The bundled prepared coordinates make OneMap registration unnecessary
+for the supplied datasets. `ONEMAP_API_KEY` is needed only to refresh locations
+from OneMap after a source-data change.
 
 ### Configuration
 
@@ -104,6 +104,7 @@ Do not commit `.env`. The repository contains only `.env.example`.
 docker compose up -d --wait
 python -m hdbms.cli setup
 python -m hdbms.cli import
+python -m hdbms.cli restore-coordinates
 python -m hdbms.cli audit
 ```
 
@@ -115,9 +116,14 @@ and the map read it) and `school_profile` (each school with its location
 and map coordinate). They store no data. Run `setup` again on an existing
 database to add them; it changes no records. The views' SQL is in the
 [normalisation ERDs](docs/erds/normalisation_erd.md#views).
-Run `python -m hdbms.cli geocode` separately if coordinates have not already
-been prepared and `ONEMAP_API_KEY` is configured.
-After coordinate preparation on a fresh database, run
+`restore-coordinates` checks the three relational source-file checksums and
+every block and school identity before writing any point. It restores matched
+and unresolved statuses in one PostgreSQL transaction. Rerunning it changes
+nothing; if existing coordinates differ, it refuses to overwrite them. The
+bundled snapshot has 13,693 rows. With the supplied data it restores 13,351
+matched blocks and all 335 school locations; seven blocks remain unresolved.
+Run `python -m hdbms.cli geocode` only to prepare coordinates from a changed
+source dataset with your own OneMap key. After fresh geocoding, run
 `python -m hdbms.cli geocode-verified` to review the pinned 24-block evidence.
 The command expects the original 24 ambiguous sold blocks. It rejects a
 different baseline, including the project database after its successful
