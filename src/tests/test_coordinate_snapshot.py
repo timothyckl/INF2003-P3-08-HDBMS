@@ -15,6 +15,7 @@ from hdbms.models.schema import (
 from hdbms.services.coordinate_snapshot import (
     SOURCE_FILES,
     CoordinateSnapshot,
+    _digest,
 )
 
 
@@ -93,12 +94,39 @@ def test_restore_rejects_conflict_and_rolls_back(prepared):
         assert session.scalar(select(SchoolCoordinate.status)) == "missing"
 
 
-def test_restore_rejects_tampered_and_duplicate_rows(prepared):
+def test_restore_rejects_tampered_rows(prepared):
     snapshot, path, _, _ = prepared
     payload = json.loads(path.read_text(encoding="utf-8"))
     payload["rows"][0]["latitude"] = "91"
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="checksum"):
+        snapshot.restore(path)
+
+
+def test_export_refuses_existing_path(prepared):
+    snapshot, path, _, _ = prepared
+    original = path.read_bytes()
+    with pytest.raises(ValueError, match="already exists"):
+        snapshot.export(path)
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "change,reason", [("duplicate", "repeats"), ("range", "outside")]
+)
+def test_restore_rejects_invalid_rows_even_with_updated_checksum(
+    prepared, change, reason
+):
+    snapshot, path, _, _ = prepared
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if change == "duplicate":
+        payload["rows"].append(dict(payload["rows"][0]))
+    else:
+        payload["rows"][0]["latitude"] = "91"
+    payload["row_count"] = len(payload["rows"])
+    payload["rows_sha256"] = _digest(payload["rows"])
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match=reason):
         snapshot.restore(path)
 
 

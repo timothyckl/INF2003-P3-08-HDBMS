@@ -79,8 +79,6 @@ class CoordinateSnapshot:
 
     def export(self, path):
         path = Path(path)
-        if path.exists():
-            raise ValueError("Coordinate snapshot already exists.")
         rows = self.repository.export()
         if not rows:
             raise ValueError("No prepared coordinates are available.")
@@ -93,7 +91,12 @@ class CoordinateSnapshot:
             "rows_sha256": _digest(rows),
             "rows": rows,
         }
-        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        try:
+            with path.open("x", encoding="utf-8") as output:
+                json.dump(payload, output, indent=2)
+                output.write("\n")
+        except FileExistsError:
+            raise ValueError("Coordinate snapshot already exists.") from None
         return len(rows)
 
     def restore(self, path):

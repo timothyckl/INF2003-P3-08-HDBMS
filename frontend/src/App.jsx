@@ -170,10 +170,10 @@ function AppContent() {
             } />
           </Routes>
         </main>
-        {!bare && <footer className="px-4 py-3 text-xs text-muted-foreground md:px-6">
-          Location data from <a className="underline" href="https://www.onemap.gov.sg/" target="_blank" rel="noreferrer">OneMap / Singapore Land Authority</a>
-          {" and "}<a className="underline" href="https://data.gov.sg/datasets/d_16b157c52ed637edd6ba1232e026258d/view" target="_blank" rel="noreferrer">HDB Existing Building</a>.
-          {" Used under the "}<a className="underline" href="https://www.onemap.gov.sg/legal/opendatalicence.html" target="_blank" rel="noreferrer">Singapore Open Data Licence 1.0</a>.
+        {!bare && <footer className="border-t px-4 py-3 text-sm text-muted-foreground md:px-6">
+          Data from HDB resale, property and buildings, MOE schools, LTA MRT exits, NEA hawker centres, and <a className="underline" href="https://www.onemap.gov.sg/" target="_blank" rel="noreferrer">OneMap / Singapore Land Authority</a> locations.
+          {" "}<a className="underline" href="https://developers.data.gov.sg/open-data-licence" target="_blank" rel="noreferrer">data.gov.sg licence</a>
+          {" · "}<a className="underline" href="https://www.onemap.gov.sg/legal/opendatalicence.html" target="_blank" rel="noreferrer">OneMap licence</a>.
         </footer>}
         {!bare && <SelectionBar />}
       </SidebarInset>

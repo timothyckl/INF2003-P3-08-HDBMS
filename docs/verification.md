@@ -42,6 +42,53 @@ existing rows, a changed snapshot checksum, and incomplete export. The full
 Python suite passed 421 tests and skipped 26 opt-in integration tests. The
 React suite passed 137 tests. Black, Flake8, mypy, and the Vite build passed.
 
+### Isolated integration and commit review
+
+On 28 November 2026, another empty PostgreSQL 17 and MongoDB 7 pair ran on
+alternate local ports. The test process used those ports through an in-process
+`Settings.load` override. It did not connect to the project databases on
+ports 5432 and 27017. After setup, five imports, and coordinate restore, all
+26 opt-in integration cases passed. The test selection deselected 421 unit and
+API cases. It included the four write-capable cases and both parameter values
+of the MongoDB administrator test. A source audit after the tests still passed
+53 of 53 checks. The test containers had disposable data directories.
+
+The review covered commits `30f708a`, `f3fd291`, `80406dd`, and `af4521f`.
+It checked the snapshot format, database transaction, conflict behavior,
+source identities, CLI paths, documentation, and source attribution. The
+snapshot contains only seven declared fields per row: category, identity,
+latitude, longitude, status, source, and lookup address. It contains no
+credentials. It has 13,670 OneMap rows and 23 rows that also use HDB Existing
+Building evidence. The export now creates its output file exclusively. New
+tests reject a duplicate identity and an out-of-range point even when the
+snapshot checksum is recomputed. The README now places the export instruction
+beside its own explanation. The application footer names all source agencies
+and links the data.gov.sg and OneMap licences.
+
+After these fixes, the default Python suite passed 424 tests and skipped the
+26 opt-in cases. All 137 React tests, the Vite build, Black, Flake8, mypy,
+and `git diff --check` passed.
+
+The [OneMap API terms](https://www.onemap.gov.sg/legal/apitermsofservice.html)
+assign dataset use to its [Open Data Licence](https://www.onemap.gov.sg/legal/opendatalicence.html).
+That licence allows distribution with source attribution. The
+[data.gov.sg licence](https://developers.data.gov.sg/open-data-licence) has
+the same distribution permission and attribution condition. The snapshot hash
+detects accidental changes and dataset mismatch; it is not a digital
+signature against a maliciously modified package. The prepared coordinates
+remain tied to the supplied source versions. The map base tiles still need
+internet access.
+
+### Five review priorities
+
+| Priority | Status after review | Remaining limit |
+|---|---|---|
+| Complete installation | Resolved for supplied datasets. Two empty-database rehearsals restored coordinates without OneMap and exercised the four geospatial workflows. | Base-map tiles need internet. New source files need new coordinate preparation. |
+| Final report evidence | Technical evidence is collected in [report evidence](reports/final_report_evidence.md). | The team is preparing the final report, slides, and video separately. |
+| Analytical reliability | Existing tests, SQL review, sample rules, coverage, and a controlled example support exploratory results. | The analysis does not control every confounder or establish causation. |
+| SQL versus NoSQL comparison | Same 742 points, matching answers, shared sphere radius, and index plans were checked. | Timings describe these configurations; PostGIS remains an optional comparison. |
+| Integrity, consistency, security, recovery | The isolated write tests, 53-check audit, constraints, validation, session checks, and documented rebuild path passed review. | A failed station-summary refresh needs operator recovery; one local database account and plain admin password comparison remain within demo scope. |
+
 ### Refinement decisions
 
 This table records the review of the comprehensive refinement proposal. The
