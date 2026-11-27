@@ -142,17 +142,26 @@ To export a new complete snapshot after preparation, run
 The export command refuses an existing output file.
 
 To use the React application, install Node.js 22.12 or newer (an
-even-numbered release such as 22 or 24). Start Flask and React together:
+even-numbered release such as 22 or 24). Install frontend dependencies once
+from the repository root with `npm --prefix frontend ci`. After the one-time
+installation, start the databases, Flask, and React on Windows PowerShell:
 
-```sh
-cd frontend
-npm ci
-npm start
+```powershell
+.\start.cmd
 ```
 
-`npm ci` is needed only after a fresh checkout or a dependency change.
-`npm start` runs Flask with the Python in the project's `.venv`, so the
-environment does not need to be active; without a `.venv`, it uses `python`
+On macOS or Linux, start Docker and both servers with:
+
+```sh
+docker compose up -d --wait
+npm --prefix frontend start
+```
+
+Run `npm --prefix frontend ci` again only after a dependency change.
+`start.cmd` runs `docker compose up -d --wait` and then uses the existing
+frontend launcher. The launcher runs Flask with the Python in the project's
+`.venv`, so the environment does not need to be active; without a `.venv`, it
+uses `python`
 (`python3` on macOS and Linux). It shows both servers' output, labelled `api`
 and `web`; press Ctrl+C to stop both. To run them separately instead, start Flask with
 `flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000` and React

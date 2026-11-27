@@ -31,6 +31,8 @@ python -m pip install -e .
 The version command must show Python 3.11 or newer. If the Windows `py -3`
 launcher selects an older version, install Python 3.11 or newer first. If
 `py` is unavailable, use a compatible `python` command.
+Install the frontend dependencies once from the repository directory with
+`npm --prefix frontend ci`. Repeat this only when its dependencies change.
 
 If `.env` does not already exist, copy `.env.example` to `.env` before starting
 Docker. Keep an existing `.env` rather than replacing its settings. On Windows,
@@ -59,21 +61,32 @@ checked against the supplied relational datasets and will not overwrite a
 different existing point. To refresh coordinates for changed source data,
 configure `ONEMAP_API_KEY` and run `python -m hdbms.cli geocode` separately.
 
-Start Flask in a second activated terminal:
+After the one-time installation above, start the website from the repository
+directory with one PowerShell command:
 
 ```powershell
-flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000
+.\start.cmd
 ```
 
-Start React in a third terminal:
+This starts the Docker databases, Flask API, and React development server in
+one terminal. It uses the project's `.venv` Python automatically. Press Ctrl+C
+to stop Flask and React; Docker keeps the imported data and can stay running.
+If the website is already running, stop that terminal first so ports 5000 and
+5173 are free.
+On macOS or Linux, run `docker compose up -d --wait` and then
+`npm --prefix frontend start` from the repository directory. The frontend
+launcher starts Flask and React together.
+
+If you prefer separate terminals for debugging, start Flask with
+`flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000` and React
+with the following commands:
 
 ```powershell
 cd frontend
-npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. Keep Docker, Flask, and Vite running. The React
+Open `http://127.0.0.1:5173`. The React
 development server forwards `/api` requests to Flask.
 
 The sidebar on the left opens Explore, Compare, Trends, Insights and, at the
