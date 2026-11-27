@@ -81,15 +81,24 @@ On the fresh database, five measured runs followed one warm-up on 28 November
 5 km, both returned the same 38. Median nearest-query times were 4.6 ms and
 5.0 ms for MongoDB, compared with 6.6 ms at both radii for PostgreSQL.
 The count plans used indexes in both systems. These numbers describe this
-local workload and the selected configurations. PostgreSQL with PostGIS is
-another spatial design and was not part of this comparison.
+local workload and the selected configurations. An optional follow-up run
+tested PostGIS on the same 742 points in a separate disposable database. Its
+GiST index supported the 1 km count; all four answers matched MongoDB and
+plain PostgreSQL. In the final run, PostGIS median times were 1.80, 1.89,
+3.23, and 2.88 ms
+for the 1 km nearest, 1 km count, 5 km nearest, and 5 km count questions.
+The small dataset, fixed measurement order, and uncontrolled container caches
+prevent a general speed ranking. The [verification record](../verification.md)
+gives the complete three-way table and method.
 
 ## Security and recovery scope
 
 The local application gives viewers read-only routes. An administrator signs
 in before source-record changes. Services also check authorization, so a
 direct API call does not bypass the page. Writes use server-side validation.
-PostgreSQL changes use transactions. MongoDB validates amenity documents.
+PostgreSQL changes use transactions. An isolated test forced a foreign-key
+failure after an insert and verified that the insert rolled back. MongoDB
+validates amenity documents.
 The station summary is derived from MRT exits and can be rebuilt after a
 refresh failure. See the [verification record](../verification.md) for tests.
 

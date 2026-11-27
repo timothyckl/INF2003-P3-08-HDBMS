@@ -69,6 +69,10 @@ After these fixes, the default Python suite passed 424 tests and skipped the
 26 opt-in cases. All 137 React tests, the Vite build, Black, Flake8, mypy,
 and `git diff --check` passed.
 
+After the rollback demonstration was added, the isolated selection passed
+26 cases with 424 deselected; the default suite passed 424 and skipped 26.
+The source audit still passed 53/53 after those integration writes.
+
 The [OneMap API terms](https://www.onemap.gov.sg/legal/apitermsofservice.html)
 assign dataset use to its [Open Data Licence](https://www.onemap.gov.sg/legal/opendatalicence.html).
 That licence allows distribution with source attribution. The
@@ -86,8 +90,8 @@ internet access.
 | Complete installation | Resolved for supplied datasets. Two empty-database rehearsals restored coordinates without OneMap and exercised the four geospatial workflows. | Base-map tiles need internet. New source files need new coordinate preparation. |
 | Final report evidence | Technical evidence is collected in [report evidence](reports/final_report_evidence.md). | The team is preparing the final report, slides, and video separately. |
 | Analytical reliability | Existing tests, SQL review, sample rules, coverage, and a controlled example support exploratory results. | The analysis does not control every confounder or establish causation. |
-| SQL versus NoSQL comparison | Same 742 points, matching answers, shared sphere radius, and index plans were checked. | Timings describe these configurations; PostGIS remains an optional comparison. |
-| Integrity, consistency, security, recovery | The isolated write tests, 53-check audit, constraints, validation, session checks, and documented rebuild path passed review. | A failed station-summary refresh needs operator recovery; one local database account and plain admin password comparison remain within demo scope. |
+| SQL versus NoSQL comparison | Same 742 points, matching answers, shared sphere radius, and index plans were checked. A separate PostGIS run checked an indexed spatial alternative. | Timings describe this small local workload, not general database rankings. |
+| Integrity, consistency, security, recovery | The isolated write tests, 53-check audit, constraints, validation, session checks, and documented rebuild path passed review. The rollback test also triggers a foreign-key failure and checks that its earlier insert disappears. | A failed station-summary refresh needs operator recovery; one local database account and plain admin password comparison remain within demo scope. |
 
 ### Refinement decisions
 
@@ -103,7 +107,7 @@ item stays in the backlog until a measured need justifies it.
 | Materialized analytical views | Optional enhancement | Ordinary views and indexed queries serve current workloads; no measured need for refresh complexity. |
 | MongoDB schema and spatial index review | Already implemented and sufficiently verified | [MongoDB model](erds/mongodb_schema.md), `2dsphere` checks, and proximity plan. |
 | Station summary rebuild and recovery | Already implemented and sufficiently verified | Setup, imports, and exit CRUD rebuild it; the audit detects stale content. A failed rebuild is reported to Admin. |
-| PostgreSQL transaction rollback | Already implemented and sufficiently verified | Repository writes use `session.begin()`; isolated rollback tests cover failed writes. |
+| PostgreSQL transaction rollback | Already implemented and sufficiently verified | Repository writes use `session.begin()`; the isolated CRUD test now forces a foreign-key failure after an insert and verifies that both changes roll back. |
 | Optimistic concurrency control | Optional enhancement | Current CRUD does not version records. Add only after a demonstrated lost-update risk and API design review. |
 | MongoDB conditional version updates | Optional enhancement | Same decision as PostgreSQL concurrency control. |
 | Separate database reader, writer, maintenance roles | Optional enhancement | The local scope permits one database account; services and routes enforce access. Role separation touches every connection. |
@@ -112,7 +116,7 @@ item stays in the backlog until a measured need justifies it.
 | Separate source and integrity audit modes | High-value, low-risk enhancement | The 53-check audit includes source comparison and internal checks. A source mismatch after a valid admin edit needs a clearer integrity-only result. |
 | Controlled Insights comparisons | Already implemented and sufficiently verified | Existing filters, sample rules, coverage, and the measured example in [report evidence](reports/final_report_evidence.md). |
 | Multivariable regression | Optional enhancement | Existing Insights states its exploratory limits. A model needs a separate assumptions and interpretation review. |
-| PostGIS comparison | Optional enhancement | The current benchmark compares equivalent data and results for the selected indexed designs. Its PostGIS limitation is stated. |
+| PostGIS comparison | High-value, low-risk enhancement, implemented | An opt-in script compares the same 742 points with a GiST spatial index; matching answers and a measured index scan are recorded below. The application schema and workflows are unchanged. |
 | Query optimization and scalability experiments | Optional enhancement | Existing execution plans, index trials, and throughput measurements are recorded below. Expand after a measured bottleneck. |
 | Failure recovery | Already implemented and sufficiently verified | Safe API errors, relational rollback, idempotent imports, summary rebuild, and source audit cover the local scope. |
 | Tests and documentation | Already implemented and sufficiently verified | Backend, frontend, build, audit, user manual, and report evidence are recorded here. |
@@ -321,6 +325,39 @@ no relational data, so the application combines its results with PostgreSQL's
 in the service layer. The application uses each for that strength: MongoDB for
 amenity proximity (MI-03) and PostgreSQL for school distances and price
 analysis (MI-08, FR-12).
+
+### Optional PostGIS comparison
+
+On 28 November 2026, `scripts/benchmark_postgis.py` ran against a separate,
+disposable PostGIS 3.5 / PostgreSQL 17 container, using the isolated MongoDB
+and plain PostgreSQL databases from the integration rehearsal. It copied the
+same 742 MongoDB amenity points into a temporary PostGIS table with a GiST
+index on `geography(Point, 4326)`. `ST_DWithin` selects an indexed candidate
+set; `ST_DistanceSphere` with the benchmark's 6,378,100 m radius applies the
+exact distance limit and nearest ordering. Each database queried hawker
+centres and MRT exits separately. The script stopped with an error if IDs,
+nearest order, distances to 1 mm, or counts differed. All four cases agreed.
+
+| Question (median of five runs after warm-up) | Rows | MongoDB | Plain PostgreSQL | PostGIS |
+|---|---:|---:|---:|---:|
+| Nearest within 1 km | 7 | 3.27 ms | 4.25 ms | 1.80 ms |
+| Count within 1 km | 7 | 2.03 ms | 3.42 ms | 1.89 ms |
+| Nearest within 5 km | 38 | 5.77 ms | 7.35 ms | 3.23 ms |
+| Count within 5 km | 38 | 3.27 ms | 4.41 ms | 2.88 ms |
+
+The PostGIS 1 km MRT-exit count plan used a `Bitmap Index Scan` under a
+`Bitmap Heap Scan`. These are local in-process measurements on only 742
+points. The three engines were measured in a fixed order, and container
+resources and cache state were not controlled. The results demonstrate that
+PostGIS is a credible indexed spatial alternative; they do not establish a
+general speed ranking or justify changing the application's databases.
+
+The script is opt-in. Set `HDBMS_BENCHMARK_POSTGRES_URL`,
+`HDBMS_BENCHMARK_MONGO_URL`, and `HDBMS_BENCHMARK_POSTGIS_URL` to the three
+test databases, then run `python scripts/benchmark_postgis.py`. The PostGIS
+URL must point to a separate database where the user may create the PostGIS
+extension. The script creates temporary comparison tables and rolls back its
+PostGIS transaction when finished. Do not point it at a production database.
 
 ### Stored station summary
 

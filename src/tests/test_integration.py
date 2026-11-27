@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from hdbms.config import ROOT, Settings
@@ -30,10 +31,12 @@ from hdbms.models.records import SearchFilters
 from hdbms.models.schema import (
     BlockCoordinate,
     HdbBlock,
+    Language,
     PropertyInformation,
     ResaleTown,
     ResaleTransaction,
     School,
+    SchoolLanguage,
     Street,
     block_address,
     sale_details,
@@ -520,6 +523,17 @@ def test_postgres_crud_rollback(database, auth, signed_in, transaction):
                 == "240000.00"
             )
             admin.remove("transactions", identifier, True)
+            code = f"ROLLBACK-{uuid.uuid4().hex}"
+            with pytest.raises(IntegrityError):
+                with db.session.begin() as session:
+                    session.add(Language(language_code=code))
+                    session.flush()
+                    session.add(
+                        SchoolLanguage(school_id=-1, language_code=code)
+                    )
+                    session.flush()
+            with db.session() as session:
+                assert session.get(Language, code) is None
         finally:
             outer.rollback()
 
