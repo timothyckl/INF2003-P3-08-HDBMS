@@ -131,6 +131,9 @@ matched blocks and all 335 school locations; seven blocks remain unresolved.
 Run `python -m hdbms.cli geocode` only to prepare coordinates from a changed
 source dataset with your own OneMap key. After fresh geocoding, run
 `python -m hdbms.cli geocode-verified` to review the pinned 24-block evidence.
+To export a new complete snapshot after preparation, run
+`python -m hdbms.cli export-coordinates --output path/to/new-snapshot.json`.
+The command refuses an existing output file.
 The command expects the original 24 ambiguous sold blocks. It rejects a
 different baseline, including the project database after its successful
 correction. The correction record explains the guarded application command.

@@ -43,10 +43,11 @@ def _build_parser():
     sub.add_parser("setup", help="Create local database tables and indexes.")
     sub.add_parser("import", help="Import all five supplied datasets.")
     sub.add_parser("audit", help="Reconcile source files and databases.")
-    sub.add_parser(
+    export = sub.add_parser(
         "export-coordinates",
         help="Export prepared coordinates for offline setup.",
     )
+    export.add_argument("--output", required=True)
     sub.add_parser(
         "restore-coordinates", help="Restore the bundled coordinate snapshot."
     )
@@ -182,7 +183,11 @@ def _coordinate_snapshot(args, _settings, db, _parser):
     snapshot = CoordinateSnapshot(
         CoordinateSnapshotRepository(db), ROOT / "datasets"
     )
-    path = ROOT / "datasets/prepared_coordinates.json"
+    path = (
+        args.output
+        if args.command == "export-coordinates"
+        else ROOT / "datasets/prepared_coordinates.json"
+    )
     if args.command == "export-coordinates":
         print("Exported", snapshot.export(path), "coordinate rows.")
     else:
