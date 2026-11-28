@@ -5,6 +5,46 @@ correction and the verified HDB coordinate correction. The
 [requirements](requirements.md) define the required functions. The
 [user manual](user_manual.md) explains how to run and use them.
 
+## Final accessibility acceptance (28 November 2026)
+
+The tested application revision was `feat/mongo-accessibility` at `3d6210a`.
+All **27 opt-in integration cases passed** (433 other cases deselected) with
+`HDBMS_INTEGRATION=1`. An in-process settings override directed every case
+to isolated PostgreSQL 17 and MongoDB 7 rehearsal containers on ports 5543
+and 27027. This included the previously omitted write-capable cases. The
+source audit still passed 53/53 checks after the run.
+
+A separate administrator check used a disposable MongoDB database with the
+normal Admin API and station-summary rebuild. Creating an exit 300 m away
+gave station counts `[1, 1, 1]`. Adding a second exit to the same station
+kept those counts at `[1, 1, 1]`. Moving the first exit beyond 2 km left the
+second at 1.5 km and changed counts to `[0, 0, 1]`. Removing both exits left
+`[0, 0, 0]`. Hawker-centre create, move, and delete likewise changed counts
+from `[1, 1, 1]` to `[0, 0, 1]` to `[0, 0, 0]`. The probe used no project
+database records. These results confirm the new aggregation reads the
+refreshed station summary after administrator changes.
+
+The clean 183-file source archive made from `3d6210a` passed its CRC and
+manifest checks and was unpacked into a new directory. It excluded agent
+files and module briefs while retaining every documented Quick Start input.
+Python 3.12.2 installed the extracted package in a new virtual environment;
+`npm ci` and the Vite production build passed. With no OneMap key, the normal
+`setup`, five-dataset `import`, `restore-coordinates`, and `audit` handlers ran
+against a second empty PostgreSQL 17 and MongoDB 7 pair on ports 5544 and
+27028 through an in-process settings override. Restore added 13,693 rows and
+the audit passed 53/53. Explore transactions, Map, Nearby, and two-sale
+Compare API requests returned HTTP 200; Nearby and both Compare items included
+the accessibility result. The fixed-port `start.cmd` was not launched from
+this extracted copy because the existing local app occupied ports 5000 and
+5173. A separate person has not yet performed the walkthrough on another
+machine.
+
+The [retaken Compare screenshot](screenshots/accessibility-compare-light.jpg)
+shows the two properties, their Nearby figures, and their cumulative counts
+without a cursor over the table. The retained Sale Detail captures show the
+[light](screenshots/accessibility-sale-light.jpg) and
+[dark](screenshots/accessibility-sale-dark.jpg) themes.
+
 ## MongoDB accessibility enhancement (28 November 2026)
 
 The new fixed-distance analysis uses one `$geoNear` then `$group` pipeline on
@@ -46,8 +86,8 @@ to those containers without touching the project databases. `setup` and
 and `audit` passed 53/53 checks. Explore transactions, Map, Nearby, and a
 two-sale Compare request returned HTTP 200. Nearby returned cumulative MRT
 station counts `[1, 1, 2]` and hawker-centre counts `[0, 1, 1]`; both Compare
-items included accessibility data. This was a local isolated rehearsal, not
-an independent clean-machine walkthrough from the final submission archive.
+items included accessibility data. This isolated clone rehearsal preceded the
+final archive rehearsal recorded above.
 
 The live app was checked in Edge at a narrow desktop width: Sale Detail
 showed the counts in light and dark themes, and Compare showed different
@@ -65,14 +105,14 @@ datasets, and `prepared_coordinates.json`). It excludes `AGENTS.md`,
 `frontend/dist/`. This manifest check does not replace an independent user
 unpacking and following the Quick Start on another machine.
 
-## Final submission-readiness check (28 November 2026)
+## Earlier submission-readiness check (28 November 2026)
 
 This check used `feat/final_refinement` at `2f474ac`, including the README
 revision and the page transition. It made no application, schema, or dataset
 changes. Earlier database and benchmark results below remain dated evidence;
 they were not rerun for this check.
 
-| Check | Latest result |
+| Check | Result at that revision |
 |---|---|
 | Frontend tests | 145 passed in 11 files with Vitest 5.1.1 (`npm test`). |
 | Production build | Passed with Vite 8.3.8 (`npm run build`). |

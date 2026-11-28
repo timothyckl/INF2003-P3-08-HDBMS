@@ -51,6 +51,14 @@ An isolated clone of this implementation imported the supplied datasets into
 empty PostgreSQL and MongoDB containers without OneMap, restored the bundled
 coordinates, passed the 53/53 audit, and returned accessibility data from
 Nearby and Compare. See the [verification record](../verification.md).
+At application revision `3d6210a`, all 27 opt-in integration cases passed
+against isolated databases. A separate Admin API check confirmed that
+creating, moving, and removing MRT exits refreshed the station summary and
+changed the new counts as expected; two exits of one station still counted
+once. The clean source archive was unpacked and repeated setup, import,
+coordinate restore, the 53/53 audit, and Nearby and Compare API requests in
+empty databases. The Compare screenshot was retaken without the pointer over
+the table.
 
 ## Data, integrity, and installation
 
