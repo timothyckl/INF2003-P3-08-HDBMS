@@ -259,8 +259,8 @@ export default function SaleDetail() {
 
   useEffect(() => {
     document.title = detailReady
-      ? `${address(detail.data.block)} · Past sale · HDBMS`
-      : "Past sale details · HDBMS";
+      ? `${address(detail.data.block)} · Past Sale · HDBMS`
+      : "Past Sale Details · HDBMS";
     if (detailReady) headingRef.current?.focus({ preventScroll: true });
   }, [detailReady, detail.data]);
 

@@ -112,9 +112,11 @@ export function SelectionBar() {
   if (!ids.length || location.pathname !== "/") {
     return <span className="sr-only" role="status">{notice}</span>;
   }
+  const compareLabel = <><Columns2 aria-hidden="true" />
+    <span className="md:hidden">Compare</span><span className="hidden md:inline">Compare selected</span></>;
   return (
     <aside aria-label="Selected past sales"
-      className="sticky bottom-0 z-20 flex w-full cursor-default items-center gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur-md md:bottom-4 md:mx-auto md:mb-4 md:w-[calc(100%-2rem)] md:max-w-4xl md:rounded-xl md:border md:p-2 md:pl-4 md:shadow-lg">
+      className="sticky bottom-0 z-20 flex w-full cursor-default items-center gap-3 border-t-[3px] border-foreground/45 bg-background/95 px-4 py-3 backdrop-blur-md md:bottom-4 md:mx-auto md:mb-4 md:w-[calc(100%-2rem)] md:max-w-4xl md:rounded-xl md:border-[3px] md:p-2 md:pl-4 md:shadow-lg">
       <p className="flex shrink-0 flex-col text-sm leading-tight">
         <span className="text-xs text-muted-foreground">Selected for comparison</span>
         <span><strong className="font-medium">{ids.length} of 4</strong> sales</span>
@@ -139,8 +141,11 @@ export function SelectionBar() {
       </ol>
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <Button type="button" variant="ghost" className="hidden md:inline-flex" onClick={clear}>Remove all</Button>
-        <Button asChild><Link to="/compare" aria-label="Compare selected"><Columns2 aria-hidden="true" />
-          <span className="md:hidden">Compare</span><span className="hidden md:inline">Compare selected</span></Link></Button>
+        {/* A comparison needs two sales, so the button waits for the second. */}
+        {ids.length < 2
+          ? <Button type="button" disabled aria-label="Compare selected" title="Select at least two sales to compare">
+            {compareLabel}</Button>
+          : <Button asChild><Link to="/compare" aria-label="Compare selected">{compareLabel}</Link></Button>}
       </div>
       <span className="sr-only" role="status">{notice}</span>
     </aside>

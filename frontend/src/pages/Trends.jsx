@@ -233,8 +233,8 @@ export default function Trends() {
   const closeFilters = useCallback(() => setFiltersOpen(false), []);
 
   useEffect(() => {
-    document.title = "Resale trends · HDBMS";
-    return () => { document.title = "Explore past HDB sales · HDBMS"; };
+    document.title = "Resale Trends · HDBMS";
+    return () => { document.title = "Explore Past HDB Sales · HDBMS"; };
   }, []);
 
   useEffect(() => {
@@ -281,7 +281,7 @@ export default function Trends() {
     className={cn("h-7", by === value ? ON_PILL : "text-muted-foreground")}>
     {label}</Button>;
   return <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8 md:py-10">
-    <h1 className="page-title">Price trends</h1>
+    <h1 className="page-title">Price Trends</h1>
     <section className="mt-6" aria-label="Trends filters">
       {options.kind === "loading" && <p role="status" className="text-sm text-muted-foreground">Loading filters…</p>}
       {options.kind === "error" && <div role="alert" className="flex items-center gap-3 text-sm"><p>Filters are unavailable.</p>

@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 // and an optional badge beside the label.
 export default function MetricStrip({ label, items }) {
   return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" role="group" aria-label={label}>
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label={label}>
       {items.map((item) => <Card key={item.label} className="gap-0 p-4">
         <dl>
           <dt className="flex flex-wrap items-start justify-between gap-2 text-xs text-muted-foreground">{item.label}

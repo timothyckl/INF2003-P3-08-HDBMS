@@ -106,7 +106,7 @@ function Login({ csrfToken, onLogin }) {
   }
 
   return <section className="flex justify-center px-4 pt-12 pb-20 sm:px-8 sm:pt-24 sm:pb-32" aria-label="Administrator sign in">
-    <Card className="w-full max-w-[25rem] gap-5 p-7 shadow-[0_4px_16px_-4px_rgba(0,0,0,0.05)]">
+    <Card className="w-full max-w-[25rem] gap-5 p-7">
       <div className="flex flex-col items-center gap-2.5">
         <span className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
           <House className="size-5" aria-hidden="true" /></span>
@@ -317,7 +317,7 @@ export default function Admin() {
 
   useEffect(() => {
     document.title = "Administration · HDBMS";
-    return () => { document.title = "Explore past HDB sales · HDBMS"; };
+    return () => { document.title = "Explore Past HDB Sales · HDBMS"; };
   }, []);
 
   useEffect(() => {

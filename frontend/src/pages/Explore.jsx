@@ -21,7 +21,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import ExploreMap from "./ExploreMap";
 import { slideViews } from "../slide";
 
-const PAGE_SIZE = 20;
+// The first size is the default; the API serves at most 200 a page.
+const PAGE_SIZES = [20, 50, 80, 120, 150];
 const SORTS = [
   ["", "Newest first"],
   ["oldest", "Oldest first"],
@@ -61,7 +62,10 @@ const distance = (value) => value == null ? "Not available"
 // Wide screens fit all five; narrower ones scroll the row sideways.
 function TopBlocks({ blocks, params }) {
   return <section aria-labelledby="top-blocks-title" className="mt-6">
-    <h3 id="top-blocks-title" className="text-lg font-semibold">Top matching blocks</h3>
+    <div className="flex items-center justify-between">
+      <h3 id="top-blocks-title" className="text-lg font-semibold">Top matching blocks</h3>
+      {blocks.length > 1 && <span className="text-xs text-muted-foreground 2xl:hidden">Swipe for more →</span>}
+    </div>
     <ol className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 2xl:grid 2xl:grid-cols-5 2xl:overflow-visible 2xl:pb-0">
       {blocks.map((block, index) => {
         // One block on its own has nothing to be scored against, so its sales list cheapest first.
@@ -120,7 +124,8 @@ function SaleCard({ sale, returnTo, onOpen, scored }) {
     <li className="flex">
       <Card className={cn("sale-card lift w-full gap-0 p-5", selected && "border-brand ring-1 ring-brand")}>
         <article aria-label={`Past sale ${sale.resale_id}`} className="flex h-full flex-col">
-          <div><Badge variant={selected ? "brand" : "outline"}>{saleMonth(sale.registration_month)}</Badge></div>
+          <p className={cn("text-sm font-medium", selected && "text-brand-foreground")}>
+            {saleMonth(sale.registration_month)}</p>
           <h3 className="card-title mt-4 text-2xl">
             <Link to={detailPath} onClick={onOpen}
               className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
@@ -128,31 +133,33 @@ function SaleCard({ sale, returnTo, onOpen, scored }) {
             </Link>
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">{sale.town || "Town not recorded"}</p>
-          <strong className="price mt-4 block text-base">{money(sale.resale_price)}</strong>
-          <p className="text-xs text-muted-foreground"><span>{money(sale.price_per_sqm)}</span> per m²</p>
+          <strong className="price mt-4 block text-2xl">{money(sale.resale_price)}</strong>
+          <p className="text-sm text-muted-foreground"><span>{money(sale.price_per_sqm)}</span> per m²</p>
           {scored && <div className="mt-3"><MatchScore sale={sale} /></div>}
-          <Separator className="my-4" />
-          <dl className="grid grid-cols-3 gap-2 text-sm">
+          <Separator className="my-4 data-[orientation=horizontal]:h-0.5" />
+          <dl className="grid grid-cols-3 gap-2 text-base">
             <div><dt className="text-xs text-muted-foreground">Flat type</dt>
-              <dd className="mt-1">{sale.flat_type || "Not recorded"}</dd></div>
+              <dd className="mt-1 font-medium">{sale.flat_type || "Not recorded"}</dd></div>
             <div><dt className="text-xs text-muted-foreground">Floor area</dt>
-              <dd className="mt-1">{recorded(sale.floor_area_sqm, " m²")}</dd></div>
+              <dd className="mt-1 font-medium">{recorded(sale.floor_area_sqm, " m²")}</dd></div>
             <div><dt className="text-xs text-muted-foreground">Lease left</dt>
-              <dd className="mt-1">{lease || "Not recorded"}</dd></div>
+              <dd className="mt-1 font-medium">{lease || "Not recorded"}</dd></div>
           </dl>
-          {(sale.flat_model || storeys) && (
-            <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Sale attributes">
-              {sale.flat_model && <Badge variant="secondary">{sale.flat_model}</Badge>}
-              {storeys && <Badge variant="secondary">Storey {sale.storey_lower}–{sale.storey_upper}</Badge>}
-            </div>
-          )}
           {sale.property_information_available === false && (
             <p className="mt-3 flex items-center gap-1.5 text-xs text-warning">
               <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
               <span>Block property details are not recorded.</span>
             </p>
           )}
-          <div className="mt-auto pt-5"><CompareToggle sale={sale} className="w-full" /></div>
+          <div className="mt-auto space-y-3 pt-5">
+            {(sale.flat_model || storeys) && (
+              <div className="flex flex-wrap gap-1.5" aria-label="Sale attributes">
+                {sale.flat_model && <Badge variant="secondary">{sale.flat_model}</Badge>}
+                {storeys && <Badge variant="secondary">Storey {sale.storey_lower}–{sale.storey_upper}</Badge>}
+              </div>
+            )}
+            <CompareToggle sale={sale} className="w-full" />
+          </div>
         </article>
       </Card>
     </li>
@@ -254,11 +261,12 @@ export default function Explore() {
   const apiQuery = searchQuery.toString();
   // The price chart shows every price band for the other filters.
   const bandQuery = new URLSearchParams(searchQuery);
-  for (const name of ["price_min", "price_max", "page", "sort"]) bandQuery.delete(name);
+  for (const name of ["price_min", "price_max", "page", "page_size", "sort"]) bandQuery.delete(name);
   const priceQuery = bandQuery.toString();
   const layout = params.get("layout") === "table" ? "table" : "cards";
   const sort = params.get("sort") || "";
   const priority = params.get("priority") || "";
+  const pageSize = PAGE_SIZES.find((size) => String(size) === params.get("page_size")) || PAGE_SIZES[0];
   const mapFilters = new URLSearchParams();
   for (const name of FILTER_NAMES) {
     if (params.has(name)) mapFilters.set(name, params.get(name));
@@ -283,7 +291,7 @@ export default function Explore() {
   const restorePosition = location.state?.restoreScroll === true || navigationType === "POP";
 
   useEffect(() => {
-    document.title = "Explore past HDB sales · HDBMS";
+    document.title = "Explore Past HDB Sales · HDBMS";
   }, []);
 
   useEffect(() => {
@@ -337,7 +345,7 @@ export default function Explore() {
     const controller = new AbortController();
     setResults({ kind: "loading" });
     const apiParams = new URLSearchParams(apiQuery);
-    apiParams.set("page_size", String(PAGE_SIZE));
+    apiParams.set("page_size", String(pageSize));
     getJson(`/api/transactions?${apiParams}`, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
@@ -348,7 +356,7 @@ export default function Explore() {
         if (!controller.signal.aborted) setResults({ kind: "error", error });
       });
     return () => controller.abort();
-  }, [apiQuery, resultsRetry]);
+  }, [apiQuery, pageSize, resultsRetry]);
 
   function focusResults() {
     resultsHeadingRef.current?.focus({ preventScroll: true });
@@ -359,7 +367,7 @@ export default function Explore() {
   function keepSettings(next) {
     if (view === "map") next.set("view", "map");
     if (mapScope === "all") next.set("map_scope", "all");
-    for (const name of ["sort", "priority", "layout"]) if (params.has(name)) next.set(name, params.get(name));
+    for (const name of ["sort", "priority", "layout", "page_size"]) if (params.has(name)) next.set(name, params.get(name));
   }
 
   function applyFilters(next) {
@@ -402,7 +410,7 @@ export default function Explore() {
     const next = new URLSearchParams(params);
     if (value) next.set(name, value);
     else next.delete(name);
-    if (name === "sort" || name === "priority") next.delete("page");
+    if (name === "sort" || name === "priority" || name === "page_size") next.delete("page");
     // Priorities only weight Best match.
     if (name === "sort" && value !== "best_match") next.delete("priority");
     setParams(next);
@@ -475,7 +483,7 @@ export default function Explore() {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8 md:py-10">
       {/* On phones the map takes the page: the title and search box step aside. */}
-      <h1 className={cn("page-title", view === "map" && "max-md:sr-only")}>Past HDB sales</h1>
+      <h1 className={cn("page-title", view === "map" && "max-md:sr-only")}>Past HDB Sales</h1>
       <section className={cn("mt-6", view === "map" && "max-md:hidden")} aria-label="Search">
         <SaleSearch value={params.get("q") || ""} onSearch={search}
           options={availableOptions} places={places} examples={searchExamples} />
@@ -541,6 +549,15 @@ export default function Explore() {
                     Priorities: {label}</NativeSelectOption>)}
                 </NativeSelect>
               </label>}
+              <label className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
+                <span className="sr-only">Sales per page</span>
+                <NativeSelect value={String(pageSize)} aria-label="Sales per page" className="w-full md:w-auto"
+                  wrapperClassName="w-full md:w-fit"
+                  onChange={(event) => setParam("page_size", event.target.value === String(PAGE_SIZES[0]) ? "" : event.target.value)}>
+                  {PAGE_SIZES.map((size) => <NativeSelectOption key={size} value={String(size)}>
+                    Show {size}</NativeSelectOption>)}
+                </NativeSelect>
+              </label>
               <SlidingGroup value={layout} className="hidden rounded-md bg-muted p-[3px] md:flex"
                 pillClassName="bg-background shadow-sm" role="group" aria-label="Result layout">
                 <Button type="button" size="icon-sm" variant="ghost"

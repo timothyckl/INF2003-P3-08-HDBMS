@@ -124,7 +124,10 @@ test("four sales follow selection order and show distinct availability states", 
   expect(fourth.textContent).toContain("Unavailable");
   expect(table.getByText("Sale 4: block coordinates are unavailable.")).toBeTruthy();
   expect(table.getByRole("rowheader", { name: "Resale price" })).toBeTruthy();
-  expect(cell(table, "Resale price", 2).getByText("−S$200,000 vs Sale 1")).toBeTruthy();
+  expect(cell(table, "Resale price", 2).getByText("−S$200,000 vs reference")).toBeTruthy();
+  // A lower price is the better direction: a green fall of 50%.
+  expect(cell(table, "Resale price", 2).getByText("50%")).toBeTruthy();
+  expect(cell(table, "Resale price", 2).getByText("(better)")).toBeTruthy();
 });
 
 test("removing and clearing selections updates storage and comparison", async () => {
@@ -183,15 +186,19 @@ test("a selected sale opens in Detail and returns to Compare", async () => {
   expect(sessionStorage.getItem("hdbms:comparison-ids")).toBe("[1,2]");
 });
 
-test("At a glance labels the best record and compares the rest with Sale 1", async () => {
+test("At a glance labels the best record and compares the rest with the first sale", async () => {
   mockCompare();
   openApp([1, 2]);
   await saleColumn(2, 2);
   const table = await findTable();
   expect(cell(table, "Resale price", 1).getByText("Lowest")).toBeTruthy();
   expect(cell(table, "Resale price", 1).getByText("Reference")).toBeTruthy();
-  expect(cell(table, "Resale price", 2).getByText("+S$100,000 vs Sale 1")).toBeTruthy();
-  expect(cell(table, "Nearest MRT exit", 2).getByText("+0 m vs Sale 1")).toBeTruthy();
+  expect(cell(table, "Resale price", 2).getByText("+S$100,000 vs reference")).toBeTruthy();
+  // A higher price is worse: a red rise of 100%. No difference has no arrow.
+  expect(cell(table, "Resale price", 2).getByText("100%")).toBeTruthy();
+  expect(cell(table, "Resale price", 2).getByText("(worse)").closest("small").className).toContain("text-destructive");
+  expect(cell(table, "Nearest MRT exit", 2).getByText("+0 m vs reference")).toBeTruthy();
+  expect(cell(table, "Nearest MRT exit", 2).queryByText(/better|worse/)).toBeNull();
 });
 
 test("a comparison link replaces the selection", async () => {

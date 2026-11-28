@@ -21,6 +21,7 @@
   --accent: #f4f4f5;
   --accent-foreground: #18181b;
   --destructive: #dc2626;
+  --success: #16a34a;
   --border: #e4e4e7;
   --input: #e4e4e7;
   --ring: #a1a1aa;
@@ -48,6 +49,7 @@
   --sidebar-border: #e4e4e7;
   --sidebar-ring: #a1a1aa;
   --shadow-lift: 0 14px 30px -14px rgb(0 0 0 / 0.25);
+  --shadow-rest: 0 4px 12px -2px rgb(0 0 0 / 0.35);
 }
 
 .dark {
@@ -67,6 +69,7 @@
   --accent: #27272a;
   --accent-foreground: #fafafa;
   --destructive: #f87171;
+  --success: #4ade80;
   --border: #27272a;
   --input: #3f3f46;
   --ring: #71717a;
@@ -94,6 +97,8 @@
   --sidebar-border: #27272a;
   --sidebar-ring: #71717a;
   --shadow-lift: 0 16px 32px -12px rgb(0 0 0 / 0.7);
+  /* A dark shadow vanishes on the near-black page, so this one is light. */
+  --shadow-rest: 0 4px 12px -2px rgb(255 255 255 / 0.35);
 }
 
 @theme inline {
@@ -117,6 +122,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

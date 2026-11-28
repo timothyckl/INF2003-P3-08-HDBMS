@@ -1,4 +1,4 @@
-# HDBMS user manual
+# HDBMS User Manual
 
 HDBMS helps you explore **recorded HDB resale transactions**. Its prices are
 past sale prices, not asking prices for homes currently on the market. It can
@@ -8,7 +8,7 @@ distances from one school, MRT station, or hawker centre. A signed-in
 administrator can also create, read, update, and delete the source records.
 The React interface uses a Flask API backed by PostgreSQL and MongoDB.
 
-## Start on a local computer
+## Start on a Local Computer
 
 The repository's resale CSV and the project database include the restored
 2022 transactions. See the [correction record](2022_transaction_correction.md).
@@ -96,7 +96,7 @@ sun button beside **Admin log in** switches between the light and dark themes,
 and the browser remembers the choice. Without a saved choice the app follows the
 device's light or dark setting.
 
-## Explore past sales
+## Explore Past Sales
 
 Explore opens with the most recent recorded sales. The filter row under the
 search box holds **Town**, **Flat type**, the sale period and the price. The
@@ -117,8 +117,9 @@ Type a month as `2021-06`, `06-21`, `06-2021`, `Jun-21`, `Jun 2021` or
 `June 2021`, in any letter case, with a dash, spaces or no separator. A
 two-digit year means 20YY.
 The search address includes the filters and page, so reloading or sharing that
-address restores the same search. Use the page controls to browse 20 sales at
-a time: **Previous** and **Next** step one page, and the numbered buttons open
+address restores the same search. **Show** sets how many sales each page lists:
+20, 50, 80, 120 or 150. Use the page controls to browse them: **Previous** and
+**Next** step one page, and the numbered buttons open
 the first page, the last page or a page near the current one. **Sort** orders
 the results by newest, oldest, highest or lowest price, or by **Best match**;
 without a choice, the closest matches to a search come first. On a wider screen, the grid and table
@@ -140,7 +141,7 @@ Explore search and its previous position; on a phone it sits in the top bar. A
 direct detail link falls back to Explore. To share a sale, copy the address
 from the browser.
 
-## Sort by best match
+## Sort by Best Match
 
 Choose **Sort: Best match** in Explore to put the sales at the best-matching
 blocks first, each block's cheapest sale first. **Top matching blocks** above
@@ -162,7 +163,7 @@ drops out of the score. **No score** marks a block that has too few matching
 sales or no confirmed location. The score is relative to the other matching
 blocks, so it is not a price prediction or a measure of neighbourhood quality.
 
-## Search past sales
+## Search Past Sales
 
 On Explore, type in the large search box and press Enter. On every other page
 except Admin, use the search box in the top bar; Explore then opens with the
@@ -190,7 +191,7 @@ Every word must match. A search can have up to 100 characters and eight terms;
 a longer one shows an error. The map uses the same search. Trends uses the
 filters but not the search term.
 
-## Use the map
+## Use the Map
 
 Choose **Map** in Explore. Under **Show blocks**, **Matching past sales** shows
 distinct mapped HDB blocks with sales matching the current filters and search,
@@ -225,22 +226,26 @@ place names under the markers come from an online map service. Without an
 internet connection the map says **Map tiles are unavailable offline**; the
 block and amenity markers still come from the local databases.
 
-## Compare sales
+## Compare Sales
 
 Use **Add to comparison** on Explore cards; a chosen card shows
 **Added to comparison** and a blue outline. On Explore (the list and the map),
 the comparison bar at the bottom of the page shows the selection in order and
-lets you remove a sale or open **Compare selected**. Other pages keep the
+lets you remove a sale or open **Compare selected**, which becomes available
+once you choose at least two sales. Other pages keep the
 selection without the bar; the number beside **Compare** in the sidebar shows
 how many are chosen. On a phone, the bar shows only the count and **Compare**;
 remove a sale from its card or from the Compare page. Select up to four distinct
 sales. The selection lasts through page navigation and normal reloads in the
 same browser tab. Open **Compare** for **At a glance**: price, price per square
 metre, floor area, remaining lease, and the nearest MRT exit, school and hawker
-centre, with a column for each sale. Sale 1 is the reference: other sales show
-their difference from it, and labels such as **Lowest**, **Largest** or
-**Closest** mark the best recorded value. Under it, a card for each sale lists
-its sale facts, its block and property, and the amenities nearby; **More
+centre, with a column for each sale, headed by its address, month and storeys.
+The first sale is the reference: other sales show their difference from it as
+an arrow and a percentage, green when it is better (a lower price or distance,
+more floor area or lease) and red when it is worse.
+Labels such as **Lowest**, **Largest** or **Closest** mark the best recorded
+value. Under it, a card for each sale lists its sale facts, its block and
+property, and the amenities nearby; **More
 property details** shows the block's uses. On a phone, At a glance lists each
 measure on its own card and you swipe sideways between the sale cards. An
 address such as `/compare?ids=4,1,2` opens that selection in another browser.
@@ -249,7 +254,7 @@ all selected blocks. MRT **exits** count individual exits; MRT **stations**
 count distinct station names, with distance measured to the nearest recorded
 exit. Distances are geographical straight-line distances, not walking routes.
 
-## Review trends
+## Review Trends
 
 Open **Trends** to view monthly or town-level summaries. Apply the same
 filters used by Explore, then select **Month** or **Town**. The chart gives a
@@ -262,7 +267,7 @@ change from the month before, and the median change since the first month shown.
 Months without recorded sales appear as gaps. These summaries show associations in historical data and do
 not establish the cause of a price change.
 
-## Review amenity insights
+## Review Amenity Insights
 
 Open **Insights** to compare recorded prices at different straight-line
 distances from one school, MRT station, or hawker centre. Start to type a place
@@ -293,7 +298,7 @@ block, so blocks with many sales do not control the result. Other property and
 location differences can still affect prices. The result does not prove that
 distance caused a price difference.
 
-## Manage source records
+## Manage Source Records
 
 Open **Admin** and sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from
 `.env`. The sign-in page shows only the logo and the theme button; the sidebar
@@ -345,7 +350,7 @@ in the top bar when you finish. If your
 session expires, sign in again. The API enforces administrator authorization
 and CSRF checks for changes even when requests bypass the page.
 
-## If something is unavailable
+## If Something Is Unavailable
 
 - **No results:** Clear or widen filters, or use fewer search words. An
   out-of-range page can be reset to page 1.

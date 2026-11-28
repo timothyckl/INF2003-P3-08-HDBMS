@@ -332,12 +332,23 @@ test("pagination, reload, back and forward follow the URL", async () => {
   expect(await screen.findByText("408 ANG MO KIO AVE 10")).toBeTruthy();
 });
 
-test("explore always requests 20 results per page", async () => {
-  const fetcher = mockApi();
-  openApp("/?page_size=50");
+test("explore requests the chosen page size and falls back to 20", async () => {
+  const pageSizeOf = (fetcher, path) => new URL(
+    fetcher.mock.calls.filter(([url]) => url.startsWith(path)).at(-1)[0], "http://localhost",
+  ).searchParams.get("page_size");
+
+  let fetcher = mockApi();
+  openApp("/?page_size=999");
   await screen.findByRole("article", { name: "Past sale 7" });
-  const request = fetcher.mock.calls.find(([url]) => url.startsWith("/api/transactions?"))[0];
-  expect(new URL(request, "http://localhost").searchParams.get("page_size")).toBe("20");
+  expect(pageSizeOf(fetcher, "/api/transactions?")).toBe("20");
+  cleanup();
+
+  fetcher = mockApi();
+  openApp("/?page_size=80");
+  await screen.findByRole("article", { name: "Past sale 7" });
+  expect(pageSizeOf(fetcher, "/api/transactions?")).toBe("80");
+  expect(pageSizeOf(fetcher, "/api/price-distribution?")).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Sales per page" }).value).toBe("80");
 });
 
 test("readable sale cards keep price prominent and pagination returns to results", async () => {

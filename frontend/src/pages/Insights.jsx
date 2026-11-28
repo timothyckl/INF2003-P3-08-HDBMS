@@ -139,7 +139,7 @@ function SelectedPlace({ data }) {
       <p className="text-xs text-muted-foreground">{kindLabel(data.place.kind)} · straight-line distances up to {recorded(data.radius_metres / 1000)} km
         {data.place.kind === "MRT station" ? ", measured to its nearest exit" : ""}</p>
     </div>
-    <Button asChild variant="outline"><Link to={`/?${new URLSearchParams({ q: displayName(data.place.name), view: "map",
+    <Button asChild variant="outline" className="max-sm:w-full"><Link to={`/?${new URLSearchParams({ q: displayName(data.place.name), view: "map",
       map_place: `${PLACE_MARKERS[data.place.kind]}:${data.place.name}` })}`}>
       <MapIcon aria-hidden="true" />View on map</Link></Button>
   </Card>;
@@ -153,7 +153,7 @@ function DistanceRings({ items }) {
   return <Card className="gap-2 p-5" role="region" aria-label="Distance groups">
     <h2 className="card-title">Distance groups</h2>
     <p className="text-xs text-muted-foreground">Sales are grouped by straight-line distance</p>
-    <svg viewBox={`0 0 ${size} ${size}`} className="mx-auto mt-2 w-full max-w-60" role="img"
+    <svg viewBox={`0 0 ${size} ${size}`} className="m-auto w-full max-w-60 pt-2" role="img"
       aria-label={`Rings for ${items.map(distanceLabel).join(", ")}`}>
       {[...items].reverse().map((item, index) => {
         const radius = (items.length - index) * step;
@@ -176,18 +176,20 @@ function InsightsChart({ items }) {
   return <Card className="gap-4 py-5" role="region" aria-label="Prices by distance chart">
     <CardHeader className="px-5">
       <CardTitle className="card-title" role="heading" aria-level={2}>Prices by distance</CardTitle>
-      <CardDescription>{label} ({unit}) in each straight-line distance group.</CardDescription>
-      <CardAction><label><span className="sr-only">Measure</span>
+      <CardDescription className="max-sm:col-span-2">{label} ({unit}) in each straight-line distance group.</CardDescription>
+      <CardAction className="max-sm:row-[1/2]"><label><span className="sr-only">Measure</span>
         <NativeSelect value={metric} aria-label="Measure" className="w-auto" onChange={(event) => setMetric(event.target.value)}>
           {METRICS.map(([name, title]) => <NativeSelectOption value={name} key={name}>{title}</NativeSelectOption>)}
         </NativeSelect></label></CardAction>
     </CardHeader>
-    <CardContent className="h-72 px-3">
+    {/* Narrow screens scroll the chart sideways rather than squeeze the bars. */}
+    <CardContent className="h-72 overflow-x-auto px-3" tabIndex={0}>
+      <div className="h-full min-w-[32rem]">
       <ResponsiveContainer width="100%" height="100%"><BarChart data={chartItems}
-        margin={{ top: 12, right: 25, bottom: 8, left: 20 }} accessibilityLayer>
+        margin={{ top: 12, right: 25, bottom: 8, left: 0 }} accessibilityLayer>
         <CartesianGrid stroke="var(--border)" vertical={false} />
         <XAxis dataKey="distance" tick={AXIS} stroke="var(--border)" />
-        <YAxis width={76} tickFormatter={axis} tick={AXIS} stroke="var(--border)" />
+        <YAxis width="auto" tickFormatter={axis} tick={AXIS} stroke="var(--border)" />
         <Tooltip formatter={(number) => [value(number), label]} cursor={{ fill: "var(--muted)" }} {...TOOLTIP} />
         <Bar dataKey={metric} name={label} radius={[4, 4, 0, 0]} maxBarSize={72} isAnimationActive={false}>
           {chartItems.map((item, index) => <Cell key={item.distance} fill={index === 0 ? "var(--chart-1)" : "var(--chart-2)"} />)}
@@ -195,6 +197,7 @@ function InsightsChart({ items }) {
             style={{ fontSize: 11, fontWeight: 500, fill: "var(--foreground)" }} />
         </Bar>
       </BarChart></ResponsiveContainer>
+      </div>
     </CardContent>
   </Card>;
 }
@@ -297,8 +300,8 @@ export default function Insights() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const closeFilters = useCallback(() => setFiltersOpen(false), []);
 
-  useEffect(() => { document.title = "Amenity insights · HDBMS";
-    return () => { document.title = "Explore past HDB sales · HDBMS"; }; }, []);
+  useEffect(() => { document.title = "Amenity Insights · HDBMS";
+    return () => { document.title = "Explore Past HDB Sales · HDBMS"; }; }, []);
   useEffect(() => setPlaceInput(displayName(place)), [place]);
   useEffect(() => {
     if (!place) { setOptions({ kind: "idle" }); return undefined; }
@@ -352,7 +355,7 @@ export default function Insights() {
     ? data.coverage.mapped / data.coverage.total * 100 : null;
 
   return <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8 md:py-10">
-    <h1 className="page-title">Amenity insights</h1>
+    <h1 className="page-title">Amenity Insights</h1>
     <div className="mt-6">
       <PlaceCombobox choices={places.items} available={places.available} state={places.kind}
         value={placeInput} onValue={setPlaceInput} onSelect={selectPlace}
@@ -372,7 +375,7 @@ export default function Insights() {
             <TransactionFilters key={filters} params={filterParams} options={options.data} layout="bar"
               onApply={applyFilters} onClear={clearFilters} variant="insights" /></FilterSheet></>}
       </section>
-      <div className="mt-6 grid gap-6">
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6">
         {result.kind === "loading" && <Loading>Calculating price groups…</Loading>}
         {result.kind === "error" && <Problem headingLevel={2}
           title={notFound ? "Place not found" : invalid ? "Check your filters" : "Insights are unavailable"}
@@ -392,7 +395,7 @@ export default function Insights() {
           actions={activeFilters > 0 && <Button type="button" variant="outline" onClick={clearFilters}>Clear filters</Button>}>
           Use a wider sale period or clear a filter.</Nothing>}
         {data && hasSales && <><ObservedResult difference={data.observed_difference} />
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <InsightsChart items={data.items} /><DistanceRings items={data.items} /></div>
           <InsightsTable items={data.items} minimumSample={data.minimum_sample} minimumBlocks={data.minimum_blocks} />
           <ReadingNotes data={data} /></>}

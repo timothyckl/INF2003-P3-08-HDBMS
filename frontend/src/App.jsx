@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
-  ChartLine, Columns2, Compass, MapPin, Menu, PanelLeft, X,
+  ChartLine, Columns2, Compass, LogIn, MapPin, Menu, PanelLeft, X,
 } from "lucide-react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,7 @@ const NAVIGATION = [
 ];
 
 const PAGE_NAMES = [
-  ["/sales/", "Sale detail"], ["/compare", "Compare"], ["/trends", "Trends"],
+  ["/sales/", "Sale Detail"], ["/compare", "Compare"], ["/trends", "Trends"],
   ["/insights", "Insights"], ["/admin", "Administration"],
 ];
 
@@ -38,7 +38,7 @@ const MOBILE_NAMES = { "/": "HDBMS", "/admin": "Admin" };
 
 function pageName(pathname) {
   if (pathname === "/") return "Explore";
-  return PAGE_NAMES.find(([prefix]) => pathname.startsWith(prefix))?.[1] || "Page not found";
+  return PAGE_NAMES.find(([prefix]) => pathname.startsWith(prefix))?.[1] || "Page Not Found";
 }
 
 function HeaderSearch() {
@@ -86,10 +86,13 @@ function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="flex-row items-center justify-between gap-2 p-3">
-        <NavLink to="/admin" onClick={() => setOpenMobile(false)}
-          className={({ isActive }) => `flex min-h-9 flex-1 items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent ${isActive ? "bg-sidebar-accent font-medium" : ""}`}>
-          {signedIn ? <AdminAccount className="flex items-center gap-2 font-medium" /> : "Admin log in"}
-        </NavLink>
+        {signedIn
+          ? <NavLink to="/admin" onClick={() => setOpenMobile(false)}
+            className={({ isActive }) => `flex min-h-9 flex-1 items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent ${isActive ? "bg-sidebar-accent font-medium" : ""}`}>
+            <AdminAccount className="flex items-center gap-2 font-medium" /></NavLink>
+          : <Button asChild variant="outline" size="sm" className="flex-1 justify-start">
+            <NavLink to="/admin" onClick={() => setOpenMobile(false)}><LogIn aria-hidden="true" />Admin log in</NavLink>
+          </Button>}
         <ThemeButton />
       </SidebarFooter>
     </Sidebar>
@@ -99,6 +102,18 @@ function AppSidebar() {
 function Crumb({ children }) {
   return <p className="truncate text-sm"><Link to="/" className="text-muted-foreground hover:text-foreground">Explore</Link>
     <span className="mx-1.5 text-muted-foreground" aria-hidden="true">/</span><span className="font-medium">{children}</span></p>;
+}
+
+function NotFound() {
+  useEffect(() => {
+    document.title = "Page Not Found · HDBMS";
+    return () => { document.title = "Explore Past HDB Sales · HDBMS"; };
+  }, []);
+  return <div className="mx-auto max-w-xl px-4 py-16 text-center">
+    <h1 className="page-title">Page Not Found</h1>
+    <p className="mt-2 text-muted-foreground">This page is not available.</p>
+    <Button asChild className="mt-6"><Link to="/">Return to Explore</Link></Button>
+  </div>;
 }
 
 function TopBar() {
@@ -161,13 +176,7 @@ function AppContent() {
             <Route path="/trends" element={lazyPage(Trends, "Opening trends…")} />
             <Route path="/insights" element={lazyPage(Insights, "Opening insights…")} />
             <Route path="/admin" element={lazyPage(Admin, "Opening administration…")} />
-            <Route path="*" element={
-              <div className="mx-auto max-w-xl px-4 py-16 text-center">
-                <h1 className="page-title">Page not found</h1>
-                <p className="mt-2 text-muted-foreground">This page is not available.</p>
-                <Button asChild className="mt-6"><Link to="/">Return to Explore</Link></Button>
-              </div>
-            } />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
         {!bare && <footer className="border-t px-4 py-3 text-sm text-muted-foreground md:px-6">

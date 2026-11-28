@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, CircleAlert, Info, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, CircleAlert, Info, Plus, X } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,24 @@ const AMENITIES = [
 const signed = (value, text) => `${value >= 0 ? "+" : "−"}${text(Math.abs(value))}`;
 const metres = (value) => `${recorded(Math.round(value))} m`;
 const nearest = (key) => (item) => item.proximity.summary[key].nearest_distance_metres;
+// A value's difference from the reference (the first sale), read like a share price: an arrow and the
+// percentage, green when it is the better direction for this measure (lower
+// prices and distances, more space and lease) and red when worse.
+function Change({ measure, value, reference, className }) {
+  const difference = value - reference;
+  const text = `${measure.delta(difference)} vs reference`;
+  if (difference === 0) return <small className={cn("block text-xs text-muted-foreground", className)}><span>{text}</span></small>;
+  const better = measure.best === "min" ? difference < 0 : difference > 0;
+  const percent = reference ? Math.abs(difference / reference) * 100 : null;
+  const Arrow = difference > 0 ? ArrowUp : ArrowDown;
+  return <small className={cn("flex flex-wrap items-center gap-x-1 text-xs", better ? "text-success" : "text-destructive", className)}>
+    <Arrow className="size-3 shrink-0" aria-hidden="true" />
+    {percent != null && <span className="font-medium tabular-nums">{percent < 10 ? percent.toFixed(1) : Math.round(percent)}%</span>}
+    <span className="ml-1.5 text-muted-foreground">{text}</span>
+    <span className="sr-only">({better ? "better" : "worse"})</span>
+  </small>;
+}
+
 // Each measure in the At a glance table, with the record that earns its label.
 const GLANCE = [
   { label: "Resale price", value: (item) => item.sale.resale_price, format: money,
@@ -68,15 +86,14 @@ function GlanceTable({ items }) {
     ? [`Sale ${index + 1}: block coordinates are unavailable.`]
     : (item.proximity.notices || []).map((notice) => `Sale ${index + 1}: ${notice}`)));
   return <Card className="gap-0 p-5 max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:shadow-none" role="region" aria-label="Selected sale comparison">
-    <h2 className="card-title">At a glance</h2>
-    <p className="mt-1 text-xs text-muted-foreground">Differences use Sale 1 as the reference. Labels describe the records only.</p>
+    <h2 className="section-title">At a glance</h2>
+    <p className="mt-1 text-xs text-muted-foreground">Differences use the first sale as the reference. Labels describe the records only.</p>
     <div className="mt-4 overflow-x-auto max-md:hidden" tabIndex={0}>
       <table className="w-full border-collapse text-sm">
-        <thead><tr className="border-b">
-          <th scope="col" className="w-48 px-2 py-2 text-left align-top text-xs font-normal text-muted-foreground">Measure</th>
-          {items.map((item, index) => <th scope="col" key={item.sale.resale_id} className="min-w-40 px-2 py-2 text-left align-top font-normal">
-            <span className="block font-medium">Sale {index + 1}</span>
-            <span className="block truncate text-xs text-muted-foreground">{address(item.block)}</span>
+        <thead><tr className="border-b-2">
+          <th scope="col" className="w-48 py-2 pr-2 text-left align-top text-base font-semibold text-foreground">Measure</th>
+          {items.map((item) => <th scope="col" key={item.sale.resale_id} className="min-w-40 px-2 py-2 text-left align-top font-normal">
+            <SaleHeading item={item} />
           </th>)}
         </tr></thead>
         <tbody>
@@ -84,16 +101,16 @@ function GlanceTable({ items }) {
             const values = items.map(measure.value).map((value) => (value == null ? null : Number(value)));
             const shown = values.filter((value) => value != null);
             const best = items.length > 1 && shown.length > 0 ? Math[measure.best](...shown) : null;
-            return <tr key={measure.label} className="border-b align-top last:border-b-0">
-              <th scope="row" className="px-2 py-3.5 text-left font-normal text-muted-foreground">{measure.label}</th>
+            return <tr key={measure.label} className="border-b-2 align-top last:border-b-0">
+              <th scope="row" className="py-3.5 pr-2 text-left text-base font-semibold text-foreground">{measure.label}</th>
               {values.map((value, index) => <td key={index} className="px-2 py-3.5">
-                {value == null ? <span>Not recorded</span> : <>
+                {value == null ? <span className="text-muted-foreground/60">Not recorded</span> : <>
                   <span className="flex flex-wrap items-center gap-1.5">
                     <span>{measure.format(value)}</span>
                     {value === best && <Badge variant="brand">{measure.badge}</Badge>}
                   </span>
-                  <small className="block text-xs text-muted-foreground">{index === 0 ? "Reference"
-                    : values[0] != null ? `${measure.delta(value - values[0])} vs Sale 1` : ""}</small>
+                  {index === 0 ? <small className="block text-xs text-muted-foreground">Reference</small>
+                    : values[0] != null && <Change measure={measure} value={value} reference={values[0]} />}
                 </>}
               </td>)}
             </tr>;
@@ -107,17 +124,16 @@ function GlanceTable({ items }) {
         const shown = values.filter((value) => value != null);
         const best = items.length > 1 && shown.length > 0 ? Math[measure.best](...shown) : null;
         return <section key={measure.label} className="rounded-lg border p-3" aria-label={measure.label}>
-          <h3 className="text-xs text-muted-foreground">{measure.label}</h3>
-          <ul className="mt-2 grid gap-2.5">{items.map((item, index) => <li key={item.sale.resale_id}
-            className="flex items-start justify-between gap-3 text-sm">
-            <span className="min-w-0"><span className="block font-medium">Sale {index + 1}</span>
-              <span className="block truncate text-xs text-muted-foreground">{address(item.block)}</span></span>
+          <h3 className="text-sm font-semibold text-foreground">{measure.label}</h3>
+          <ul className="mt-2 divide-y-[3px]">{items.map((item, index) => <li key={item.sale.resale_id}
+            className="flex items-start justify-between gap-3 py-2.5 text-sm first:pt-0 last:pb-0">
+            <span className="min-w-0"><SaleHeading item={item} compact /></span>
             <span className="text-right">
               <span className="flex items-center justify-end gap-1.5">
                 {values[index] != null && values[index] === best && <Badge variant="brand">{measure.badge}</Badge>}
-                {values[index] == null ? "Not recorded" : measure.format(values[index])}</span>
-              {values[index] != null && <small className="block text-xs text-muted-foreground">{index === 0 ? "Reference"
-                : values[0] != null ? `${measure.delta(values[index] - values[0])} vs Sale 1` : ""}</small>}
+                {values[index] == null ? <span className="text-muted-foreground/60">Not recorded</span> : measure.format(values[index])}</span>
+              {values[index] != null && (index === 0 ? <small className="block text-xs text-muted-foreground">Reference</small>
+                : values[0] != null && <Change measure={measure} value={values[index]} reference={values[0]} className="justify-end text-right" />)}
             </span>
           </li>)}</ul>
         </section>;
@@ -141,20 +157,37 @@ function Facts({ title, rows }) {
   </div>;
 }
 
+function storeyRange(sale) {
+  return sale.storey_lower == null || sale.storey_upper == null ? "Not recorded"
+    : `${String(sale.storey_lower).padStart(2, "0")}–${String(sale.storey_upper).padStart(2, "0")}`;
+}
+
+// A sale's address in At a glance, with its month and storeys, which tell
+// apart two sales from the same block.
+function SaleHeading({ item, compact = false }) {
+  const { sale } = item;
+  const storeys = sale.storey_lower == null || sale.storey_upper == null ? null : `Storey ${storeyRange(sale)}`;
+  return <>
+    <span className={cn("block truncate font-semibold text-foreground", compact ? "text-sm" : "text-base")}>{address(item.block)}</span>
+    <span className="block truncate text-xs text-muted-foreground">
+      {[saleMonth(sale.registration_month), storeys].filter(Boolean).join(" · ")}</span>
+  </>;
+}
+
 // One selected sale: its facts, its block and the amenities around it.
 function SaleCard({ item, position, remove, radius }) {
   const { sale, block, property } = item;
   const [moreOpen, setMoreOpen] = useState(false);
-  const storeys = sale.storey_lower == null || sale.storey_upper == null ? "Not recorded"
-    : `${String(sale.storey_lower).padStart(2, "0")}–${String(sale.storey_upper).padStart(2, "0")}`;
+  const storeys = storeyRange(sale);
   return <Card className="gap-0 p-4" role="region" aria-label={`Sale ${position} · #${sale.resale_id}`}>
     <div className="flex items-center justify-between gap-2">
       <span className="eyebrow">Sale {position}</span>
-      <Button type="button" variant="ghost" size="icon-xs" onClick={() => remove(sale.resale_id)}
-        aria-label={`Remove sale #${sale.resale_id} from comparison`}><X aria-hidden="true" /></Button>
+      {/* Pulled right so the × lines up with the values below it. */}
+      <Button type="button" variant="ghost" size="icon-sm" className="-my-1 -mr-2.5" onClick={() => remove(sale.resale_id)}
+        aria-label={`Remove sale #${sale.resale_id} from comparison`}><X className="size-5" aria-hidden="true" /></Button>
     </div>
     <h3 className="mt-2 text-2xl font-semibold">
-      <Link className="underline underline-offset-3 hover:no-underline"
+      <Link className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         to={`/sales/${sale.resale_id}?${new URLSearchParams({ from: "/compare" })}`}>{address(block)}</Link></h3>
     <p className="text-xs text-muted-foreground">{block.town || "Town not recorded"} · {saleMonth(sale.registration_month)}</p>
     <strong className="price mt-3 block text-sm">{money(sale.resale_price)}</strong>
@@ -208,7 +241,7 @@ export default function Compare() {
   const idsKey = ids.join(",");
 
   useEffect(() => {
-    document.title = "Compare past HDB sales · HDBMS";
+    document.title = "Compare Past HDB Sales · HDBMS";
   }, []);
 
   // A shared link (/compare?ids=4,1,2) replaces the current selection once.
