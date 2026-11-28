@@ -56,6 +56,15 @@ counts side by side for two selected sales. Screenshots are
 [Sale Detail, dark](screenshots/accessibility-sale-dark.jpg), and
 [Compare, light](screenshots/accessibility-compare-light.jpg).
 
+The source distribution archive contains 183 tracked files and passed its ZIP
+CRC check. Its manifest contains the Quick Start
+inputs (`README.md`, `.env.example`, `compose.yaml`, `start.cmd`, Python package
+and dependency files, frontend package and launcher files, all tracked
+datasets, and `prepared_coordinates.json`). It excludes `AGENTS.md`,
+`.agents/`, `.claude/`, `docs/briefs/`, `.env`, `.venv/`, `node_modules/`, and
+`frontend/dist/`. This manifest check does not replace an independent user
+unpacking and following the Quick Start on another machine.
+
 ## Final submission-readiness check (28 November 2026)
 
 This check used `feat/final_refinement` at `2f474ac`, including the README
