@@ -83,7 +83,8 @@ directory with one PowerShell command:
 ```
 
 This starts the Docker databases, Flask API, and React development server in
-one terminal. It uses the project's `.venv` Python automatically. Press Ctrl+C
+one terminal and opens the website in your default browser. It uses the
+project's `.venv` Python automatically. Press Ctrl+C
 to stop Flask and React; Docker keeps the imported data and can stay running.
 If the website is already running, stop that terminal first so ports 5000 and
 5173 are free.

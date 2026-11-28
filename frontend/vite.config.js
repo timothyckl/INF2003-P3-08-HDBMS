@@ -11,6 +11,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    open: process.env.HDBMS_OPEN_BROWSER === "1",
     proxy: { "/api": "http://127.0.0.1:5000" },
   },
   // Some tests wait up to 10 s for an element, so each test gets 15 s in all.

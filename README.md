@@ -56,8 +56,9 @@ locations. `audit` checks the imported data against the source files and
 reports any difference. With the supplied data, it ends with
 `53/53 checks passed`.
 
-On Windows, run `.\start.cmd` from the project directory. On macOS or Linux,
-run `npm --prefix frontend start`. Open <http://127.0.0.1:5173> and choose
+On Windows, run `.\start.cmd` from the project directory. It opens the app in
+your default browser when React is ready. On macOS or Linux, run
+`npm --prefix frontend start` and open <http://127.0.0.1:5173>. Choose
 **Explore**. Viewing needs no login. The [user manual](docs/user_manual.md)
 explains each page. The sections below explain the setup, stored data, and
 maintenance commands in more detail.
@@ -132,9 +133,10 @@ An unchanged, completed import is skipped when you run it again.
 Do not commit `.env`. The repository contains only `.env.example`.
 
 Run `npm --prefix frontend ci` again only after a dependency change.
-`start.cmd` runs `docker compose up -d --wait` and then uses the existing
-frontend launcher. The launcher runs Flask with the Python in the project's
-`.venv`, so the environment does not need to be active; without a `.venv`, it
+`start.cmd` runs `docker compose up -d --wait`, starts the frontend launcher,
+and opens the website in the default browser. The launcher runs Flask with
+the Python in the project's `.venv`, so the environment does not need to be
+active; without a `.venv`, it
 uses `python`
 (`python3` on macOS and Linux). It shows both servers' output, labelled `api`
 and `web`; press Ctrl+C to stop both. To run them separately instead, start Flask with
