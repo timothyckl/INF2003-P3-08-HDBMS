@@ -85,7 +85,6 @@ to identify the missing service or data.
 │   │   ├── models/           Data models and SQLAlchemy mappings
 │   │   └── services/         Application rules and analysis logic
 │   └── tests/                Automated tests
-├── AGENTS.md                 Project rules and development commands
 └── requirements.txt          Python dependencies
 ```
 

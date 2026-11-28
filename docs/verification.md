@@ -36,8 +36,10 @@ the audit passed 53/53. Explore transactions, Map, Nearby, and two-sale
 Compare API requests returned HTTP 200; Nearby and both Compare items included
 the accessibility result. The fixed-port `start.cmd` was not launched from
 this extracted copy because the existing local app occupied ports 5000 and
-5173. A separate person has not yet performed the walkthrough on another
-machine.
+5173. On 28 November 2026, two team members each installed a fresh copy of
+`main` on their own machine by following the README Quick Start. `start.cmd`
+served the app on both machines, as recorded in the final report's Section 5
+and Table G1.
 
 The [retaken Compare screenshot](screenshots/accessibility-compare-light.jpg)
 shows the two properties, their Nearby figures, and their cumulative counts
@@ -102,8 +104,7 @@ inputs (`README.md`, `.env.example`, `compose.yaml`, `start.cmd`, Python package
 and dependency files, frontend package and launcher files, all tracked
 datasets, and `prepared_coordinates.json`). It excludes `AGENTS.md`,
 `.agents/`, `.claude/`, `docs/briefs/`, `.env`, `.venv/`, `node_modules/`, and
-`frontend/dist/`. This manifest check does not replace an independent user
-unpacking and following the Quick Start on another machine.
+`frontend/dist/`. The independent Quick Start checks are recorded above.
 
 ## Earlier submission-readiness check (28 November 2026)
 
@@ -142,8 +143,7 @@ archive excludes `.env`, `.venv`, `node_modules`, `frontend/dist`,
 `AGENTS.md`, `.agents`, `.claude`, and `docs/briefs`. Those exclusions do not
 remove any input named by the documented Quick Start. This archive is the
 source package; the final report, slides, and video are separate submission
-items. An independent first-time user has not yet followed the archive's
-Quick Start on a separate machine.
+items. The later two-machine Quick Start checks are recorded above.
 
 ## Safe checks
 
@@ -273,7 +273,7 @@ internet access.
 | Priority | Status after review | Remaining limit |
 |---|---|---|
 | Complete installation | Resolved for supplied datasets. Two empty-database rehearsals restored coordinates without OneMap and exercised the four geospatial workflows. | Base-map tiles need internet. New source files need new coordinate preparation. |
-| Final report evidence | Technical evidence is collected in [report evidence](reports/final_report_evidence.md). | The team is preparing the final report, slides, and video separately. |
+| Final report evidence | Technical evidence is collected in [report evidence](reports/final_report_evidence.md). | The final report, slides, and video are submitted separately. |
 | Analytical reliability | Existing tests, SQL review, sample rules, coverage, and a controlled example support exploratory results. | The analysis does not control every confounder or establish causation. |
 | SQL versus NoSQL comparison | Same 742 points, matching answers, shared sphere radius, and index plans were checked. A separate PostGIS run checked an indexed spatial alternative. | Timings describe this small local workload, not general database rankings. |
 | Integrity, consistency, security, recovery | The isolated write tests, 53-check audit, constraints, validation, session checks, and documented rebuild path passed review. The rollback test also triggers a foreign-key failure and checks that its earlier insert disappears. | A failed station-summary refresh needs operator recovery; one local database account and plain admin password comparison remain within demo scope. |
