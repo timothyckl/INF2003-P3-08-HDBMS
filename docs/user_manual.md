@@ -8,6 +8,19 @@ distances from one school, MRT station, or hawker centre. A signed-in
 administrator can also create, read, update, and delete the source records.
 The React interface uses a Flask API backed by PostgreSQL and MongoDB.
 
+For the shortest path to a running app, follow the
+[README Quick Start](../README.md#quick-start). This manual explains setup
+details and how to use each page after the app starts.
+
+Find the task you need:
+
+- [Explore Past Sales](#explore-past-sales): Find and inspect a sale.
+- [Use the Map](#use-the-map): See blocks and nearby places.
+- [Compare Sales](#compare-sales): View up to four sales side by side.
+- [Review Trends](#review-trends) and
+  [Review Amenity Insights](#review-amenity-insights): Examine historical patterns.
+- [Manage Source Records](#manage-source-records): Use administrator tools.
+
 ## Start on a Local Computer
 
 The repository's resale CSV and the project database include the restored
@@ -37,6 +50,8 @@ Install the frontend dependencies once from the repository directory with
 If `.env` does not already exist, copy `.env.example` to `.env` before starting
 Docker. Keep an existing `.env` rather than replacing its settings. On Windows,
 run `Copy-Item .env.example .env` to make the first copy.
+Set a private `ADMIN_PASSWORD` in `.env` before you use Administration.
+The supplied coordinates need no OneMap account or API key.
 
 ```powershell
 docker compose up -d --wait
@@ -52,8 +67,7 @@ file command if needed. Run the remaining commands in the same order. Existing D
 volumes retain imported records; the import command skips completed snapshots.
 The audit reads the five source datasets and databases without changing them.
 
-Edit `.env` before using Administration. Set a private `ADMIN_PASSWORD`;
-there is no default password. `ADMIN_USERNAME` defaults to `admin`.
+There is no default administrator password. `ADMIN_USERNAME` defaults to `admin`.
 `DB_PASSWORD` has the local Docker default shown in `.env.example`. Keep `.env`
 private. The bundled `datasets/prepared_coordinates.json` restores mapped and
 unresolved HDB block and school locations without a OneMap account. It is
@@ -88,6 +102,12 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. The React
 development server forwards `/api` requests to Flask.
+
+For a first visit, open **Explore** and make sure that past sales appear.
+Choose a sale address to open its details, then use **Back to results** to
+return to the same search. Open **Map** in Explore to see the mapped blocks
+and amenities. Open **Trends** or **Insights** from the sidebar to review
+historical patterns. These pages do not need an administrator sign-in.
 
 The sidebar on the left opens Explore, Compare, Trends, Insights and, at the
 bottom, the administrator sign-in. The panel button at the top hides or shows

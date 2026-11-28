@@ -6,6 +6,67 @@ The project examines this question:
 
 > How are HDB resale prices associated with property characteristics, time, location, and access to neighbourhood amenities?
 
+## Quick Start
+
+Install Python 3.11 or newer, Node.js 22.12 or newer, and Docker with Docker
+Compose. Run the commands from the project directory. Docker must be running.
+The supplied coordinates need no OneMap account or API key.
+
+On Windows PowerShell, prepare Python and the frontend. If `.env` already
+exists, keep it and skip the last command:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python --version
+python -m pip install -e .
+npm --prefix frontend ci
+Copy-Item .env.example .env
+```
+
+The version command must show Python 3.11 or newer. Edit `.env` and set a
+private `ADMIN_PASSWORD` before using Administration. Keep `.env` private.
+
+On macOS or Linux, prepare Python and the frontend. If `.env` already exists,
+keep it and skip the last command:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python --version
+python -m pip install -e .
+npm --prefix frontend ci
+cp .env.example .env
+```
+
+Edit `.env` and set `ADMIN_PASSWORD`. Run these database commands in order on
+either system:
+
+```sh
+docker compose up -d --wait
+python -m hdbms.cli setup
+python -m hdbms.cli import
+python -m hdbms.cli restore-coordinates
+python -m hdbms.cli audit
+```
+
+`setup` creates database tables, indexes, and views. `import` loads the five
+source datasets. `restore-coordinates` adds the supplied block and school
+locations. `audit` checks the imported data against the source files and
+reports any difference. With the supplied data, it ends with
+`53/53 checks passed`.
+
+On Windows, run `.\start.cmd` from the project directory. On macOS or Linux,
+run `npm --prefix frontend start`. Open <http://127.0.0.1:5173> and choose
+**Explore**. Viewing needs no login. The [user manual](docs/user_manual.md)
+explains each page. The sections below explain the setup, stored data, and
+maintenance commands in more detail.
+
+For a first-run check, make sure that Explore lists sales and that opening a
+sale shows its details. If either step fails, use
+[If Something Is Unavailable](docs/user_manual.md#if-something-is-unavailable)
+to identify the missing service or data.
+
 ## Project Structure
 
 ```text
@@ -53,49 +114,13 @@ source files directly.
 | `HawkerCentresGEOJSON.geojson` | [Hawker Centres (GEOJSON), NEA](https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view) |
 | `LTAMRTStationExitGEOJSON.geojson` | [LTA MRT Station Exit (GEOJSON), LTA](https://data.gov.sg/datasets/d_b39d3a0871985372d7e1637193335da5/view) |
 
-## Run locally
+## Configuration and startup details
 
-The [user manual](docs/user_manual.md) explains setup and the main workflows.
-The [2022 transaction correction](docs/2022_transaction_correction.md)
-documents the restored year and its recovery procedure. The corrected CSV and
-project database each have 240,807 sales. The
-[HDB geocoding correction](docs/hdb_geocoding_correction.md) records 23
-verified coordinates and their pinned evidence. The project database maps
-240,770 sales; block 11297 remains unresolved. The
-[data-quality audit](docs/data_quality_audit.md) explains the 53 checks.
-The setup and import commands below also work for a fresh, empty database.
-Imports skip an unchanged, completed snapshot.
-
-Requires Python 3.11+ and Docker Compose. From the project directory on
-Windows PowerShell:
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python --version
-python -m pip install -e .
-```
-
-The version command must show Python 3.11 or newer. The Windows `py -3`
-launcher selects the newest installed Python 3 version. If that version is
-older, install Python 3.11 or newer before continuing. If `py` is unavailable,
-use a `python` command that points to a compatible version.
-
-On macOS or Linux:
-
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e .
-```
-
-If `.env` does not exist, copy `.env.example` to `.env`. Set a private
-`ADMIN_PASSWORD` before using Administration. The database values use local
-defaults. The bundled prepared coordinates make OneMap registration unnecessary
-for the supplied datasets. `ONEMAP_API_KEY` is needed only to refresh locations
-from OneMap after a source-data change.
-
-### Configuration
+On Windows, `py -3` selects the newest installed Python 3 version. If it
+selects a version below 3.11, install a newer version first. If `py` is
+unavailable, use a `python` command that points to Python 3.11 or newer.
+The database commands in Quick Start work on a fresh, empty database.
+An unchanged, completed import is skipped when you run it again.
 
 | Setting | Purpose | Local default |
 |---|---|---|
@@ -105,57 +130,6 @@ from OneMap after a source-data change.
 | `ONEMAP_API_KEY` | OneMap token for coordinate preparation | Empty |
 
 Do not commit `.env`. The repository contains only `.env.example`.
-
-```sh
-docker compose up -d --wait
-python -m hdbms.cli setup
-python -m hdbms.cli import
-python -m hdbms.cli restore-coordinates
-python -m hdbms.cli audit
-```
-
-Run the same commands in Windows PowerShell after you activate `.venv`.
-`setup` also creates three read-only SQL views: `block_address` (each HDB
-block with its street and town), `sale_details` (each resale sale with its
-address, property information and price per m²; searches, Compare, Trends
-and the map read it) and `school_profile` (each school with its location
-and map coordinate). They store no data. Run `setup` again on an existing
-database to add them; it changes no records. The views' SQL is in the
-[normalisation ERDs](docs/erds/normalisation_erd.md#views).
-`restore-coordinates` checks the three relational source-file checksums and
-every block and school identity before writing any point. It restores matched
-and unresolved statuses in one PostgreSQL transaction. Rerunning it changes
-nothing; if existing coordinates differ, it refuses to overwrite them. The
-source check accepts equivalent LF and CRLF line endings in a downloaded ZIP
-or Git checkout. Import ledgers retain byte-for-byte source checksums, so use
-the same dataset copy for import and subsequent source audits. The
-bundled snapshot has 13,693 rows. With the supplied data it restores 13,351
-matched blocks and all 335 school locations; seven blocks remain unresolved.
-Run `python -m hdbms.cli geocode` only to prepare coordinates from a changed
-source dataset with your own OneMap key. After fresh geocoding, run
-`python -m hdbms.cli geocode-verified` to review the pinned 24-block evidence.
-The command expects the original 24 ambiguous sold blocks. It rejects a
-different baseline, including the project database after its successful
-correction. The correction record explains the guarded application command.
-To export a new complete snapshot after preparation, run
-`python -m hdbms.cli export-coordinates --output path/to/new-snapshot.json`.
-The export command refuses an existing output file.
-
-To use the React application, install Node.js 22.12 or newer (an
-even-numbered release such as 22 or 24). Install frontend dependencies once
-from the repository root with `npm --prefix frontend ci`. After the one-time
-installation, start the databases, Flask, and React on Windows PowerShell:
-
-```powershell
-.\start.cmd
-```
-
-On macOS or Linux, start Docker and both servers with:
-
-```sh
-docker compose up -d --wait
-npm --prefix frontend start
-```
 
 Run `npm --prefix frontend ci` again only after a dependency change.
 `start.cmd` runs `docker compose up -d --wait` and then uses the existing
@@ -167,13 +141,50 @@ and `web`; press Ctrl+C to stop both. To run them separately instead, start Flas
 `flask --app hdbms.api:create_app run --host 127.0.0.1 --port 5000` and React
 with `npm run dev` in `frontend/`.
 
-Open `http://127.0.0.1:5173`. Vite forwards `/api` requests to Flask on port
-5000. Keep Docker running. Explore, Compare, Trends, Insights, and
-Admin are available in React.
+Vite forwards `/api` requests to Flask on port 5000. Keep Docker running.
 Viewing needs no login. Sign in under **Admin** with the username and password
-configured in `.env` when record maintenance is needed.
+from `.env` when you need to change records.
 
-### API
+## Data preparation and corrections
+
+The [2022 transaction correction](docs/2022_transaction_correction.md)
+documents the restored year and its recovery procedure. The corrected CSV and
+project database each have 240,807 sales. The
+[HDB geocoding correction](docs/hdb_geocoding_correction.md) records 23
+verified coordinates and their pinned evidence. The project database maps
+240,770 sales; block 11297 remains unresolved. The
+[data-quality audit](docs/data_quality_audit.md) explains the 53 checks.
+
+`setup` also creates three read-only SQL views: `block_address` (each HDB
+block with its street and town), `sale_details` (each resale sale with its
+address, property information and price per m²; searches, Compare, Trends
+and the map read it) and `school_profile` (each school with its location
+and map coordinate). They store no data. Run `setup` again on an existing
+database to add them; it changes no records. The views' SQL is in the
+[normalisation ERDs](docs/erds/normalisation_erd.md#views).
+
+`restore-coordinates` checks the three relational source-file checksums and
+every block and school identity before writing any point. It restores matched
+and unresolved statuses in one PostgreSQL transaction. Rerunning it changes
+nothing; if existing coordinates differ, it refuses to overwrite them. The
+source check accepts equivalent LF and CRLF line endings in a downloaded ZIP
+or Git checkout. Import ledgers retain byte-for-byte source checksums, so use
+the same dataset copy for import and subsequent source audits. The
+bundled snapshot has 13,693 rows. With the supplied data it restores 13,351
+matched blocks and all 335 school locations; seven blocks remain unresolved.
+
+The bundled prepared coordinates make OneMap registration unnecessary for the
+supplied datasets. Run `python -m hdbms.cli geocode` only to prepare coordinates
+from a changed source dataset with your own `ONEMAP_API_KEY`. After fresh
+geocoding, run `python -m hdbms.cli geocode-verified` to review the pinned
+24-block evidence. The command expects the original 24 ambiguous sold blocks.
+It rejects a different baseline, including the project database after its
+successful correction. The correction record explains the guarded application
+command. To export a new complete snapshot after preparation, run
+`python -m hdbms.cli export-coordinates --output path/to/new-snapshot.json`.
+The export command refuses an existing output file.
+
+## API reference
 
 Every path starts with `/api`. "Sale filters" means `q` (search words),
 `town`, `flat_type`, `flat_model`, `street_name`, `month_from`, `month_to`,
@@ -294,7 +305,7 @@ a long random value if sessions must survive a Flask restart; otherwise Flask
 generates a new key at startup. Set `HDBMS_COOKIE_SECURE=1` when serving over
 HTTPS. Do not expose the local development servers to the public Internet.
 
-### Stored data
+## Stored data
 
 Docker stores PostgreSQL and MongoDB data in named volumes. Imported records
 and prepared coordinates remain after an application restart, container
