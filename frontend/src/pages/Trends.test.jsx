@@ -132,6 +132,10 @@ test("exact figures list the latest six months first and can show them all", asy
   expect(screen.getByText("Showing the latest 6 of 8 months")).toBeTruthy();
   // The latest month's change from the month before sits beside the latest median.
   expect(within(screen.getByRole("group", { name: "Trend summary" })).getByText("+2.5%")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Show all 8 months" }));
+  // The period list reaches further back, or shows every month.
+  fireEvent.change(screen.getByLabelText("Months shown"), { target: { value: "all" } });
   expect(monthNames().length).toBe(8);
+  expect(screen.queryByText(/Showing the latest/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Months shown"), { target: { value: "6" } });
+  expect(monthNames().length).toBe(6);
 });

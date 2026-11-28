@@ -156,6 +156,9 @@ test("selects an autocomplete choice and explains the observed result", async ()
   const table = await screen.findByRole("table", {}, { timeout: 10000 });
   expect(window.location.search).toBe("?place=YISHUN+MRT+STATION&kind=MRT+station");
   expect(screen.getByRole("heading", { name: "Yishun MRT Station" })).toBeTruthy();
+  // View on map opens this station's details on the map.
+  expect(screen.getByRole("link", { name: "View on map" }).getAttribute("href"))
+    .toBe("/?q=Yishun+MRT+Station&view=map&map_place=mrt_exits%3AYISHUN+MRT+STATION");
   expect(screen.getByRole("region", { name: "Prices by distance chart" })).toBeTruthy();
   const coverage = screen.getByRole("group", { name: "Insight coverage summary" });
   expect(within(coverage).getByText("98.33%")).toBeTruthy();

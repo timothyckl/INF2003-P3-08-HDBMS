@@ -101,9 +101,6 @@ test("matching map uses all transaction filters without search pagination", asyn
   }
 });
 
-// The layer list shows how many places each layer has on the map.
-const layerCount = (name) => screen.getByRole("checkbox", { name }).closest("label").textContent.replace(name, "");
-
 test("amenities are limited to the chosen distance around shown blocks", async () => {
   mockApi();
   window.history.replaceState({}, "", "/?view=map");
@@ -118,13 +115,13 @@ test("amenities are limited to the chosen distance around shown blocks", async (
 
   fireEvent.change(radius, { target: { value: "8" } });
   expect(radius.selectedOptions[0].textContent).toBe("2 km of shown blocks");
-  expect([layerCount("Schools"), layerCount("Hawker centres")]).toEqual(["1", "1"]);
   expect(screen.getByText("schools: 1")).toBeTruthy();
   expect(screen.getByText("hawker_centres: 1")).toBeTruthy();
 
   fireEvent.change(radius, { target: { value: "0" } });
   expect(radius.selectedOptions[0].textContent).toBe("100 m of shown blocks");
-  expect([layerCount("Schools"), layerCount("Hawker centres")]).toEqual(["1", "0"]);
+  expect(screen.getByText("schools: 1")).toBeTruthy();
+  expect(screen.getByText("hawker_centres: 0")).toBeTruthy();
 });
 
 test("a search starts the amenity radius at 2 km", async () => {
@@ -157,6 +154,33 @@ test("amenity details show the nearest amenities", async () => {
   const hawker = await screen.findByRole("region", { name: "Selected map location" });
   expect(within(hawker).getByRole("heading", { name: "Near Hawker" })).toBeTruthy();
   expect(within(hawker).getByRole("button", { name: "Test School" })).toBeTruthy();
+});
+
+test("a place opened from Insights shows its details on the map", async () => {
+  mockApi();
+  window.history.replaceState({}, "", "/?view=map&map_place=hawker_centres%3ATest+Hawker");
+  render(<BrowserRouter><App /></BrowserRouter>);
+  const panel = await screen.findByRole("region", { name: "Selected map location" });
+  expect(within(panel).getByRole("heading", { name: "Test Hawker" })).toBeTruthy();
+  // Choosing something else replaces it.
+  fireEvent.click(screen.getByRole("button", { name: "Select mapped school" }));
+  expect(within(await screen.findByRole("region", { name: "Selected map location" }))
+    .getByRole("heading", { name: "Test School" })).toBeTruthy();
+  expect(window.location.search).toContain("map_place=schools%3ATEST+SCHOOL");
+});
+
+test("a chosen amenity is still shown after switching to Results and back", async () => {
+  mockApi();
+  window.history.replaceState({}, "", "/?view=map");
+  render(<BrowserRouter><App /></BrowserRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "Select mapped school" }));
+  expect(await screen.findByRole("region", { name: "Selected map location" })).toBeTruthy();
+  const views = within(screen.getByRole("group", { name: "Explore view" }));
+  fireEvent.click(views.getByRole("button", { name: "Results" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Selected map location" })).toBeNull());
+  fireEvent.click(views.getByRole("button", { name: "Map" }));
+  const panel = await screen.findByRole("region", { name: "Selected map location" });
+  expect(within(panel).getByRole("heading", { name: "Test School" })).toBeTruthy();
 });
 
 test("all-caps source names are title-cased without breaking acronyms", () => {

@@ -114,7 +114,7 @@ export function SelectionBar() {
   }
   return (
     <aside aria-label="Selected past sales"
-      className="sticky bottom-0 z-20 flex w-full items-center gap-3 border-t bg-background px-4 py-3 md:bottom-4 md:mx-auto md:mb-4 md:w-[calc(100%-2rem)] md:max-w-4xl md:rounded-xl md:border md:p-2 md:pl-4 md:shadow-lg">
+      className="sticky bottom-0 z-20 flex w-full cursor-default items-center gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur-md md:bottom-4 md:mx-auto md:mb-4 md:w-[calc(100%-2rem)] md:max-w-4xl md:rounded-xl md:border md:p-2 md:pl-4 md:shadow-lg">
       <p className="flex shrink-0 flex-col text-sm leading-tight">
         <span className="text-xs text-muted-foreground">Selected for comparison</span>
         <span><strong className="font-medium">{ids.length} of 4</strong> sales</span>
@@ -122,14 +122,16 @@ export function SelectionBar() {
       <Separator orientation="vertical" className="hidden h-8 md:block" />
       <ol className="hidden min-w-0 flex-1 flex-wrap gap-1.5 md:flex">
         {ids.map((id) => (
-          <li key={id} className="flex min-w-0 items-center gap-1 rounded-md bg-secondary py-1 pr-1 pl-2.5 text-xs">
-            <span className="truncate">
-              {labels[id]
-                ? <><span>{labels[id].address}</span> <small className="text-muted-foreground">· {labels[id].month}</small></>
-                : <span>Sale #{id}</span>}
-            </span>
-            <Button type="button" variant="ghost" size="icon-xs" onClick={() => remove(id)}
-              aria-label={`Remove ${saleName(labels, id)}`}>
+          <li key={id} className="flex min-w-0">
+            {/* The whole chip removes the sale, not only its ×. */}
+            <Button type="button" variant="secondary" size="xs" onClick={() => remove(id)}
+              aria-label={`Remove ${saleName(labels, id)}`} title="Remove from comparison"
+              className="h-auto min-w-0 gap-1.5 py-1 pr-1.5 pl-2.5 font-normal hover:bg-accent">
+              <span className="truncate">
+                {labels[id]
+                  ? <><span>{labels[id].address}</span> <small className="text-muted-foreground">· {labels[id].month}</small></>
+                  : <span>Sale #{id}</span>}
+              </span>
               <X aria-hidden="true" />
             </Button>
           </li>

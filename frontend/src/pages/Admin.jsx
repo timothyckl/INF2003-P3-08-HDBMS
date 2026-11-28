@@ -11,6 +11,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { Loading, Nothing, Problem } from "@/components/states";
+import { Collapse } from "@/components/collapse";
 import { ON_PILL, SlidingGroup } from "@/components/sliding-group";
 import { cn } from "@/lib/utils";
 import { getJson, sendJson } from "../api";
@@ -540,7 +541,7 @@ export default function Admin() {
                 onChange={(event) => setSearchInput(event.target.value)} placeholder={searchExample} />
             </label><Button type="submit" variant="outline" className="md:w-24">Search</Button>
           </form>
-          {sales && <>
+          {sales && <div className="grid">
             <div className="flex items-center gap-2">
               <Button type="button" variant="outline" className="flex-1 md:flex-none" aria-expanded={filtersOpen}
                 aria-controls="admin-sale-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
@@ -557,14 +558,14 @@ export default function Admin() {
                 {order === "desc" ? <ArrowDown aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
               </Button>
             </div>
-            <div id="admin-sale-filters" className="rounded-md border p-3" hidden={!filtersOpen}>
+            <Collapse id="admin-sale-filters" open={filtersOpen} spacing="pt-3.5" className="rounded-md border p-3">
               {options.kind === "loading" && <p role="status" className="text-sm text-muted-foreground">Loading filters…</p>}
               {options.kind === "error" && <div role="alert" className="flex items-center gap-2 text-sm"><p>Filters are unavailable.</p>
                 <Button type="button" variant="outline" size="sm" onClick={() => setOptionsRetry((value) => value + 1)}>Try again</Button></div>}
               {options.kind === "ready" && <TransactionFilters key={filters} params={new URLSearchParams(filters)}
                 options={options.data} onApply={applyFilters} onClear={() => applyFilters("")} />}
-            </div>
-          </>}
+            </Collapse>
+          </div>}
           {browse.kind === "loading" && <p role="status" className="text-sm text-muted-foreground">Loading records…</p>}
           {browse.kind === "error" && (invalidQuery && activeFilters > 0
             ? <div className="rounded-lg border border-dashed p-4 text-sm" role="alert"><h3 className="font-medium">Check your filters</h3>

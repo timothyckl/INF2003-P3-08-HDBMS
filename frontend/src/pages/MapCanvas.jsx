@@ -4,7 +4,8 @@ import { createRoot } from "react-dom/client";
 import { LngLatBounds, Map, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { MARKERS } from "../mapMarkers";
+import { cn } from "@/lib/utils";
+import { MAP_HEIGHT, MARKERS } from "../mapMarkers";
 
 setWorkerUrl(workerUrl);
 
@@ -20,6 +21,14 @@ const LAYERS = {
   mrt_exits: ["mrt-exits-points"],
   hawker_centres: ["hawker-centres-points"],
 };
+const POINT_LAYERS = Object.values(LAYERS).map((ids) => ids.at(-1));
+const KIND_OF_LAYER = Object.fromEntries(Object.entries(LAYERS).map(([kind, ids]) => [ids.at(-1), kind]));
+// Each marker's own id, so the hovered and selected ones can be found again.
+const FEATURE_KEY = { hdb_blocks: "block_id", schools: "school_id", mrt_exits: "source_id", hawker_centres: "source_id" };
+// A selected marker is a little bigger; hovering grows it a little more.
+const SELECTED_SIZE = 1.06;
+const HOVER_SIZE = 1.15;
+const GROW_MS = 150;
 
 // The base map's style and tiles come from the internet; the markers do not.
 // A failed request leaves the base map blank, so say why instead.
@@ -76,6 +85,33 @@ function addPoints(map, name, collection) {
   }, !blocks && map.getLayer("hdb-clusters") ? "hdb-clusters" : undefined);
 }
 
+// The hovered and selected markers are drawn again, larger, on a small layer
+// above the others. Redrawing two points each frame keeps the growth smooth.
+function showFocus(map, focus, visible) {
+  const features = [];
+  const { hover, selected } = focus;
+  const same = (a, b) => a && b && a.kind === b.kind && a.id === b.id;
+  if (selected && visible[selected.kind] && !same(selected, hover)) {
+    features.push({ type: "Feature", geometry: selected.geometry,
+      properties: { image: `marker-${selected.kind}`, size: SELECTED_SIZE } });
+  }
+  if (hover && visible[hover.kind]) {
+    features.push({ type: "Feature", geometry: hover.geometry,
+      properties: { image: `marker-${hover.kind}`, size: hover.size } });
+  }
+  const data = { type: "FeatureCollection", features };
+  if (map.getSource("focus")) {
+    map.getSource("focus").setData(data);
+    return;
+  }
+  map.addSource("focus", { type: "geojson", data });
+  map.addLayer({
+    id: "focus-points", type: "symbol", source: "focus",
+    layout: { "icon-image": ["get", "image"], "icon-size": ["get", "size"],
+      "icon-allow-overlap": true, "icon-ignore-placement": true },
+  });
+}
+
 function fitToPoints(map, layers, visible) {
   const bounds = new LngLatBounds();
   for (const name of Object.keys(LAYERS)) {
@@ -110,6 +146,8 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
   const onSelectRef = useRef(onSelect);
   const visibleRef = useRef(visible);
   const shownData = useRef({});
+  // hover: { kind, id, geometry, feature, size, rest, target }; selected: { kind, id, geometry }.
+  const focus = useRef({ hover: null, selected: null, frame: 0 });
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -126,7 +164,8 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
       });
       mapRef.current = map;
       map.on("error", () => setOffline(true));
-      map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+      // Top left: the selected place's details panel covers the top right.
+      map.addControl(new NavigationControl({ showCompass: false }), "top-left");
       map.on("load", () => {
         Promise.all(Object.keys(MARKERS).map((name) => addMarkerImage(map, name)))
           .then(() => setReady(true))
@@ -136,6 +175,7 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
       setFailed(true);
     }
     return () => {
+      cancelAnimationFrame(focus.current.frame);
       map?.remove();
       mapRef.current = null;
     };
@@ -155,8 +195,61 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
       else addPoints(map, name, data);
     }
     if (newSearch) fitToPoints(map, layers, visibleRef.current);
+    showFocus(map, focus.current, visibleRef.current);
+    map.moveLayer("focus-points");
     if (!map.__hdbmsHandlers) {
       map.__hdbmsHandlers = true;
+      const redraw = () => showFocus(map, focus.current, visibleRef.current);
+      // Eases the hovered marker towards its target size, then forgets it once shrunk.
+      const grow = () => {
+        const hover = focus.current.hover;
+        cancelAnimationFrame(focus.current.frame);
+        if (!hover) return redraw();
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        const from = hover.size;
+        const start = performance.now();
+        const step = (now) => {
+          const t = reduced ? 1 : Math.min(1, (now - start) / GROW_MS);
+          hover.size = from + (hover.target - from) * (1 - (1 - t) ** 2);
+          if (t === 1 && hover.target === hover.rest && focus.current.hover === hover) focus.current.hover = null;
+          redraw();
+          if (t < 1) focus.current.frame = requestAnimationFrame(step);
+        };
+        focus.current.frame = requestAnimationFrame(step);
+      };
+      map.on("mousemove", (event) => {
+        const ids = [...POINT_LAYERS, "focus-points"].filter((id) => map.getLayer(id));
+        const hits = map.queryRenderedFeatures(event.point, { layers: ids });
+        const current = focus.current.hover;
+        // Over the enlarged copy: still hovering the same marker.
+        if (hits[0]?.layer.id === "focus-points" && current && current.target === HOVER_SIZE) return;
+        const hit = hits.find((item) => item.layer.id !== "focus-points");
+        const kind = hit && KIND_OF_LAYER[hit.layer.id];
+        const id = kind && hit.properties[FEATURE_KEY[kind]];
+        if (current && kind === current.kind && id === current.id) {
+          if (current.target !== HOVER_SIZE) { current.target = HOVER_SIZE; grow(); }
+          return;
+        }
+        if (!hit) {
+          if (current && current.target !== current.rest) { current.target = current.rest; grow(); }
+          return;
+        }
+        const selected = focus.current.selected;
+        const rest = selected && selected.kind === kind && selected.id === id ? SELECTED_SIZE : 1;
+        focus.current.hover = { kind, id, geometry: hit.geometry, feature: hit, size: rest, rest, target: HOVER_SIZE };
+        grow();
+      });
+      map.on("mouseout", () => {
+        const current = focus.current.hover;
+        if (current) { current.target = current.rest; grow(); }
+      });
+      // The enlarged copy can be clicked like the marker it covers.
+      map.on("click", "focus-points", () => {
+        const current = focus.current.hover;
+        if (current) onSelectRef.current({ kind: current.kind, feature: current.feature });
+      });
+      map.on("mouseenter", "focus-points", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "focus-points", () => { map.getCanvas().style.cursor = ""; });
       map.on("click", "hdb-clusters", async (event) => {
         const feature = event.features?.[0];
         if (!feature) return;
@@ -185,11 +278,19 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible[name] ? "visible" : "none");
       }
     }
+    showFocus(map, focus.current, visible);
   }, [ready, layers, visible]);
 
   useEffect(() => {
     const coordinates = selected?.feature?.geometry?.coordinates;
     if (ready && coordinates) mapRef.current?.flyTo({ center: coordinates, zoom: 14, essential: true });
+    const chosen = selected?.feature
+      ? { kind: selected.kind, id: selected.feature.properties[FEATURE_KEY[selected.kind]], geometry: selected.feature.geometry }
+      : null;
+    focus.current.selected = chosen;
+    const hover = focus.current.hover;
+    if (hover) hover.rest = chosen && chosen.kind === hover.kind && chosen.id === hover.id ? SELECTED_SIZE : 1;
+    if (ready && mapRef.current) showFocus(mapRef.current, focus.current, visibleRef.current);
   }, [ready, selected]);
 
   useEffect(() => {
@@ -197,7 +298,7 @@ export default function MapCanvas({ layers, visible, selected, onSelect, ringRad
     if (ready && map) showRing(map, selected?.feature?.geometry?.coordinates, ringRadius);
   }, [ready, layers, selected, ringRadius]);
 
-  return <div className="relative h-[28rem] min-w-0 overflow-hidden rounded-xl border bg-muted lg:h-[36rem]">
+  return <div className={cn("relative min-w-0 overflow-hidden rounded-xl border bg-muted", MAP_HEIGHT)}>
     <div className="size-full" ref={container} aria-label="Map of HDB blocks and nearby amenities" />
     {failed
       ? <p className="absolute inset-x-3 bottom-3 z-[2] m-0 rounded-md border bg-background p-3 text-sm text-warning" role="alert">The interactive map could not start. Use block search to inspect available locations.</p>

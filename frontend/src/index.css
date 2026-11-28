@@ -47,12 +47,14 @@
   --sidebar-accent-foreground: #18181b;
   --sidebar-border: #e4e4e7;
   --sidebar-ring: #a1a1aa;
+  --shadow-lift: 0 14px 30px -14px rgb(0 0 0 / 0.25);
 }
 
 .dark {
   --background: #09090b;
   --foreground: #fafafa;
-  --card: #09090b;
+  /* One step lighter than the page, as in shadcn's dark theme (950 to 900). */
+  --card: #18181b;
   --card-foreground: #fafafa;
   --popover: #18181b;
   --popover-foreground: #fafafa;
@@ -91,6 +93,7 @@
   --sidebar-accent-foreground: #fafafa;
   --sidebar-border: #27272a;
   --sidebar-ring: #71717a;
+  --shadow-lift: 0 16px 32px -12px rgb(0 0 0 / 0.7);
 }
 
 @theme inline {
@@ -172,6 +175,48 @@
 @layer utilities {
   [class*="hover:bg-"]:hover {
     transition-duration: 250ms;
+  }
+
+  /* Fields and outline buttons brighten their border on hover. */
+  :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):hover:not(:focus-visible, :disabled),
+  [data-slot="button"][data-variant="outline"]:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+  }
+
+  /* A pressed button or select glows softly while held.
+     The filter bar's Town and Flat type boxes glow around their label too. */
+  [data-slot="button"]:active:not(:disabled),
+  [data-slot="native-select"][data-pressed]:not(:disabled),
+  [data-slot="bar-select"]:has([data-slot="native-select"][data-pressed]) {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 35%, transparent);
+    transition-duration: 75ms;
+  }
+
+  [data-slot="bar-select"] [data-slot="native-select"][data-pressed] {
+    box-shadow: none;
+  }
+  [data-slot="bar-select"] {
+    transition: color 200ms ease-out, background-color 200ms ease-out, border-color 200ms ease-out, box-shadow 200ms ease-out;
+  }
+
+  /* Clickable cards rise towards the pointer and their border thickens by 1px
+     (drawn as a ring, so nothing moves). A selected card keeps its blue ring. */
+  .lift {
+    transition: translate 200ms ease-out, box-shadow 200ms ease-out, border-color 200ms ease-out;
+  }
+  .lift:hover {
+    border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent), var(--shadow-lift);
+  }
+  .lift.border-brand:hover {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 2px var(--brand), var(--shadow-lift);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .lift:hover {
+      translate: 0 -3px;
+    }
   }
 }
 
@@ -302,11 +347,59 @@
   }
 }
 
+/* Views slide past each other (slideViews in slide.js: Explore's Results and Map,
+   Trends' Month and Town).
+   The area is named only while switching, so the theme reveal is unaffected.
+   The area takes its new height at once (no squeeze); the leaving view keeps
+   its full height and is clipped only at the sides, away from the sidebar. */
+:root[data-view-slide] .slide-view {
+  view-transition-name: slide-view;
+}
+::view-transition-group(slide-view) {
+  animation: none;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+::view-transition-old(slide-view),
+::view-transition-new(slide-view) {
+  mix-blend-mode: normal;
+  animation-duration: 400ms;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+:root[data-view-slide="forward"]::view-transition-old(slide-view) {
+  animation-name: slide-leave-left;
+}
+:root[data-view-slide="forward"]::view-transition-new(slide-view) {
+  animation-name: slide-enter-right;
+}
+:root[data-view-slide="back"]::view-transition-old(slide-view) {
+  animation-name: slide-leave-right;
+}
+:root[data-view-slide="back"]::view-transition-new(slide-view) {
+  animation-name: slide-enter-left;
+}
+@keyframes slide-leave-left {
+  to { transform: translateX(-100%); opacity: 0; }
+}
+@keyframes slide-leave-right {
+  to { transform: translateX(100%); opacity: 0; }
+}
+@keyframes slide-enter-right {
+  from { transform: translateX(100%); opacity: 0; }
+}
+@keyframes slide-enter-left {
+  from { transform: translateX(-100%); opacity: 0; }
+}
+
 /* Theme switch: the circle reveal in shell.jsx animates the new snapshot. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+.theme-shrinking::view-transition-old(root) {
+  z-index: 1;
 }
 .theme-switching *,
 .theme-switching *::before,

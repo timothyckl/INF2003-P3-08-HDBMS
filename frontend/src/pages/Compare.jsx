@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Loading, Nothing, Problem } from "@/components/states";
+import { Collapse } from "@/components/collapse";
 import { cn } from "@/lib/utils";
 import { getJson } from "../api";
 import { address, formatRadius, money, recorded, saleMonth } from "../format";
@@ -178,8 +179,8 @@ function SaleCard({ item, position, remove, radius }) {
       <Button type="button" variant="ghost" size="xs" className="mt-1.5 -ml-2 w-fit" aria-expanded={moreOpen}
         onClick={() => setMoreOpen(!moreOpen)}>More property details
         <ChevronDown aria-hidden="true" className={cn("transition-transform", moreOpen && "rotate-180")} /></Button>
-      {moreOpen && <dl className="mt-1 grid gap-1.5 text-sm">{FEATURES.map(([label, key]) => <div key={key} className="flex justify-between gap-3">
-        <dt className="text-muted-foreground">{label}</dt><dd>{flag(property[key])}</dd></div>)}</dl>}
+      <Collapse open={moreOpen} spacing="pt-1"><dl className="grid gap-1.5 text-sm">{FEATURES.map(([label, key]) => <div key={key} className="flex justify-between gap-3">
+        <dt className="text-muted-foreground">{label}</dt><dd>{flag(property[key])}</dd></div>)}</dl></Collapse>
     </>}
     <Separator className="my-3" />
     <Facts title={`Nearby amenities · ${formatRadius(radius)}`}

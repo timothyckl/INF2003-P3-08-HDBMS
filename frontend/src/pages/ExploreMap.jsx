@@ -9,7 +9,7 @@ import { Loading, Problem } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { getJson } from "../api";
 import { displayName, formatRadius, money, recorded, saleMonth } from "../format";
-import { MARKERS } from "../mapMarkers";
+import { MAP_HEIGHT, MARKERS } from "../mapMarkers";
 import { INSIGHT_FILTER_NAMES } from "../TransactionFilters";
 
 const MapCanvas = lazy(() => import("./MapCanvas"));
@@ -94,7 +94,6 @@ function LayerControls({ layers, visible, setVisible }) {
           {checked && <Check className="pointer-events-none size-3 text-white" strokeWidth={3} aria-hidden="true" />}
         </span>
         <span className="flex-1">{label}{unavailable && <span className="ml-1 text-xs font-normal"> unavailable</span>}</span>
-        {!unavailable && <span className="text-xs font-normal text-muted-foreground" aria-hidden="true">{recorded(layers[key].geojson.features.length)}</span>}
       </label>;
     })}
   </fieldset>;
@@ -284,7 +283,7 @@ function BlockSelection({ selected, scope, filters, returnTo, onOpen, radius, se
   </Card>;
 }
 
-export default function ExploreMap({ filters, scope, setScope, selectedBlockId, onSelectBlock, returnTo, onOpen }) {
+export default function ExploreMap({ filters, scope, setScope, selectedBlockId, selectedPlace, onSelectLocation, returnTo, onOpen }) {
   const [request, setRequest] = useState({ kind: "loading" });
   const [retry, setRetry] = useState(0);
   const [visible, setVisible] = useState({ hdb_blocks: true, schools: true, mrt_exits: true, hawker_centres: true });
@@ -327,12 +326,35 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
     if (request.kind !== "ready" || !selectedBlockId) return;
     const feature = blocks.find((item) => String(item.properties.block_id) === selectedBlockId);
     if (feature) setSelected({ kind: "hdb_blocks", feature });
-    else onSelectBlock(null);
+    else onSelectLocation(null);
   }, [request.kind, blocks, selectedBlockId]);
+
+  // A place in the address ("hawker_centres:Name") is selected, which shows
+  // its details and moves the map to it. It comes from a click on the map (kept
+  // when switching to Results and back) or from Insights' View on map. An MRT
+  // exit matches its own label first, then any exit of a station by name.
+  useEffect(() => {
+    if (request.kind !== "ready" || !selectedPlace) return;
+    const split = selectedPlace.indexOf(":");
+    const kind = selectedPlace.slice(0, split);
+    const name = selectedPlace.slice(split + 1).trim().toUpperCase();
+    const features = request.data.layers[kind]?.geojson.features || [];
+    const named = (field) => features.find((item) => String(item.properties[field] || "").trim().toUpperCase() === name);
+    const feature = named("label") || (kind === "mrt_exits" ? named("station_name") : undefined);
+    if (!feature) {
+      onSelectLocation(null);
+      return;
+    }
+    // Already showing it (it was just clicked): keep it as it is.
+    setSelected((current) => current?.kind === kind && featureId(current.feature.properties) === featureId(feature.properties)
+      ? current : { kind, feature });
+  }, [request, selectedPlace]);
 
   function chooseLocation(value) {
     setSelected(value);
-    onSelectBlock(value.kind === "hdb_blocks" ? value.feature.properties.block_id : null);
+    onSelectLocation(value.kind === "hdb_blocks"
+      ? { block: value.feature.properties.block_id }
+      : { place: `${value.kind}:${value.feature.properties.label}` });
     window.setTimeout(() => detailRef.current?.focus({ preventScroll: true }), 0);
   }
 
@@ -361,21 +383,21 @@ export default function ExploreMap({ filters, scope, setScope, selectedBlockId, 
           Distances are straight-line, not walking distances.</p>
       </aside>
       <div className="relative min-w-0 max-lg:order-2">
-        {request.kind === "loading" && <Loading>Loading map locations…</Loading>}
+        {request.kind === "loading" && <Loading className={MAP_HEIGHT}>Loading map locations…</Loading>}
         {request.kind === "error" && <Problem
           title={request.error.status === 400 ? "Check your filters" : "Map locations are unavailable"}
           actions={<Button type="button" variant="outline" onClick={() => setRetry((n) => n + 1)}>Try again</Button>}>
           {request.error.status === 400 ? request.error.message : "The map could not load. Your search results remain available."}
         </Problem>}
         {ready && blocks.length === 0 && <p className="mb-3 rounded-md border bg-card p-3 text-sm text-muted-foreground">No HDB blocks with mapped coordinates are available in this scope.</p>}
-        {ready && <Suspense fallback={<Loading>Starting map…</Loading>}>
+        {ready && <Suspense fallback={<Loading className={MAP_HEIGHT}>Starting map…</Loading>}>
           <MapCanvas layers={layers} visible={visible} selected={selected} onSelect={chooseLocation}
             ringRadius={blockRing} />
         </Suspense>}
         {ready && selected && <div ref={detailRef} tabIndex={-1}
           className="outline-none max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[60svh] max-lg:overflow-y-auto max-lg:rounded-t-2xl max-lg:shadow-[0_-8px_24px_rgba(0,0,0,0.12)] lg:absolute lg:top-4 lg:right-4 lg:max-h-[calc(100%-2rem)] lg:w-80 lg:overflow-y-auto lg:rounded-xl lg:shadow-lg">
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Close details"
-            className="absolute top-2 right-2 z-10" onClick={() => { setSelected(null); onSelectBlock(null); }}>
+            className="absolute top-2 right-2 z-10" onClick={() => { setSelected(null); onSelectLocation(null); }}>
             <X aria-hidden="true" /></Button>
           {selected.kind === "hdb_blocks" ? <BlockSelection key={selected.feature.properties.block_id}
             selected={selected} scope={scope} filters={filters} returnTo={returnTo} onOpen={onOpen}

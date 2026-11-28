@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Loading, Nothing, Problem } from "@/components/states";
+import { GrowIn } from "@/components/collapse";
 import { getJson } from "../api";
 import { AXIS, TOOLTIP } from "../chartStyle";
 import { displayName, money, recorded } from "../format";
@@ -90,21 +91,22 @@ function PlaceCombobox({ choices, available, state, value, onValue, onSelect, on
         <div className="relative flex-1">
           <MapPin className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input id="insight-place" type="search" required maxLength={100} value={value} className="pl-9"
-            role="combobox" aria-autocomplete="list" aria-expanded={open && suggestions.length > 0}
+            role="combobox" aria-autocomplete="list" aria-expanded={open && value.trim().length > 0}
             aria-controls="insight-place-options"
             aria-activedescendant={active >= 0 ? `insight-place-${active}` : undefined}
             onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => setOpen(false), 120)}
             onKeyDown={keyDown} onChange={(event) => { onValue(event.target.value); setOpen(true); setActive(-1); }}
             placeholder="Start with a place name, such as Yishun" />
-          {open && suggestions.length > 0 && <ul id="insight-place-options" role="listbox"
-            className="absolute inset-x-0 top-11 z-30 max-h-80 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+          <GrowIn open={open && value.trim().length > 0} className="absolute inset-x-0 top-11 z-30"><ul id="insight-place-options" role="listbox"
+            className="max-h-80 overflow-auto rounded-md border border-input bg-popover/95 p-1 text-popover-foreground shadow-lg backdrop-blur-md">
             {suggestions.map((item, index) => <li id={`insight-place-${index}`} role="option"
               aria-selected={index === active}
               className="flex cursor-pointer items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-sm hover:bg-accent aria-selected:bg-accent"
               key={`${item.kind}-${item.name}`} onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(item)}><span>{displayName(item.name)}</span>
               <small className="text-xs text-muted-foreground">{kindLabel(item.kind)}</small></li>)}
-          </ul>}
+            {suggestions.length === 0 && <li className="px-2 py-1.5 text-sm text-muted-foreground">No matching places.</li>}
+          </ul></GrowIn>
         </div>
         <Button type="submit">Show analysis</Button>
       </div>
@@ -137,7 +139,8 @@ function SelectedPlace({ data }) {
       <p className="text-xs text-muted-foreground">{kindLabel(data.place.kind)} · straight-line distances up to {recorded(data.radius_metres / 1000)} km
         {data.place.kind === "MRT station" ? ", measured to its nearest exit" : ""}</p>
     </div>
-    <Button asChild variant="outline"><Link to={`/?${new URLSearchParams({ q: displayName(data.place.name), view: "map" })}`}>
+    <Button asChild variant="outline"><Link to={`/?${new URLSearchParams({ q: displayName(data.place.name), view: "map",
+      map_place: `${PLACE_MARKERS[data.place.kind]}:${data.place.name}` })}`}>
       <MapIcon aria-hidden="true" />View on map</Link></Button>
   </Card>;
 }
@@ -364,7 +367,8 @@ export default function Insights() {
           <Button type="button" variant="outline" size="sm" onClick={() => setOptionsRetry((number) => number + 1)}>Try again</Button></div>}
         {options.kind === "ready" && <><FilterToggle open={filtersOpen} count={activeFilters} controls="insights-filters"
           onToggle={() => setFiltersOpen((open) => !open)} />
-          <FilterSheet id="insights-filters" open={filtersOpen} onClose={closeFilters}>
+          <FilterSheet id="insights-filters" open={filtersOpen} onClose={closeFilters}
+            onClear={activeFilters > 0 ? clearFilters : undefined}>
             <TransactionFilters key={filters} params={filterParams} options={options.data} layout="bar"
               onApply={applyFilters} onClear={clearFilters} variant="insights" /></FilterSheet></>}
       </section>

@@ -19,6 +19,7 @@ import SaleSearch, { withKeywords } from "../SaleSearch";
 import TransactionFilters, { FILTER_NAMES, FilterSheet, FilterToggle } from "../TransactionFilters";
 import { useIsMobile } from "@/hooks/use-mobile";
 import ExploreMap from "./ExploreMap";
+import { slideViews } from "../slide";
 
 const PAGE_SIZE = 20;
 const SORTS = [
@@ -36,7 +37,7 @@ const PRIORITIES = [
 ];
 const MATCH_PARTS = [["price", "Price"], ["lease", "Lease"], ["mrt", "MRT"], ["school", "School"], ["hawker", "Hawker"]];
 // URL settings that change the view but not which sales match.
-const VIEW_PARAMS = ["view", "map_scope", "map_block", "layout"];
+const VIEW_PARAMS = ["view", "map_scope", "map_block", "map_place", "layout"];
 
 const numberFormat = new Intl.NumberFormat("en-SG", { maximumFractionDigits: 2 });
 
@@ -77,7 +78,7 @@ function TopBlocks({ blocks, params }) {
           ["Nearest hawker", distance(block.distance_hawker_metres)],
         ];
         return <li key={block.block_id} className="w-56 shrink-0 snap-start 2xl:w-auto">
-          <Card className="h-full gap-0 p-3.5">
+          <Card className="lift h-full gap-0 p-3.5">
             <article aria-label={`Top block ${index + 1}: ${address(block)}`} className="flex h-full flex-col">
               <p className="text-xs text-muted-foreground">#{index + 1} · {displayName(block.town)}</p>
               <h3 className="mt-1 text-base leading-tight font-semibold">{address(block)}</h3>
@@ -117,7 +118,7 @@ function SaleCard({ sale, returnTo, onOpen, scored }) {
   const storeys = sale.storey_lower != null && sale.storey_upper != null;
   return (
     <li className="flex">
-      <Card className={cn("sale-card w-full gap-0 p-5", selected && "border-brand ring-1 ring-brand")}>
+      <Card className={cn("sale-card lift w-full gap-0 p-5", selected && "border-brand ring-1 ring-brand")}>
         <article aria-label={`Past sale ${sale.resale_id}`} className="flex h-full flex-col">
           <div><Badge variant={selected ? "brand" : "outline"}>{saleMonth(sale.registration_month)}</Badge></div>
           <h3 className="card-title mt-4 text-2xl">
@@ -274,6 +275,7 @@ export default function Explore() {
   // Kept between searches so the Best match option does not flicker while loading.
   const [bestMatchAvailable, setBestMatchAvailable] = useState(false);
   const resultsRef = useRef(null);
+  const viewAreaRef = useRef(null);
   const resultsHeadingRef = useRef(null);
   const filterControlsRef = useRef(null);
   const isMobile = useIsMobile();
@@ -406,12 +408,17 @@ export default function Explore() {
     setParams(next);
   }
 
+  // The map comes in from the right as the results leave to the left, and back again.
   function changeView(nextView) {
-    const next = new URLSearchParams(params);
-    if (nextView === "map") next.set("view", "map");
-    else next.delete("view");
-    if (nextView === "map") setFiltersOpen(false);
-    setParams(next);
+    if (nextView === view) return;
+    const apply = () => {
+      const next = new URLSearchParams(params);
+      if (nextView === "map") next.set("view", "map");
+      else next.delete("view");
+      if (nextView === "map") setFiltersOpen(false);
+      setParams(next);
+    };
+    slideViews(viewAreaRef.current, nextView === "map", apply);
   }
 
   function changeMapScope(nextScope) {
@@ -419,13 +426,18 @@ export default function Explore() {
     if (nextScope === "all") next.set("map_scope", "all");
     else next.delete("map_scope");
     next.delete("map_block");
+    next.delete("map_place");
     setParams(next);
   }
 
-  function selectMapBlock(blockId) {
+  // The map's selection lives in the address, so it survives switching to
+  // Results and back: a block by id, or a place as "kind:label".
+  function selectMapLocation(location) {
     const next = new URLSearchParams(params);
-    if (blockId == null) next.delete("map_block");
-    else next.set("map_block", String(blockId));
+    next.delete("map_block");
+    next.delete("map_place");
+    if (location?.block != null) next.set("map_block", String(location.block));
+    if (location?.place) next.set("map_place", location.place);
     setParams(next, { replace: true });
   }
 
@@ -484,7 +496,8 @@ export default function Explore() {
                 onToggle={filtersOpen ? () => setFiltersOpen(false) : openFilters} />
               {isMobile && viewToggle}
             </div>
-            <FilterSheet id="explore-filters" open={filtersOpen} onClose={closeFilters} sheetRef={filterControlsRef}>
+            <FilterSheet id="explore-filters" open={filtersOpen} onClose={closeFilters} sheetRef={filterControlsRef}
+              onClear={activeFilters > 0 ? clearFilters : undefined}>
               <TransactionFilters key={apiQuery} params={params} options={options.data} layout="bar"
                 onApply={applyFilters} onClear={clearFilters} priceBands={priceBands} />
             </FilterSheet>
@@ -493,25 +506,24 @@ export default function Explore() {
       </section>
 
       <section className="mt-8 scroll-mt-20" aria-label="Historical sale results" ref={resultsRef}>
-        <div className="flex items-center justify-between gap-3 md:flex-wrap md:items-end">
+        {/* Phones show the sorts first, each half the width, with the count under them. */}
+        <div className="flex flex-col-reverse gap-3 md:flex-row md:flex-wrap md:items-end md:justify-between">
           <div>
             <h2 className="section-title outline-none max-md:sr-only" tabIndex={-1} ref={resultsHeadingRef}>
               {view === "map" ? "Map locations" : "Search results"}</h2>
             {results.kind === "ready" && (
               <p className="mt-1 text-sm text-muted-foreground max-md:mt-0" aria-live="polite">
-                {/* Phones put the total first and the shown range under it. */}
-                <span className="block font-medium text-foreground md:hidden">{numberFormat.format(results.data.total)} past sales</span>
                 {showing && <>Showing {numberFormat.format((results.data.page - 1) * results.data.page_size + 1)}–
-                  {numberFormat.format((results.data.page - 1) * results.data.page_size + results.data.items.length)}</>}
-                <span className="max-md:hidden">{showing && " of "}{numberFormat.format(results.data.total)} past sales</span>
+                  {numberFormat.format((results.data.page - 1) * results.data.page_size + results.data.items.length)} of </>}
+                {numberFormat.format(results.data.total)} past sales
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 empty:hidden md:flex-wrap">
             {view === "list" && <>
-              <label className="flex items-center gap-2">
+              <label className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
                 <span className="sr-only">Sort by</span>
-                <NativeSelect value={sort} aria-label="Sort by" className="w-auto"
+                <NativeSelect value={sort} aria-label="Sort by" className="w-full md:w-auto" wrapperClassName="w-full md:w-fit"
                   onChange={(event) => setParam("sort", event.target.value)}>
                   {SORTS.map(([value, label]) => {
                     const unavailable = value === "best_match" && !bestMatchAvailable;
@@ -521,22 +533,22 @@ export default function Explore() {
                   })}
                 </NativeSelect>
               </label>
-              {wantsBestMatch && <label className="flex items-center gap-2">
+              {wantsBestMatch && <label className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
                 <span className="sr-only">Priorities</span>
-                <NativeSelect value={priority} aria-label="Priorities" className="w-auto"
+                <NativeSelect value={priority} aria-label="Priorities" className="w-full md:w-auto" wrapperClassName="w-full md:w-fit"
                   disabled={!bestMatchAvailable} onChange={(event) => setParam("priority", event.target.value)}>
                   {PRIORITIES.map(([value, label]) => <NativeSelectOption key={value} value={value}>
                     Priorities: {label}</NativeSelectOption>)}
                 </NativeSelect>
               </label>}
-              <SlidingGroup value={layout} className="hidden rounded-md border p-0.5 md:flex"
-                pillClassName="bg-secondary" role="group" aria-label="Result layout">
+              <SlidingGroup value={layout} className="hidden rounded-md bg-muted p-[3px] md:flex"
+                pillClassName="bg-background shadow-sm" role="group" aria-label="Result layout">
                 <Button type="button" size="icon-sm" variant="ghost"
-                  className={cn("size-7", layout === "cards" && `text-secondary-foreground ${ON_PILL}`)}
+                  className={cn("size-7", layout === "cards" ? ON_PILL : "text-muted-foreground")}
                   aria-pressed={layout === "cards"} aria-label="Cards" title="Cards"
                   onClick={() => setParam("layout", "")}><LayoutGrid aria-hidden="true" /></Button>
                 <Button type="button" size="icon-sm" variant="ghost"
-                  className={cn("size-7", layout === "table" && `text-secondary-foreground ${ON_PILL}`)}
+                  className={cn("size-7", layout === "table" ? ON_PILL : "text-muted-foreground")}
                   aria-pressed={layout === "table"} aria-label="Table" title="Table"
                   onClick={() => setParam("layout", "table")}><Rows3 aria-hidden="true" /></Button>
               </SlidingGroup>
@@ -545,6 +557,7 @@ export default function Explore() {
           </div>
         </div>
 
+        <div className="slide-view" ref={viewAreaRef}>
         {results.kind === "ready" && results.data.place && (
           <div className="mt-4"><MatchedPlace place={results.data.place} nearestFirst={view === "list"} /></div>
         )}
@@ -565,8 +578,8 @@ export default function Explore() {
 
         <div className="mt-5">
           {view === "map" && <ExploreMap filters={mapFilters.toString()} scope={mapScope}
-            setScope={changeMapScope} selectedBlockId={params.get("map_block")}
-            onSelectBlock={selectMapBlock} returnTo={returnTo} onOpen={rememberPosition} />}
+            setScope={changeMapScope} selectedBlockId={params.get("map_block")} selectedPlace={params.get("map_place")}
+            onSelectLocation={selectMapLocation} returnTo={returnTo} onOpen={rememberPosition} />}
 
           {view === "list" && results.kind === "loading" && <Loading>Loading past sales…</Loading>}
           {view === "list" && results.kind === "error" && (
@@ -595,6 +608,7 @@ export default function Explore() {
               <Pagination data={results.data} onPage={changePage} />
             </>
           )}
+        </div>
         </div>
       </section>
     </div>

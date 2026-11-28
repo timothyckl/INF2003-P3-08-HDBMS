@@ -3,6 +3,7 @@ import { ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { GrowIn } from "@/components/collapse";
 
 const LIMIT = 8;
 
@@ -109,9 +110,9 @@ export default function SaleSearch({ value = "", onSearch, options, places = [],
         </div>
         {!compact && <Button type="submit" size="lg" className="h-10">Search</Button>}
       </div>
-      {!compact && open && text.trim().length >= 2 && (
+      {!compact && <GrowIn open={open && text.trim().length >= 2} className="absolute inset-x-0 top-12 z-30">
         <ul id={listId} role="listbox"
-          className="absolute inset-x-0 top-12 z-30 max-h-80 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+          className="max-h-80 overflow-auto rounded-md border border-input bg-popover/95 p-1 text-popover-foreground shadow-lg backdrop-blur-md">
           {suggestions.map((item, index) => (
             <li id={`${listId}-${index}`} key={`${item.group}-${item.label}`} role="option"
               aria-selected={active === index}
@@ -124,7 +125,7 @@ export default function SaleSearch({ value = "", onSearch, options, places = [],
             No suggestions. Press Enter to search this text.
           </li>}
         </ul>
-      )}
+      </GrowIn>}
       {!compact && examples.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5"
         aria-label="Example searches">
         <span className="mr-1 text-xs text-muted-foreground">Popular</span>

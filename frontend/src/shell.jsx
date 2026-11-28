@@ -61,9 +61,10 @@ export function useBarePage(active) {
   }, [active, setBare]);
 }
 
-// The new theme spreads out in a circle from the button. Browsers without view
-// transitions, and viewers who prefer reduced motion, switch at once.
-function revealTheme(button, change) {
+// Light mode spreads out in a circle from the button; for dark mode the light
+// page shrinks back into the button. Browsers without view transitions, and
+// viewers who prefer reduced motion, switch at once.
+function revealTheme(button, change, toDark) {
   const root = document.documentElement;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (!document.startViewTransition || reduced) {
@@ -74,16 +75,25 @@ function revealTheme(button, change) {
   const x = left + width / 2;
   const y = top + height / 2;
   const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-  // Colour transitions are paused so only the circle moves.
+  const small = `circle(0px at ${x}px ${y}px)`;
+  const full = `circle(${radius}px at ${x}px ${y}px)`;
+  // Colour transitions are paused so only the circle moves. theme-shrinking
+  // puts the old (light) page on top so it can shrink away.
   root.classList.add("theme-switching");
+  if (toDark) root.classList.add("theme-shrinking");
   const transition = document.startViewTransition(() => flushSync(change));
+  let circle;
   transition.ready.then(() => {
-    root.animate(
-      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-      { duration: 600, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" },
+    circle = root.animate(
+      { clipPath: toDark ? [full, small] : [small, full] },
+      { duration: 600, easing: "ease-in-out", fill: "forwards",
+        pseudoElement: toDark ? "::view-transition-old(root)" : "::view-transition-new(root)" },
     );
   });
-  transition.finished.finally(() => root.classList.remove("theme-switching"));
+  transition.finished.finally(() => {
+    root.classList.remove("theme-switching", "theme-shrinking");
+    circle?.cancel();
+  });
 }
 
 export function ThemeButton({ className = "size-8" }) {
@@ -91,7 +101,7 @@ export function ThemeButton({ className = "size-8" }) {
   const next = theme === "dark" ? "light" : "dark";
   return <Button variant="outline" size="icon" className={className}
     aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`}
-    onClick={(event) => revealTheme(event.currentTarget, () => { saveTheme(next); setTheme(next); })}>
+    onClick={(event) => revealTheme(event.currentTarget, () => { saveTheme(next); setTheme(next); }, next === "dark")}>
     {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
   </Button>;
 }

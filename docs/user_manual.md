@@ -199,8 +199,8 @@ including blocks without recorded sales; sale filters do not apply in that
 scope. The scope changes only when you choose it. The map opens zoomed to fit
 the shown blocks and their nearby amenities. HDB, school, MRT-exit, and
 hawker-centre layers start on; turn any of them off with their checkboxes in
-**Map layers** beside the map (above it on a phone), which also shows how many
-of each are shown. School, MRT-exit, and hawker-centre markers appear only
+**Map layers** beside the map (above it on a phone). School, MRT-exit, and
+hawker-centre markers appear only
 within the distance chosen in **Amenities within**, from 100 m to 50 km, of a
 shown block. It starts at
 50 km with no search or filters, and at 2 km once you search or filter. Use the
@@ -255,7 +255,8 @@ Open **Trends** to view monthly or town-level summaries. Apply the same
 filters used by Explore, then select **Month** or **Town**. The chart gives a
 visual summary; the figures table lists recorded sale counts, mean and median
 sale prices, and mean price per square metre, starting with the latest six
-months; **Show all** lists every month or town. **Measure** beside **Group by**
+months. By month, its list goes back 6 months, 1 year, 2.5 years, 5 years or
+all months; by town, **Show all** lists every town. **Measure** beside **Group by**
 changes what the chart plots. The summary cards show the latest median, with its
 change from the month before, and the median change since the first month shown.
 Months without recorded sales appear as gaps. These summaries show associations in historical data and do
@@ -266,9 +267,9 @@ not establish the cause of a price change.
 Open **Insights** to compare recorded prices at different straight-line
 distances from one school, MRT station, or hawker centre. Start to type a place
 name. Choose a suggestion from the list, or use one of the **Popular** places,
-then **Show analysis**. **View on map** opens the place on the Explore map. You
-can also select an amenity marker on the Explore map and choose **Analyse resale
-prices near this place**.
+then **Show analysis**. **View on map** opens the Explore map at that place with
+its details shown. You can also select an amenity marker on the Explore map and
+choose **Analyse resale prices near this place**.
 
 The result groups mapped sales into four fixed distance bands: 0 to 500 m,
 500 m to 1 km, 1 to 2 km, and 2 to 5 km. Fixed bands make different places

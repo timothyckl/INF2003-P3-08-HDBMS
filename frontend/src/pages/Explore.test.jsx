@@ -90,6 +90,20 @@ test("shows historical sales and labels every available filter", async () => {
   }
 });
 
+test("Apply hides again once every filter is back to what is applied", async () => {
+  mockApi();
+  openApp("/?town=BEDOK");
+  const town = await screen.findByLabelText("Town");
+  expect(screen.queryByRole("button", { name: "Apply filters" })).toBeNull();
+  fireEvent.change(town, { target: { value: "ANG MO KIO" } });
+  expect(screen.getByRole("button", { name: "Apply filters" })).toBeTruthy();
+  fireEvent.change(town, { target: { value: "BEDOK" } });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Apply filters" })).toBeNull());
+  fireEvent.change(screen.getByLabelText("Flat type"), { target: { value: "4 ROOM" } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.getByRole("button", { name: "Apply filters" })).toBeTruthy();
+});
+
 test("Street lists only the chosen town's streets and follows Town before Apply", async () => {
   mockApi();
   openApp("/?town=ANG+MO+KIO&street_name=ANG+MO+KIO+AVE+10");

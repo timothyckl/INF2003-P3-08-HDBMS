@@ -70,7 +70,7 @@ The fresh checkout passed 26 opt-in database integration tests (432 other
 cases deselected); its audit passed 53/53 again after those tests. The ZIP
 audit also passed 53/53 after the temporary LF conversion was reversed.
 The current working tree passed 432 Python tests with 26 integration cases
-skipped by default, 137 React tests, the Vite build, Black, Flake8, and mypy.
+skipped by default, 145 React tests, the Vite build, Black, Flake8, and mypy.
 The original project databases were not tested or changed in this rehearsal.
 
 A second rehearsal cloned the pushed `feat/final_refinement` branch into a new

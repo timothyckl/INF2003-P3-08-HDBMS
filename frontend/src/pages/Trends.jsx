@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Info } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line,
 import { getJson } from "../api";
 import { money, recorded, saleMonth } from "../format";
 import { AXIS, TOOLTIP } from "../chartStyle";
+import { slideViews } from "../slide";
 import MetricStrip from "../MetricStrip";
 import TransactionFilters, { FILTER_NAMES, FilterSheet, FilterToggle } from "../TransactionFilters";
 
@@ -112,26 +113,48 @@ function TrendsChart({ items, by, metric }) {
 
 const signedPercent = (value) => (value == null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`);
 const PREVIEW_ROWS = 6;
+// How far back the monthly table reaches, counted back from the latest month.
+const TABLE_PERIODS = [["6", "Last 6 months"], ["12", "Last year"], ["30", "Last 2.5 years"],
+  ["60", "Last 5 years"], ["all", "All months"]];
+
+// "2025-08" and 12 give "2024-09": the first month inside the last 12 months.
+function monthsBack(month, count) {
+  const [year, number] = month.split("-").map(Number);
+  const index = year * 12 + (number - 1) - (count - 1);
+  return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, "0")}`;
+}
 
 function TrendsTable({ items, by }) {
   const [all, setAll] = useState(false);
+  const [period, setPeriod] = useState(String(PREVIEW_ROWS));
   const monthly = by === "month";
   const noun = monthly ? "months" : "towns";
   // Months read newest first; towns keep the order the analysis returns.
   const ordered = monthly ? [...items].reverse() : items;
-  const rows = all ? ordered : ordered.slice(0, PREVIEW_ROWS);
+  const from = monthly && period !== "all" && ordered[0]?.month ? monthsBack(ordered[0].month, Number(period)) : null;
+  const rows = monthly
+    ? ordered.filter((item) => !from || item.month >= from)
+    : all ? ordered : ordered.slice(0, PREVIEW_ROWS);
   const more = items.length > PREVIEW_ROWS;
+  const partial = rows.length < items.length;
   return <Card className="gap-4 py-5" role="region" aria-label="Historical resale figures">
     <CardHeader className="px-5">
       <CardTitle className="card-title" role="heading" aria-level={2}>Exact figures</CardTitle>
       <CardDescription>Mean is the average price. Median is the middle price when sales are ordered by price.</CardDescription>
-      {more && <CardAction>
+      {monthly && more && <CardAction>
+        <NativeSelect value={period} aria-label="Months shown" aria-controls="trend-table"
+          onChange={(event) => setPeriod(event.target.value)}>
+          {TABLE_PERIODS.map(([value, label]) => <NativeSelectOption value={value} key={value}>
+            {value === "all" ? `All ${recorded(items.length)} months` : label}</NativeSelectOption>)}
+        </NativeSelect>
+      </CardAction>}
+      {!monthly && more && <CardAction>
         <Button variant="outline" size="sm" type="button" aria-expanded={all} aria-controls="trend-table"
-          onClick={() => setAll(!all)}>{all ? `Show the latest ${PREVIEW_ROWS}` : `Show all ${recorded(items.length)} ${noun}`}</Button>
+          onClick={() => setAll(!all)}>{all ? `Show the first ${PREVIEW_ROWS}` : `Show all ${recorded(items.length)} ${noun}`}</Button>
       </CardAction>}
     </CardHeader>
     <CardContent className="px-5" id="trend-table">
-      <div className={cn("overflow-auto", all && "max-h-[28rem]")}>
+      <div className={cn("overflow-auto", rows.length > 12 && "max-h-[28rem]")}>
         <Table>
           <TableHeader className="sticky top-0 bg-muted/50"><TableRow>
             <TableHead scope="col" className="text-xs text-muted-foreground">{monthly ? "Sale month" : "Town"}</TableHead>
@@ -150,8 +173,8 @@ function TrendsTable({ items, by }) {
           </TableRow>)}</TableBody>
         </Table>
       </div>
-      {more && !all && <p className="mt-3 text-xs text-muted-foreground">
-        Showing the {monthly ? "latest" : "first"} {PREVIEW_ROWS} of {recorded(items.length)} {noun}</p>}
+      {partial && <p className="mt-3 text-xs text-muted-foreground">
+        Showing the {monthly ? "latest" : "first"} {recorded(rows.length)} of {recorded(items.length)} {noun}</p>}
     </CardContent>
   </Card>;
 }
@@ -190,6 +213,7 @@ function trendMetrics(items, by, total) {
 }
 
 export default function Trends() {
+  const viewAreaRef = useRef(null);
   const [params, setParams] = useSearchParams();
   const by = params.get("by") || "month";
   const filterParams = new URLSearchParams();
@@ -235,10 +259,12 @@ export default function Trends() {
     setParams(next);
     setFiltersOpen(false);
   }
+  // Town comes in from the right as Month leaves to the left, and back again.
   function setGrouping(nextBy) {
+    if (nextBy === by) return;
     const next = new URLSearchParams(filters);
     if (nextBy === "town") next.set("by", "town");
-    setParams(next);
+    slideViews(viewAreaRef.current, nextBy === "town", () => setParams(next));
   }
   function clearFilters() {
     const next = new URLSearchParams();
@@ -263,7 +289,8 @@ export default function Trends() {
       {options.kind === "ready" && <>
         <FilterToggle open={filtersOpen} count={activeFilters} controls="trends-filters"
           onToggle={() => setFiltersOpen((open) => !open)} />
-        <FilterSheet id="trends-filters" open={filtersOpen} onClose={closeFilters}>
+        <FilterSheet id="trends-filters" open={filtersOpen} onClose={closeFilters}
+          onClear={activeFilters > 0 ? clearFilters : undefined}>
           <TransactionFilters key={filters} params={filterParams} layout="bar"
             options={options.data} onApply={applyFilters} onClear={clearFilters} />
         </FilterSheet>
@@ -282,7 +309,7 @@ export default function Trends() {
           .map(([name, title]) => <NativeSelectOption value={name} key={name}>Measure: {title}</NativeSelectOption>)}
       </NativeSelect>
     </div>
-    <div className="mt-6 grid grid-cols-1 gap-6">
+    <div className="slide-view mt-6 grid grid-cols-1 gap-6" ref={viewAreaRef}>
       {result.kind === "ready" && items.length > 0 && <MetricStrip label="Trend summary"
         items={trendMetrics(items, by, total)} />}
       {result.kind === "loading" && <Loading>Loading historical analysis…</Loading>}

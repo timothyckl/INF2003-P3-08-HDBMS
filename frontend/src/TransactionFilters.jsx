@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
+import { Collapse } from "@/components/collapse";
 import { money, parseMonth, saleMonth } from "./format";
 
 // The phone button that shows or hides a page's filters.
@@ -20,7 +21,9 @@ export function FilterToggle({ open, count, controls, onToggle, className }) {
 
 // On phones the filters open as a sheet from the bottom of the screen; from
 // tablet width up they sit in the page. A closed sheet keeps its fields hidden.
-export function FilterSheet({ id, open, onClose, sheetRef, children }) {
+// On phones, Clear all (onClear, given only while filters are applied) sits
+// beside Close in the sheet's header.
+export function FilterSheet({ id, open, onClose, onClear, sheetRef, children }) {
   useEffect(() => {
     if (!open) return undefined;
     const escape = (event) => { if (event.key === "Escape") onClose(); };
@@ -28,14 +31,17 @@ export function FilterSheet({ id, open, onClose, sheetRef, children }) {
     return () => document.removeEventListener("keydown", escape);
   }, [open, onClose]);
   return <>
-    {open && <div className="fixed inset-0 z-40 bg-black/40 animate-in fade-in-0 duration-200 md:hidden motion-reduce:animate-none"
+    {open && <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm animate-in fade-in-0 duration-200 md:hidden motion-reduce:animate-none"
       aria-hidden="true" onClick={onClose} />}
     <div id={id} ref={sheetRef} className={cn(open
       ? "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-50 max-md:max-h-[85svh] max-md:overflow-y-auto max-md:rounded-t-2xl max-md:border-t max-md:bg-background max-md:p-4 max-md:pb-6 max-md:shadow-lg max-md:animate-in max-md:slide-in-from-bottom max-md:duration-300 motion-reduce:animate-none"
       : "mobile-filters-collapsed hidden", "md:block")}>
       {open && <div className="mb-4 flex items-center justify-between md:hidden">
         <h2 className="text-lg font-semibold">Filters</h2>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>Close</Button>
+        <div className="flex items-center gap-2">
+          {onClear && <Button type="button" variant="outline" size="sm" onClick={onClear}>Clear all</Button>}
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>Close</Button>
+        </div>
       </div>}
       {children}
     </div>
@@ -74,27 +80,13 @@ function FilterSelect({ name, label, values, current, allLabel, hideLabel, class
 
 // The filter row shows "Town: All towns"; the select keeps the plain label for screen readers.
 function BarSelect({ name, label, values, current, allLabel, onChange }) {
-  return <div className="flex h-9 w-full items-center rounded-md border border-input bg-background pl-3 text-sm shadow-xs has-focus-visible:border-ring has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 sm:w-auto">
+  return <div data-slot="bar-select" className="flex h-9 w-full items-center rounded-md border border-input bg-background pl-3 text-sm shadow-xs has-focus-visible:border-ring has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 sm:w-auto">
     <span aria-hidden="true" className="shrink-0">{label}:</span>
     <NativeSelect name={name} aria-label={label} defaultValue={current || ""} onChange={onChange}
       wrapperClassName="min-w-0 flex-1" className="h-8 border-0 bg-transparent py-0 pl-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent dark:hover:bg-transparent">
       <NativeSelectOption value="">{allLabel}</NativeSelectOption>
       {values.map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}
     </NativeSelect>
-  </div>;
-}
-
-// Panels fade and drop in as they open.
-const PANEL_IN = "animate-in fade-in-0 slide-in-from-top-1 duration-150 motion-reduce:animate-none";
-
-// Grows to its full height and fades in as it opens, and shrinks back as it closes.
-// Closed fields stay in the form but cannot be reached. The space above the
-// panel (spacing) collapses with it, so a closed panel takes no room.
-function Collapse({ id, open, spacing, className, children }) {
-  return <div id={id} inert={!open}
-    className={cn("grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
-      open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
-    <div className="min-h-0 overflow-hidden"><div className={spacing}><div className={className}>{children}</div></div></div>
   </div>;
 }
 
@@ -118,11 +110,11 @@ function Dropdown({ id, label, open, onOpenChange, children, panelClassName }) {
       <span className="truncate">{label}</span>
       <ChevronDown aria-hidden="true" className={cn("opacity-60 transition-transform", open && "rotate-180")} />
     </Button>
-    <div id={id} hidden={!open}
-      className={cn("z-30 mt-1 rounded-lg border bg-popover p-4 text-popover-foreground shadow-md sm:absolute sm:top-full sm:left-0",
-        PANEL_IN, panelClassName)}>
+    <Collapse id={id} open={open} floating spacing="pt-1"
+      outerClassName={cn("z-30 sm:absolute sm:top-full sm:left-0", panelClassName)}
+      className="rounded-lg border border-input bg-popover/95 p-4 text-popover-foreground shadow-lg backdrop-blur-md">
       {children}
-    </div>
+    </Collapse>
   </div>;
 }
 
@@ -302,8 +294,10 @@ export default function TransactionFilters({
   // Applied filters stay visible: the extra fields open when one of them is in use.
   const [moreOpen, setMoreOpen] = useState(moreCount > 0);
   const moreId = `${variant}-more-filters`;
-  // The row offers Apply only once a filter has changed; applying remounts the form.
+  // The row offers Apply only while the form differs from the applied filters;
+  // putting every field back hides it again. Applying remounts the form.
   const [changed, setChanged] = useState(false);
+  const formRef = useRef(null);
   const [openPanel, setOpenPanel] = useState(null);
   const panel = (name) => ({
     open: openPanel === name,
@@ -322,6 +316,25 @@ export default function TransactionFilters({
     const next = event.target.value;
     setTown(next);
     if (!streetsIn(next).includes(street)) setStreet("");
+  }
+
+  // Any edit shows Apply at once; then the form is compared with the applied
+  // filters, after linked fields (such as the price boxes that follow the
+  // slider) have caught up, and Apply hides again if nothing differs.
+  function checkChanged() {
+    setChanged(true);
+    window.setTimeout(() => {
+      const form = formRef.current;
+      if (!form) return;
+      const data = new FormData(form);
+      setChanged(names.some((name) => {
+        if (name === "q") return false;
+        let value = data.get(name);
+        value = typeof value === "string" ? value.trim() : "";
+        if (value && MONTH_FIELDS.includes(name)) value = parseMonth(value) || `unparsed:${value}`;
+        return value !== (params.get(name) || "");
+      }));
+    }, 0);
   }
 
   function submit(event) {
@@ -381,8 +394,7 @@ export default function TransactionFilters({
   </Button>;
 
   if (bar) {
-    const markChanged = () => setChanged(true);
-    return <form className="grid" onSubmit={submit} onChange={markChanged}>
+    return <form className="grid" ref={formRef} onSubmit={submit} onChange={checkChanged}>
       <div className="flex flex-wrap items-center gap-2">
         {!insights && <BarSelect name="town" label="Town" values={choices("town")}
           current={current("town")} allLabel="All towns" onChange={chooseTown} />}
@@ -390,7 +402,7 @@ export default function TransactionFilters({
           current={current("flat_type")} allLabel="All flat types" />
         <Dropdown id={`${variant}-period`} label={periodLabel(current("month_from"), current("month_to"))}
           panelClassName="sm:w-80" {...panel("period")}>
-          <SalePeriod current={current} onPick={markChanged} />
+          <SalePeriod current={current} onPick={checkChanged} />
         </Dropdown>
         {!insights && <Dropdown id={`${variant}-price`} label={priceLabel(current("price_min"), current("price_max"))}
           panelClassName="sm:w-96" {...panel("price")}>
@@ -403,7 +415,7 @@ export default function TransactionFilters({
           <ChevronDown aria-hidden="true" className={cn("opacity-60 transition-transform", moreOpen && "rotate-180")} />
         </Button>
         {changed && <Button type="submit" className="w-full sm:w-auto">{insights ? "Update analysis" : "Apply filters"}</Button>}
-        {applied && <Button type="button" variant="ghost" onClick={onClear}>Clear all</Button>}
+        {applied && <Button type="button" variant="outline" className="max-md:hidden" onClick={onClear}>Clear all</Button>}
         {insights && <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Info className="size-3.5 shrink-0" aria-hidden="true" />Use the same flat type and sale period for a fairer comparison.</p>}
       </div>
@@ -417,7 +429,7 @@ export default function TransactionFilters({
         <p className="eyebrow">{insights ? "Compare similar sales" : "Refine your search"}</p>
         <h2 className="card-title">Filters</h2>
       </div>
-      <Button type="button" variant="ghost" size="sm" onClick={onClear}>Clear all</Button>
+      <Button type="button" variant="outline" size="sm" onClick={onClear}>Clear all</Button>
     </div>
     {insights && <p className="text-sm text-muted-foreground">
       Select the same flat type and sale period for a fairer comparison.
