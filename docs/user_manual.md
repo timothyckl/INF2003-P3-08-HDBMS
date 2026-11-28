@@ -156,7 +156,12 @@ closest MRT exit, school and hawker centre. A chart plots every recorded sale at
 the block, with this sale labelled, and the table under it lists those sales
 five at a time. **Nearby amenities** has a radius list from 100 m to 5 km and a
 small map of the block, the radius and each nearby place; **Open in map** opens
-the block on the Explore map. **Back to results** returns to the filtered
+the block on the Explore map. **Amenity accessibility** shows cumulative counts
+of distinct MRT stations and hawker centres within fixed distances of 500 m,
+1 km, and 2 km. These counts do not change when you change the Nearby radius.
+Schools appear in the Nearby list, not in this fixed-count table. A zero means
+that no place was found; **Unavailable** means that the block lacks coordinates
+or the amenity data could not be queried. **Back to results** returns to the filtered
 Explore search and its previous position; on a phone it sits in the top bar. A
 direct detail link falls back to Explore. To share a sale, copy the address
 from the browser.
@@ -272,7 +277,11 @@ address such as `/compare?ids=4,1,2` opens that selection in another browser.
 Change the nearby radius to compare the same geographical range for
 all selected blocks. MRT **exits** count individual exits; MRT **stations**
 count distinct station names, with distance measured to the nearest recorded
-exit. Distances are geographical straight-line distances, not walking routes.
+exit. Each sale card also shows the fixed **Amenity accessibility** counts for
+MRT stations and hawker centres, so you can compare access across the selected
+blocks. These cumulative 500 m, 1 km, and 2 km counts stay fixed when you
+change the adjustable comparison radius. Distances are geographical
+straight-line distances, not walking routes.
 
 ## Review Trends
 

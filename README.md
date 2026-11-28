@@ -247,6 +247,9 @@ an unavailable MongoDB collection is marked separately from an empty one.
 stations, and hawker centres for an existing block. The optional `radius_m`
 accepts whole metres from 1 to 20,000; the default is 1,000. Counts distinguish
 complete results, incomplete school coordinates, and unavailable data.
+Its `accessibility` field gives fixed cumulative counts of distinct MRT
+stations and hawker centres within 500 m, 1 km, and 2 km. These counts do not
+change with `radius_m`; each Compare sale includes the same field.
 
 `/api/compare?ids=1,2&radius_m=1000` compares one to four distinct past
 sales in the requested order. It returns the existing sale and block details,

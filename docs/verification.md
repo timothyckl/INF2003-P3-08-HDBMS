@@ -5,6 +5,57 @@ correction and the verified HDB coordinate correction. The
 [requirements](requirements.md) define the required functions. The
 [user manual](user_manual.md) explains how to run and use them.
 
+## MongoDB accessibility enhancement (28 November 2026)
+
+The new fixed-distance analysis uses one `$geoNear` then `$group` pipeline on
+`station_summary` and another on `hawker_centres`. The `2dsphere` index limits
+each input to 2 km. Conditional sums count places at or below 500 m, 1 km,
+and 2 km using unrounded distances. The API identifies these as cumulative
+counts and separately returns mutually exclusive bands. The UI shows the
+cumulative counts on Sale Detail and each Compare card. It labels MRT stations
+and hawker centres only; schools remain in the existing PostgreSQL-backed
+Nearby results. The counts do not depend on the adjustable Nearby radius.
+
+The new isolated live MongoDB test compared the aggregation with a separate
+calculation over individual `$geoNear` results. It passed for a station with
+two exits and for both collections. Unit tests checked exact 500 m, 1 km,
+and 2 km thresholds. Empty results return zero. Missing block coordinates
+and failed collections return unavailable status. `explain` on the new
+aggregation pipeline contained `GEO_NEAR_2DSPHERE` for each collection.
+
+Against the imported project databases, block 1 returned cumulative MRT
+station counts of 1, 1, and 2 and hawker-centre counts of 0, 1, and 1.
+After one untimed call, 20 consecutive local calls had median wall times of
+1.229 ms for `station_summary` and 1.059 ms for `hawker_centres`. This is a
+small local observation, not a before-and-after speed claim. The two new
+queries add work to each Nearby or Compare block request.
+
+The default Python suite passed 433 tests and skipped 27 opt-in integration
+cases. A read-only integration selection passed 23 cases, including the new
+isolated MongoDB test. The frontend passed 147 tests in 11 files and built
+with Vite 8.3.8. Black 25.12.0, Flake8 7.4.1, and mypy 1.20.2 passed.
+The project source audit passed 53/53 checks.
+
+A new local clone of implementation commit `8a62333` used Python 3.12.2 in a
+new virtual environment with `pip install -e .`, `npm ci`, and a successful
+production build. A copied `.env` had an administrator password and no OneMap
+key. Empty PostgreSQL 17 and MongoDB 7 containers ran on alternate ports;
+an in-process `Settings.load` override sent the ordinary CLI and API handlers
+to those containers without touching the project databases. `setup` and
+`import` loaded all five datasets, `restore-coordinates` added 13,693 rows,
+and `audit` passed 53/53 checks. Explore transactions, Map, Nearby, and a
+two-sale Compare request returned HTTP 200. Nearby returned cumulative MRT
+station counts `[1, 1, 2]` and hawker-centre counts `[0, 1, 1]`; both Compare
+items included accessibility data. This was a local isolated rehearsal, not
+an independent clean-machine walkthrough from the final submission archive.
+
+The live app was checked in Edge at a narrow desktop width: Sale Detail
+showed the counts in light and dark themes, and Compare showed different
+counts side by side for two selected sales. Screenshots are
+[Sale Detail, light](screenshots/accessibility-sale-light.jpg),
+[Sale Detail, dark](screenshots/accessibility-sale-dark.jpg), and
+[Compare, light](screenshots/accessibility-compare-light.jpg).
+
 ## Final submission-readiness check (28 November 2026)
 
 This check used `feat/final_refinement` at `2f474ac`, including the README

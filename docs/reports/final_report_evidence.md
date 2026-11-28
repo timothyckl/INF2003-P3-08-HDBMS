@@ -32,6 +32,26 @@ name. Its `MultiPoint` geometry measures distance to the nearest exit. The
 source exits remain distinct records. The summary rebuilds after exit imports
 and administrator changes.
 
+MongoDB also calculates fixed accessibility counts for mapped HDB blocks.
+Separate two-stage pipelines run on `station_summary` and `hawker_centres`:
+`$geoNear` uses each `2dsphere` index to select places within 2 km, then
+`$group` sums conditions for distances of at most 500 m, 1 km, and 2 km.
+The counts are cumulative and use unrounded geographical distances. The
+station summary makes each MRT station count once even when several exits are
+nearby. Sale Detail and Compare show the fixed counts separately from the
+user-selected Nearby radius. Schools remain in PostgreSQL and are labelled
+separately. Empty results are zero; missing block coordinates and MongoDB
+failures are unavailable. The API also returns mutually exclusive bands
+derived from adjacent cumulative counts.
+The [Sale Detail light](../screenshots/accessibility-sale-light.jpg),
+[Sale Detail dark](../screenshots/accessibility-sale-dark.jpg), and
+[Compare](../screenshots/accessibility-compare-light.jpg) screenshots show
+the measured counts in the running application.
+An isolated clone of this implementation imported the supplied datasets into
+empty PostgreSQL and MongoDB containers without OneMap, restored the bundled
+coordinates, passed the 53/53 audit, and returned accessibility data from
+Nearby and Compare. See the [verification record](../verification.md).
+
 ## Data, integrity, and installation
 
 The five supplied datasets contain 240,807 resale transactions, 13,357

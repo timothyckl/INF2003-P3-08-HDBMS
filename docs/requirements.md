@@ -82,7 +82,7 @@ The base workflow is: select a transaction, retrieve its block and property deta
 ## Additional Features
 
 These features extend the base application. They do not replace the base
-requirements. AF-02, AF-03, and AF-05 are in the final project scope. AF-01
+requirements. AF-02, AF-03, AF-05, and AF-06 are in the final project scope. AF-01
 and AF-04 remain possible future work.
 
 - AF-01 (future): Predict resale prices using statistical or machine-learning models.
@@ -90,6 +90,7 @@ and AF-04 remain possible future work.
 - AF-03 (implemented): Calculate transparent weighted scores from historical price, remaining lease, and amenity distances.
 - AF-04 (future): Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
 - AF-05 (implemented): Analyse the association between amenity proximity and resale prices beyond the required comparisons and summaries.
+- AF-06 (implemented): Show fixed, cumulative counts of distinct MRT stations and hawker centres within 500 m, 1 km, and 2 km of a mapped HDB block. MongoDB calculates the counts for Sale Detail and Compare independently of the adjustable Nearby radius.
 
 Additional database work may include query-plan analysis, measured index comparisons, or materialised views with a defined refresh policy. These are optional improvements beyond the database techniques needed for the base functions.
 

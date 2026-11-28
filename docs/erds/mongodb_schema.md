@@ -18,8 +18,8 @@ set of `properties` (named values such as a name or an address).
 | `station_summary` | one MRT station, built from its exits | 190 |
 | `import_runs` | one imported GeoJSON file (a ledger) | 2 |
 
-The counts are those in the local project database on 21 November 2026; see
-the [data-quality audit](../data_quality_audit.md).
+The 28 November 2026 source audit confirmed these counts in the local project
+database; see the [data-quality audit](../data_quality_audit.md).
 
 ```mermaid
 classDiagram
@@ -280,6 +280,7 @@ results in the service layer.
 |---|---|---|
 | Nearby hawker centres and MRT exits for a block | `hawker_centres`, `mrt_exits` | `$geoNear` within the radius, nearest first |
 | Nearby MRT stations for a block | `station_summary` | `$geoNear` on each station's `MultiPoint`, nearest first |
+| Fixed accessibility counts for a block | `station_summary`, `hawker_centres` | Separate `$geoNear` and `$group` pipelines count places within 500 m, 1 km, and 2 km |
 | Insights and keyword place search by name | `station_summary`, `hawker_centres` | `$match` on the name (escaped regular expression), then `$project` |
 | Insights place choices | `mrt_exits`, `hawker_centres` | `distinct` names |
 | Map layers | `mrt_exits`, `hawker_centres` | `find`, sorted by `source_id` |
@@ -289,3 +290,25 @@ results in the service layer.
 [Verification](../verification.md) gives the measured times, the query plans
 and the comparison with PostgreSQL ("SQL versus NoSQL" and "Stored station
 summary").
+
+## Fixed accessibility analysis
+
+Sale Detail and Compare show cumulative counts of MRT stations and hawker
+centres within 500 m, 1 km, and 2 km of a mapped block. These fixed distances
+do not change when a viewer changes the Nearby or Compare radius. Schools stay
+in PostgreSQL and are not included in this table. MRT exits remain individual
+source documents; the analysis queries `station_summary` so each station
+counts once. Its `MultiPoint` distance is the distance to its nearest exit.
+
+The database layer runs the same two-stage pipeline once on `station_summary`
+and once on `hawker_centres`. `$geoNear` uses each collection's `2dsphere`
+index and limits input to 2 km. `$group` uses `$sum`, `$cond`, and `$lte` on
+the unrounded distance for each inclusive threshold. A place exactly 500 m
+away belongs in the 500 m count. The service combines the two results and
+derives separate bands by subtracting adjacent cumulative counts. The
+interface shows cumulative values; the API also returns mutually exclusive
+bands as a separate field.
+
+An empty query returns zero counts. An unmapped block or a failed MongoDB
+query returns an unavailable status rather than a misleading zero. These
+queries read the existing collections and add no stored copy or refresh rule.
