@@ -6,7 +6,7 @@ The source CSV files should remain unchanged. The three ID fields below are surr
 
 - `school_id` provides a stable reference. `school_name` is unique in the supplied snapshot, but a school name can change.
 - `property_id` avoids carrying the composite natural key `(blk_no, street)` into every referencing table. The natural key should still have a unique constraint.
-- `resale_id` is necessary because the supplied resale file has 300 duplicate occurrences beyond the first matching row. The source attributes therefore do not provide a reliable transaction key.
+- `resale_id` is necessary because the corrected resale file has 318 duplicate occurrences beyond the first matching row. The source attributes therefore do not provide a reliable transaction key.
 
 A functional dependency observed in one file is not automatically a permanent business rule. The dependencies below are supported by the supplied data and should be validated again when the datasets are updated.
 

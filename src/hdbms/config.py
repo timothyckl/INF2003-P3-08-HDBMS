@@ -25,12 +25,12 @@ class Settings:
             os.getenv("DB_PASSWORD", "local-development-owner")
         )
         return cls(
-            f"postgresql+psycopg://hdbms:{password}@localhost:5432/hdbms",
+            f"postgresql+psycopg://hdbms:{password}@127.0.0.1:5432/hdbms",
             (
-                f"mongodb://hdbms:{password}@localhost:27017/hdbms"
+                f"mongodb://hdbms:{password}@127.0.0.1:27017/hdbms"
                 "?authSource=admin"
             ),
             os.getenv("ADMIN_USERNAME", "admin"),
-            os.getenv("ADMIN_PASSWORD", "admin"),
+            os.getenv("ADMIN_PASSWORD", ""),
             os.getenv("ONEMAP_API_KEY", ""),
         )

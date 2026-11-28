@@ -1,7 +1,10 @@
+from types import SimpleNamespace
+
 import pytest
 from sqlalchemy import func, select
 
 from hdbms.models.schema import (
+    Language,
     ResaleTransaction,
     School,
     SchoolContact,
@@ -10,8 +13,12 @@ from hdbms.models.schema import (
     SchoolLocation,
 )
 from hdbms.database.records import RecordRepository
+from hdbms.errors import StaleSummary
+from hdbms.models.records import SearchFilters
 from hdbms.services.administration import AdministrationService
 from hdbms.services.source_data import example_record
+
+from conftest import RecordingMongo
 
 
 @pytest.mark.parametrize(
@@ -234,3 +241,103 @@ def test_admin_browsing_reaches_all_matching_transactions(
     auth.logout()
     with pytest.raises(PermissionError):
         admin.browse("transactions", page=2)
+
+
+def test_admin_search_matches_road_words_prices_and_months(
+    db, auth, signed_in, transaction
+):
+    admin = AdministrationService(RecordRepository(db), auth)
+    cheap = admin.save("transactions", transaction)
+    dear = admin.save(
+        "transactions",
+        dict(transaction, month="2021-06", resale_price="300000"),
+    )
+
+    def found(text, **options):
+        return [
+            row["id"]
+            for row in admin.browse("transactions", text, **options)[0]
+        ]
+
+    assert found("406 Ang Mo Kio Avenue 10") == [cheap, dear]
+    assert found("300,000") == found("300000") == [dear]
+    assert found("Jun 2021") == found("june 2021") == [dear]
+    assert found("2021-06") == []
+    assert found("Jan 2017 232,000") == [cheap]
+    assert found("Jun 2021 232,000") == []
+    assert found("", sort="price", order="desc") == [dear, cheap]
+    assert found("", sort="price") == [cheap, dear]
+    assert found("", sort="month", order="desc") == [dear, cheap]
+    assert found("", sort="month") == [cheap, dear]
+    assert found("", order="desc") == [dear, cheap]
+    assert found("", filters=SearchFilters(price_min=250000)) == [dear]
+    assert found("", filters=SearchFilters(month_to="2020-12")) == [cheap]
+    with pytest.raises(ValueError, match="Minimum values"):
+        found("", filters=SearchFilters(price_min=3e5, price_max=2e5))
+
+
+def test_only_transactions_take_filters_and_sorts(db, auth, signed_in):
+    admin = AdministrationService(RecordRepository(db), auth)
+    for options in ({"sort": "cheapest"}, {"order": "down"}):
+        with pytest.raises(ValueError, match="sort"):
+            admin.browse("transactions", **options)
+    for options in (
+        {"sort": "month"},
+        {"order": "desc"},
+        {"filters": SearchFilters()},
+    ):
+        with pytest.raises(ValueError, match="Only resale"):
+            admin.browse("schools", **options)
+
+
+def test_school_search_matches_word_starts(db, auth, signed_in, school):
+    admin = AdministrationService(RecordRepository(db), auth)
+    identifier = admin.save("schools", school)
+    name = school["school_name"].split()
+    assert admin.browse("schools", name[0][:3])[0][0]["id"] == identifier
+    assert admin.browse("schools", "NOSUCHSCHOOL") == ([], False)
+
+
+def test_school_languages_fill_the_lookup_once(db, auth, signed_in, school):
+    admin = AdministrationService(RecordRepository(db), auth)
+    identifier = admin.save("schools", school)
+    school["mothertongue2_code"] = "TAMIL"
+    admin.save("schools", school, identifier)
+    admin.remove("schools", identifier, True)
+    with db.session() as session:
+        assert set(session.scalars(select(Language.language_code))) == {
+            "CHINESE",
+            "MALAY",
+            "TAMIL",
+        }
+
+
+@pytest.mark.parametrize(
+    "kind,rebuilds", [("mrt_exits", 3), ("hawker_centres", 0)]
+)
+def test_admin_exit_changes_rebuild_the_station_summary(kind, rebuilds):
+    mongo = RecordingMongo()
+    repository = RecordRepository(SimpleNamespace(mongo=mongo))
+
+    repository.save(kind, None, {"source_id": 7})
+    repository.save(kind, None, {"source_id": 7}, 7)
+    repository.remove(kind, 7)
+
+    rebuilt = [
+        args[0]
+        for name, method, args in mongo.calls
+        if (name, method) == ("mrt_exits", "aggregate")
+    ]
+    assert len(rebuilt) == rebuilds
+    assert all(stages[-1] == {"$out": "station_summary"} for stages in rebuilt)
+
+
+def test_a_failed_summary_rebuild_keeps_the_saved_exit():
+    mongo = RecordingMongo(fail={"aggregate"})
+    repository = RecordRepository(SimpleNamespace(mongo=mongo))
+
+    with pytest.raises(StaleSummary) as raised:
+        repository.save("mrt_exits", None, {"source_id": 7})
+
+    assert raised.value.identifier == 7
+    assert ("mrt_exits", "insert_one", ({"source_id": 7},)) in mongo.calls

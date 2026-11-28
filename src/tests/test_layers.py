@@ -1,4 +1,4 @@
-"""Protect the database/service/interface boundaries."""
+"""Protect the API, service, and database boundaries."""
 
 import ast
 
@@ -7,23 +7,15 @@ from hdbms.config import ROOT
 
 def test_layer_dependencies():
     boundaries = {
-        "pages": (
-            "sqlalchemy",
-            "pymongo",
-            "hdbms.database",
-            "hdbms.models.schema",
-            "pathlib",
-            "csv",
-        ),
+        "api": ("sqlalchemy", "pymongo"),
         "services": (
             "sqlalchemy",
             "pymongo",
             "hdbms.database",
             "hdbms.models.schema",
-            "streamlit",
         ),
-        "database": ("hdbms.services", "hdbms.pages", "streamlit"),
-        "models": ("hdbms.services", "hdbms.database", "hdbms.pages"),
+        "database": ("hdbms.services",),
+        "models": ("hdbms.services", "hdbms.database"),
     }
     for layer, forbidden in boundaries.items():
         for path in (ROOT / "src/hdbms" / layer).glob("*.py"):

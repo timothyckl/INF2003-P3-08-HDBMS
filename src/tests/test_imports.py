@@ -1,16 +1,20 @@
 """Exercise first import and rerun through preparation and persistence."""
 
 import csv
+import json
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 
 from hdbms.database.imports import ImportRepository
 from hdbms.models.records import FILES
 from hdbms.models.schema import Base, ResaleTransaction, School
-from hdbms.services.imports import Importer
+from hdbms.services.imports import Importer, prepare_amenities
 from hdbms.services.source_data import example_record
+
+from conftest import RecordingMongo
 
 
 def test_small_snapshot_import_and_rerun(tmp_path, transaction, school):
@@ -46,3 +50,38 @@ def test_small_snapshot_import_and_rerun(tmp_path, transaction, school):
             )
     finally:
         engine.dispose()
+
+
+def test_amenity_import_rejects_invalid_geojson_container(tmp_path):
+    path = tmp_path / FILES["hawker_centres"]
+    path.write_text(json.dumps({"type": "FeatureCollection"}))
+    importer = Importer(SimpleNamespace(), tmp_path)
+    with pytest.raises(ValueError, match="FeatureCollection"):
+        importer.amenities("hawker_centres")
+
+
+def test_amenity_import_reads_utf8_text(tmp_path):
+    feature = example_record("hawker_centres")
+    feature["properties"]["NAME"] = "Market\N{NO-BREAK SPACE}Centre"
+    path = tmp_path / FILES["hawker_centres"]
+    content = {"type": "FeatureCollection", "features": [feature]}
+    path.write_bytes(json.dumps(content, ensure_ascii=False).encode("utf-8"))
+
+    documents = prepare_amenities(path, "hawker_centres")
+
+    assert (
+        documents[0]["properties"]["NAME"] == "Market\N{NO-BREAK SPACE}Centre"
+    )
+
+
+def test_exit_import_rebuilds_the_station_summary_before_completing():
+    mongo = RecordingMongo()
+    repository = ImportRepository(SimpleNamespace(mongo=mongo))
+
+    repository.amenities("mrt_exits", "digest", [{"source_id": 1}])
+
+    calls = [(name, method) for name, method, _ in mongo.calls]
+    rebuild = calls.index(("mrt_exits", "aggregate"))
+    assert calls[rebuild + 1] == ("station_summary", "create_index")
+    assert calls[-1] == ("import_runs", "update_one")
+    assert rebuild < len(calls) - 1

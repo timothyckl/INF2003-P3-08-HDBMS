@@ -1,10 +1,10 @@
-import json
+from typing import Any
 
 import pytest
 
 from hdbms.config import ROOT
 from hdbms.models.records import FILES
-from hdbms.services.source_data import read_csv
+from hdbms.services.source_data import read_csv, read_json
 from hdbms.services.validation import (
     STOCK_COLUMNS,
     parse_property,
@@ -23,9 +23,8 @@ def test_all_supplied_rows_parse():
         for row in read_csv(ROOT / "datasets" / FILES[name]):
             parser(row)
     for name in ("hawker_centres", "mrt_exits"):
-        for feature in json.loads(
-            (ROOT / "datasets" / FILES[name]).read_text()
-        )["features"]:
+        source = read_json(ROOT / "datasets" / FILES[name])
+        for feature in source["features"]:
             validate_feature(feature, name)
 
 
@@ -111,7 +110,7 @@ def test_invalid_amenity_geometry(coordinates):
     ],
 )
 def test_malformed_amenity_objects(field, value):
-    feature = {
+    feature: dict[str, Any] = {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": [103, 1]},
         "properties": {"OBJECTID": 1, "NAME": "Example"},
@@ -131,16 +130,17 @@ def test_malformed_amenity_objects(field, value):
 )
 @pytest.mark.parametrize("value", [123, ["A"], {"name": "A"}, "  "])
 def test_required_amenity_fields_are_nonempty_text(collection, field, value):
-    feature = {
+    properties: dict[str, Any] = {
+        "OBJECTID": 1,
+        "NAME": "Hawker centre",
+        "STATION_NA": "Station",
+        "EXIT_CODE": "A",
+    }
+    feature: dict[str, Any] = {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": [103.8, 1.3]},
-        "properties": {
-            "OBJECTID": 1,
-            "NAME": "Hawker centre",
-            "STATION_NA": "Station",
-            "EXIT_CODE": "A",
-        },
+        "properties": properties,
     }
-    feature["properties"][field] = value
+    properties[field] = value
     with pytest.raises(ValueError):
         validate_feature(feature, collection)

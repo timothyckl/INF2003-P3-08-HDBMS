@@ -11,7 +11,7 @@ The application will support two user roles:
 - Viewer: Searches, compares, and analyses flats and locations.
 - Administrator: Manages imported source records through one standard local account.
 
-Viewers need no account. The standard administrator username and password are both `admin`, configured through `.env`. This local demonstration uses a plain password comparison and session login state; password hashing, account registration, account-management screens, and token infrastructure are outside the base scope.
+Viewers need no account. The standard administrator username is `admin`; a private password must be set through `.env`. This local demonstration uses a plain password comparison and session login state; password hashing, account registration, account-management screens, and token infrastructure are outside the base scope.
 
 ## Scope
 
@@ -81,13 +81,16 @@ The base workflow is: select a transaction, retrieve its block and property deta
 
 ## Additional Features
 
-These features extend the base application and will be implemented after the base requirements are complete. They do not replace the base functionality.
+These features extend the base application. They do not replace the base
+requirements. AF-02, AF-03, AF-05, and AF-06 are in the final project scope. AF-01
+and AF-04 remain possible future work.
 
-- AF-01: Predict resale prices using statistical or machine-learning models.
-- AF-02: Recommend flats or locations based on a viewer's preferences.
-- AF-03: Calculate weighted neighbourhood scores from price, property, and amenity measures.
-- AF-04: Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
-- AF-05: Provide deeper statistical analysis of the association between amenity proximity and resale prices beyond the required comparisons and summaries.
+- AF-01 (future): Predict resale prices using statistical or machine-learning models.
+- AF-02 (implemented): Recommend locations from the viewer's Explore filters and selected priorities, through the Explore **Best match** sort.
+- AF-03 (implemented): Calculate transparent weighted scores from historical price, remaining lease, and amenity distances.
+- AF-04 (future): Provide walking routes, walking distances, or travel-time estimates using additional routing data or services.
+- AF-05 (implemented): Analyse the association between amenity proximity and resale prices beyond the required comparisons and summaries.
+- AF-06 (implemented): Show fixed, cumulative counts of distinct MRT stations and hawker centres within 500 m, 1 km, and 2 km of a mapped HDB block. MongoDB calculates the counts for Sale Detail and Compare independently of the adjustable Nearby radius.
 
 Additional database work may include query-plan analysis, measured index comparisons, or materialised views with a defined refresh policy. These are optional improvements beyond the database techniques needed for the base functions.
 
@@ -112,7 +115,7 @@ Additional database work may include query-plan analysis, measured index compari
 ### Deployment and documentation
 
 - NFR-08: The application will run on a local computer.
-- NFR-09: The README will contain concise instructions for environment setup, database startup, imports, coordinate preparation, application startup, and the standard administrator login. A separate user manual is not required.
+- NFR-09: The README will contain concise setup and startup instructions. A separate user manual will explain configuration, use of the main workflows, and administrator operation as required by the project brief.
 - NFR-10: A reader will be able to run the application by following the README. `.env.example` will contain only the settings needed for the local database connection, standard administrator account, and OneMap API key.
 
 ### Maintainability
@@ -120,7 +123,7 @@ Additional database work may include query-plan analysis, measured index compari
 - NFR-11: The source code will follow PEP 8 where it applies.
 - NFR-12: The implementation will use clear names and avoid unnecessary duplication.
 - NFR-13: The source package will include the required data, source code, and README.
-- NFR-14: Models will define data structures and constraints. The database layer will own connections, queries, and persistence. Services will own validation, authorisation, preparation, and analysis. Pages will own presentation and user input. Entry points will connect these layers. Pages will not access databases or dataset files directly, and database code will not depend on services or pages.
+- NFR-14: Models will define data structures and constraints. The database layer will own connections, queries, and persistence. Services will own validation, authorisation, preparation, and analysis. Flask endpoints will connect services to the React views, which own presentation and user input. React will not access databases or dataset files directly, and database code will not depend on services or interface code.
 
 ## Performance
 

@@ -19,6 +19,8 @@ include = ["hdbms*"]
 testpaths = ["src/tests"]
 pythonpath = ["src"]
 markers = ["integration: requires the local PostgreSQL and MongoDB services"]
+# SQLAlchemy warnings, such as a query naming an unjoined table, fail tests.
+filterwarnings = ["error::sqlalchemy.exc.SAWarning"]
 
 [tool.black]
 line-length = 79

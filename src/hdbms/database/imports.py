@@ -3,13 +3,15 @@
 from datetime import datetime, timezone
 
 from pymongo import UpdateOne
-from sqlalchemy import insert, select
+from sqlalchemy import func, insert, select
 
+from hdbms.database.locations import refresh_station_summary
 from hdbms.models.schema import (
     ContractTown,
     DwellingStock,
     HdbBlock,
     ImportRun,
+    Language,
     PropertyInformation,
     ResaleTown,
     ResaleTransaction,
@@ -19,6 +21,14 @@ from hdbms.models.schema import (
     SchoolLeader,
     SchoolLocation,
     Street,
+    block_address,
+)
+
+# Each block's identifier with the street and block number it is imported by.
+BLOCK_KEYS = (
+    block_address.c.block_id,
+    block_address.c.street_name,
+    block_address.c.blk_no,
 )
 
 
@@ -74,6 +84,66 @@ class ImportRepository:
                 )
         return "Relational import complete."
 
+    def transaction_import(self):
+        with self.db.session() as session:
+            row = session.get(ImportRun, "transactions")
+            return None if row is None else (row.checksum, row.row_count)
+
+    def append_transactions(
+        self, old_checksum, old_count, new_checksum, new_count, rows
+    ):
+        """Append verified source occurrences in one database transaction."""
+        with self.db.session.begin() as session:
+            ledger = session.scalar(
+                select(ImportRun)
+                .where(ImportRun.dataset == "transactions")
+                .with_for_update()
+            )
+            if ledger is None:
+                raise ValueError("Transaction import ledger is missing.")
+            if (ledger.checksum, ledger.row_count) == (
+                new_checksum,
+                new_count,
+            ):
+                return "Transaction backfill already complete; skipped."
+            if (ledger.checksum, ledger.row_count) != (
+                old_checksum,
+                old_count,
+            ):
+                raise ValueError(
+                    "Transaction snapshot differs from the baseline."
+                )
+            count = session.scalar(
+                select(func.count()).select_from(ResaleTransaction)
+            )
+            if count != old_count or new_count != old_count + len(rows):
+                raise ValueError(
+                    "Transaction count differs from the baseline."
+                )
+            blocks = {
+                (street, block): identifier
+                for identifier, street, block in session.execute(
+                    select(*BLOCK_KEYS)
+                )
+            }
+            missing = {(street, block) for street, block, _ in rows} - set(
+                blocks
+            )
+            if missing:
+                raise ValueError("Backfill contains an unknown HDB block.")
+            bulk(
+                session,
+                ResaleTransaction,
+                [
+                    dict(block_id=blocks[street, block], **values)
+                    for street, block, values in rows
+                ],
+            )
+            ledger.checksum = new_checksum
+            ledger.row_count = new_count
+            ledger.completed_at = datetime.now(timezone.utc)
+        return f"Appended {len(rows)} historical transactions."
+
     @staticmethod
     def _load_relational(
         session,
@@ -122,9 +192,7 @@ class ImportRepository:
         blocks = {
             (street, block): identifier
             for identifier, street, block in session.execute(
-                select(
-                    HdbBlock.block_id, Street.street_name, HdbBlock.blk_no
-                ).join(Street)
+                select(*BLOCK_KEYS)
             )
         }
         info_rows: list[dict] = []
@@ -159,6 +227,20 @@ class ImportRepository:
             ],
             School.school_id,
             School.school_name,
+        )
+        bulk(
+            session,
+            Language,
+            [
+                dict(language_code=code)
+                for code in sorted(
+                    {
+                        item["language_code"]
+                        for *_, languages in school_rows
+                        for item in languages
+                    }
+                )
+            ],
         )
         for model, position in (
             (SchoolContact, 2),
@@ -212,6 +294,9 @@ class ImportRepository:
                 ],
                 ordered=True,
             )
+        if name == "mrt_exits":
+            # Before "complete", so a failed rebuild is retried on rerun.
+            refresh_station_summary(self.db.mongo)
         ledger.update_one(
             {"_id": name},
             {

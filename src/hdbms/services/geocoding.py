@@ -2,40 +2,26 @@
 
 import hashlib
 import json
+import logging
 import re
 import time
 from pathlib import Path
 
 import requests
 
-ROAD_WORDS = {
-    "AVE": "AVENUE",
-    "RD": "ROAD",
-    "ST": "STREET",
-    "DR": "DRIVE",
-    "CRES": "CRESCENT",
-    "CTRL": "CENTRAL",
-    "CTR": "CENTRE",
-    "CL": "CLOSE",
-    "PL": "PLACE",
-    "TER": "TERRACE",
-    "GDNS": "GARDENS",
-    "HTS": "HEIGHTS",
-    "BT": "BUKIT",
-    "JLN": "JALAN",
-    "LOR": "LORONG",
-    "UPP": "UPPER",
-    "NTH": "NORTH",
-    "STH": "SOUTH",
-    "KG": "KAMPONG",
-    "PK": "PARK",
-    "CWEALTH": "COMMONWEALTH",
-}
+from hdbms.models.records import ROAD_WORDS
+
+logger = logging.getLogger(__name__)
 
 
 def normalise_address(value):
-    words = re.sub(r"[^A-Z0-9\s]", "", value.upper()).split()
+    value = re.sub(r"\bST\.(?=\s)", "SAINT", value.upper())
+    words = re.sub(r"[^A-Z0-9\s]", "", value).split()
     return " ".join(ROAD_WORDS.get(w, w) for w in words)
+
+
+def normalise_school_name(value):
+    return " ".join(value.upper().split())
 
 
 class Geocoder:
@@ -70,22 +56,37 @@ class Geocoder:
                         timeout=20,
                     )
                     if response.status_code in {401, 403}:
+                        logger.error(
+                            "OneMap authentication failed (HTTP %s).",
+                            response.status_code,
+                        )
                         raise PermissionError("OneMap authentication failed.")
                     if (
                         response.status_code == 429
                         or response.status_code >= 500
                     ):
+                        if attempt == 3:
+                            logger.error(
+                                "OneMap lookup failed after retries "
+                                "(HTTP %s).",
+                                response.status_code,
+                            )
                         time.sleep(2**attempt)
                         continue
                     response.raise_for_status()
                     data = response.json()
                     if data.get("error"):
+                        logger.error("OneMap rejected the request token.")
                         raise PermissionError(
                             "OneMap rejected the request token."
                         )
                     break
-                except requests.RequestException:
+                except requests.RequestException as exc:
                     if attempt == 3:
+                        logger.error(
+                            "OneMap lookup failed after retries (%s).",
+                            type(exc).__name__,
+                        )
                         raise RuntimeError("OneMap lookup failed.") from None
                     time.sleep(2**attempt)
             else:
@@ -102,7 +103,14 @@ class Geocoder:
         return results
 
     def match(
-        self, query, block=None, street=None, postal=None, refresh=False
+        self,
+        query,
+        block=None,
+        street=None,
+        postal=None,
+        address=None,
+        names=(),
+        refresh=False,
     ):
         candidates = self.search(query, refresh=refresh)
         accepted = []
@@ -124,15 +132,47 @@ class Geocoder:
                 except (KeyError, TypeError, ValueError):
                     continue
                 if -90 <= latitude <= 90 and -180 <= longitude <= 180:
-                    accepted.append((latitude, longitude))
-        unique = set(accepted)
+                    accepted.append((candidate, latitude, longitude))
+        unique = {(lat, lon) for _, lat, lon in accepted}
+        if len(unique) > 1 and block and street:
+            expected_address = normalise_address(f"{block} {street}")
+            postal_locations = set()
+            for candidate, lat, lon in accepted:
+                postal_code = str(candidate.get("POSTAL") or "")
+                candidate_address = normalise_address(
+                    candidate.get("ADDRESS") or ""
+                )
+                if (
+                    re.fullmatch(r"[0-9]{6}", postal_code)
+                    and candidate_address.startswith(expected_address + " ")
+                    and candidate_address.endswith(f"SINGAPORE {postal_code}")
+                ):
+                    postal_locations.add((lat, lon))
+            if len(postal_locations) == 1:
+                unique = postal_locations
+        if len(unique) > 1 and postal and address and names:
+            expected_names = {normalise_school_name(name) for name in names}
+            expected_address = normalise_address(address)
+            school_locations = {
+                (lat, lon)
+                for candidate, lat, lon in accepted
+                if normalise_school_name(candidate.get("BUILDING") or "")
+                in expected_names
+                and normalise_address(
+                    f"{candidate.get('BLK_NO') or ''} "
+                    f"{candidate.get('ROAD_NAME') or ''}"
+                )
+                == expected_address
+            }
+            if len(school_locations) == 1:
+                unique = school_locations
         if len(unique) == 1:
             latitude, longitude = unique.pop()
             return dict(
                 status="matched", latitude=latitude, longitude=longitude
             )
         return dict(
-            status="ambiguous" if candidates else "missing",
+            status="ambiguous" if accepted else "missing",
             latitude=None,
             longitude=None,
         )

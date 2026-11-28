@@ -2,12 +2,16 @@
 
 ## Verification basis
 
+These diagrams cover the PostgreSQL schema. The
+[MongoDB schema and data model](mongodb_schema.md) describes the amenity
+collections.
+
 These diagrams use only columns from the three supplied CSV files or values derived directly from those columns. The following checks were run against the supplied files:
 
 - The school file has 337 rows. `school_name` is unique. After trimming whitespace and normalising address case, there are 335 postal-code/address pairs; the two shared postal codes map to the same addresses and geographic codes.
 - The property file has 13,357 rows. `(blk_no, street)` is unique, and every observed `street` maps to one `bldg_contract_town` value.
 - For every property row, `total_dwelling_units` equals the sum of the 12 supplied sold and rental count columns.
-- The resale file has 214,087 rows. It contains 300 duplicate occurrences beyond the first matching source row, so its supplied columns do not form a reliable transaction key.
+- The corrected resale file has 240,807 rows. It contains 318 duplicate occurrences beyond the first matching source row, so its supplied columns do not form a reliable transaction key. The [2022 correction](../2022_transaction_correction.md) preserves the original 214,087 rows and adds the missing year.
 - Every observed resale `street_name` maps to one `town`. All 579 resale street names also occur in the property file.
 - For matching streets, each of the 26 resale town names maps to one `bldg_contract_town` code. The property-only code `TG` has no town-name value in the resale file, so the diagrams do not invent one.
 - One resale block, `82 MACPHERSON LANE`, is absent from the property file. The final design therefore separates a block identity from its optional property-information row.
@@ -342,7 +346,9 @@ No additional BCNF-only decomposition is supported by the source metadata or the
 - Each contact, leader, language, and dwelling-stock fact depends on its complete composite key.
 - `resale_id` is the only reliable transaction key because identical source payloads occur more than once.
 
-The conflicting lease-commencement values prevent the design from assuming `block_id -> lease_commence_year`. Under these explicit dependencies, the 3NF relations already satisfy BCNF, so the BCNF diagram is intentionally unchanged.
+The conflicting lease-commencement values prevent the design from assuming `block_id -> lease_commence_year`. Under these explicit dependencies, the 3NF relations already satisfy BCNF, so BCNF needs no further decomposition.
+
+The final schema adds one lookup relation, `language`, which is not a normal-form decomposition. It stores each mother-tongue code once (`CHINESE`, `MALAY` and `TAMIL` in the supplied data). `school_language` then becomes the junction of a many-to-many relationship: a school offers several languages, and a language is offered by many schools. A foreign key from `school_language.language_code` to `language` stops a junction row from naming an unrecorded language. Imports fill `language` from the school file, and administrator school changes add a new code before its junction row.
 
 ```mermaid
 erDiagram
@@ -387,6 +393,10 @@ erDiagram
 
     school_language {
         BIGINT school_id PK, FK
+        VARCHAR language_code PK, FK
+    }
+
+    language {
         VARCHAR language_code PK
     }
 
@@ -448,10 +458,162 @@ erDiagram
     school ||--o{ school_contact : has
     school ||--o{ school_leader : has
     school ||--o{ school_language : offers
+    language ||--o{ school_language : "offered in"
     contract_town ||--o| resale_town : names
     contract_town ||--o{ street : contains
     street ||--o{ hdb_block : contains
     hdb_block ||--o| hdb_property_information : describes
     hdb_property_information ||--o{ property_dwelling_stock : records
     hdb_block ||--o{ resale_transaction : has
+```
+
+## Lossless join and dependency preservation
+
+A decomposition (splitting one relation into smaller ones) must keep two
+properties:
+
+- **Lossless join:** joining the smaller relations gives back exactly the
+  original rows, with none missing and none extra.
+- **Dependency preservation:** each functional dependency (FD) above can be
+  checked inside one relation, by its key or a unique constraint, without a
+  join.
+
+### Lossless join
+
+A split of one relation into two is lossless when the attributes the two
+parts share form a key of at least one part. Each row of the other part then
+matches at most one row of that part, so the join cannot add rows, and every
+original row is rebuilt from its two halves.
+
+| Normal form | Split | Parts | Shared attributes | Key of |
+|---|---|---|---|---|
+| 1NF | Numbered contact columns | `school`, `school_contact` | `school_id` | `school` |
+| 1NF | Principal and vice-principal columns | `school`, `school_leader` | `school_id` | `school` |
+| 1NF | Mother-tongue columns | `school`, `school_language` | `school_id` | `school` |
+| 1NF | Dwelling-count columns | `hdb_property`, `property_dwelling_stock` | `property_id` (later `block_id`) | `hdb_property` |
+| 2NF | `street -> bldg_contract_town` | `street`, `hdb_property` | `street_id` (one per street name) | `street` |
+| 2NF | Resale street | `street`, `resale_transaction` | `street_id` | `street` |
+| 3NF | Postal code determines the location values | `school_location`, `school` | `location_id` (one per postal code) | `school_location` |
+| 3NF | Town follows from the street's contract town | `resale_town`, `street` | `bldg_contract_town` | `resale_town` (a unique key there) |
+| 3NF | Contract-town codes | `contract_town`, `street` | `bldg_contract_town` | `contract_town` |
+| 3NF | Shared block identity | `hdb_block`, `hdb_property_information` | `block_id` (one per `(street_id, blk_no)`) | `hdb_block` |
+| 3NF | Shared block identity | `hdb_block`, `resale_transaction` | `block_id` | `hdb_block` |
+
+Two cases need an outer join rather than an inner join, because the
+original row has no partner on one side:
+
+- `82 MACPHERSON LANE` has resale rows but no property row. The block is
+  still in `hdb_block`, so its sales are kept; only its property values are
+  absent, as in the source.
+- The contract town `TG` has no resale town name. `resale_town` has no row
+  for it, so a street in `TG` simply has no town, as in the source.
+
+`total_dwelling_units` is not part of a split. It is the sum of a block's
+`property_dwelling_stock` rows, so it is calculated when needed and still
+matches the source value (see [Verification basis](#verification-basis)).
+
+### Dependency preservation
+
+Each FD in this document can be enforced inside one relation:
+
+| Functional dependency | Relation | Enforced by |
+|---|---|---|
+| `school_id -> school attributes`; `school_name -> school_id` | `school` | Primary key; unique `school_name` |
+| `postal_code -> address, dgp_code, zone_code`; `address -> postal_code` | `school_location` | Unique `postal_code`; unique `address` |
+| `(school_id, contact_type, contact_order) -> contact_value` | `school_contact` | Composite primary key |
+| `(school_id, leader_role, position_number) -> leader_name` | `school_leader` | Composite primary key |
+| `(school_id, language_code)` (no dependent attribute) | `school_language` | Composite primary key |
+| `street_name -> bldg_contract_town` | `street` | Unique `street_name` |
+| `town -> bldg_contract_town`; `bldg_contract_town -> town` | `resale_town` | Primary key `town`; unique `bldg_contract_town` |
+| `(street_id, blk_no) -> block_id` | `hdb_block` | Unique `(street_id, blk_no)` |
+| `block_id -> property attributes` | `hdb_property_information` | Primary key |
+| `(block_id, dwelling_type, tenure) -> unit_count` | `property_dwelling_stock` | Composite primary key |
+| `resale_id -> transaction attributes` | `resale_transaction` | Primary key |
+
+The observed dependency `street_name -> town` (see
+[Verification basis](#verification-basis)) is not stored in one relation,
+but it follows from two that are: `street_name -> bldg_contract_town` in
+`street`, and `bldg_contract_town -> town` in `resale_town`. Enforcing those
+two enforces it, so it is preserved.
+
+BCNF can lose a dependency when a determinant is not a key. That does not
+happen here: no BCNF-only split was needed, so every FD above sits in the
+relation whose key or unique constraint enforces it. `block_id ->
+lease_commence_year` is not listed, because the source contradicts it
+(`37 TEBAN GDNS RD`), so it is neither assumed nor enforced.
+
+`language` is a lookup relation, not a split, so it does not change either
+property. It only adds a foreign key that `school_language` must satisfy.
+
+### Evidence from the database
+
+The `sale_details` view below rebuilds every resale row from its parts by
+joins, including the block address and town. The
+[data-quality audit](../data_quality_audit.md) compares the imported facts
+with the supplied files: each relation's row count and content match, and all
+240,807 resale transactions are present, so the decomposition loses and adds
+nothing on the supplied data.
+
+## Views
+
+Three read-only SQL views combine relations that the application often reads
+together. They are saved queries, not stored data, so they add no columns or
+dependencies and leave the BCNF design above unchanged.
+
+- `block_address` joins `hdb_block`, `street`, and, where one exists,
+  `resale_town`: each block with its street, contract town code, and town.
+- `sale_details` builds on `block_address`: each resale transaction with its
+  address, the block's property information where it exists, the block's
+  total dwelling units (a correlated subquery over `property_dwelling_stock`),
+  and the price per square metre. Explore search, filters, sale details,
+  Compare, Trends, the matching map, and the administrator's resale list
+  read it, and apply their filters to it at query time.
+- `school_profile` joins `school`, `school_location`, and, where one exists,
+  `school_coordinate`: each school with its location fields and map
+  coordinate. Contacts, leaders, and languages keep their own relations,
+  because a school can have several of each.
+
+`python -m hdbms.cli setup` creates them after the tables, in this order,
+with the following PostgreSQL statements (generated from
+`src/hdbms/models/schema.py`; column lists shortened where marked):
+
+```sql
+CREATE OR REPLACE VIEW block_address AS
+SELECT hdb_block.block_id, hdb_block.street_id, hdb_block.blk_no,
+       street.street_name, street.bldg_contract_town, resale_town.town
+FROM hdb_block
+JOIN street ON street.street_id = hdb_block.street_id
+LEFT OUTER JOIN resale_town
+  ON street.bldg_contract_town = resale_town.bldg_contract_town;
+
+CREATE OR REPLACE VIEW sale_details AS
+SELECT resale_transaction.resale_id, resale_transaction.block_id,
+       -- ...the other resale_transaction columns...
+       block_address.town, block_address.blk_no, block_address.street_name,
+       hdb_property_information.block_id AS property_block_id,
+       hdb_property_information.max_floor_lvl,
+       hdb_property_information.year_completed,
+       -- ...the six property indicators...
+       (SELECT sum(property_dwelling_stock.unit_count)
+        FROM property_dwelling_stock
+        WHERE property_dwelling_stock.block_id = resale_transaction.block_id)
+         AS total_dwelling_units,
+       resale_transaction.resale_price
+         / resale_transaction.floor_area_sqm AS price_per_sqm
+FROM resale_transaction
+JOIN block_address ON block_address.block_id = resale_transaction.block_id
+LEFT OUTER JOIN hdb_property_information
+  ON hdb_property_information.block_id = resale_transaction.block_id;
+
+CREATE OR REPLACE VIEW school_profile AS
+SELECT school.school_id, school.school_name, school.location_id,
+       school_location.postal_code, school_location.address,
+       school_location.dgp_code, school_location.zone_code,
+       -- ...the other school columns and indicators...
+       school_coordinate.latitude, school_coordinate.longitude,
+       school_coordinate.status AS coordinate_status
+FROM school
+JOIN school_location ON school_location.location_id = school.location_id
+LEFT OUTER JOIN school_coordinate
+  ON school_location.location_id = school_coordinate.location_id;
 ```

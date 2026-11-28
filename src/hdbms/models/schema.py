@@ -1,4 +1,4 @@
-"""The agreed BCNF relations and separate operational metadata."""
+"""The agreed BCNF relations, operational metadata, and read-only views."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -8,13 +8,19 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Column,
     DateTime,
     ForeignKey,
     Index,
     Integer,
+    MetaData,
     Numeric,
     String,
+    Table,
     UniqueConstraint,
+    event,
+    func,
+    select,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -88,12 +94,27 @@ class SchoolLeader(Base):
     )
 
 
+# Named so setup can tell whether a database made before the lookup existed
+# already has it.
+LANGUAGE_LINK = "school_language_language_code_fkey"
+
+
+class Language(Base):
+    __tablename__ = "language"
+    language_code: Mapped[str] = mapped_column(String, primary_key=True)
+
+
 class SchoolLanguage(Base):
+    """Junction of the many-to-many between schools and languages."""
+
     __tablename__ = "school_language"
     school_id: Mapped[int] = mapped_column(
         ForeignKey("school.school_id", ondelete="CASCADE"), primary_key=True
     )
-    language_code: Mapped[str] = mapped_column(String, primary_key=True)
+    language_code: Mapped[str] = mapped_column(
+        ForeignKey("language.language_code", name=LANGUAGE_LINK),
+        primary_key=True,
+    )
 
 
 class ContractTown(Base):
@@ -170,11 +191,11 @@ class ResaleTransaction(Base):
     flat_type: Mapped[str]
     storey_lower: Mapped[int]
     storey_upper: Mapped[int]
-    floor_area_sqm: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    floor_area_sqm: Mapped[Decimal] = mapped_column(Numeric(10, 2), index=True)
     flat_model: Mapped[str]
     lease_commence_year: Mapped[int]
     remaining_lease_months: Mapped[int]
-    resale_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    resale_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), index=True)
     __table_args__ = (
         CheckConstraint(
             "registration_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'",
@@ -241,3 +262,120 @@ class SchoolCoordinate(CoordinateFields, Base):
         primary_key=True,
     )
     __table_args__ = coordinate_checks()
+
+
+# Views are saved joins over the relations above. They store no data, so the
+# BCNF design is unchanged. They live in their own metadata so create_all does
+# not make them tables, and they are created after the tables they read.
+VIEWS = MetaData()
+
+
+def view(name, query):
+    """A read-only table that queries can read like any other."""
+    table = Table(
+        name,
+        VIEWS,
+        *(Column(item.key, item.type) for item in query.selected_columns),
+    )
+    table.info["query"] = query
+    return table
+
+
+@event.listens_for(Base.metadata, "after_create")
+def create_views(_metadata, connection, **_):
+    create = (
+        "CREATE OR REPLACE VIEW"
+        if connection.dialect.name == "postgresql"
+        else "CREATE VIEW IF NOT EXISTS"
+    )
+    for name, table in VIEWS.tables.items():
+        query = table.info["query"].compile(dialect=connection.dialect)
+        connection.exec_driver_sql(f"{create} {name} AS {query}")
+
+
+# An HDB block with its street and, where one is recorded, its resale town.
+block_address = view(
+    "block_address",
+    select(
+        HdbBlock.block_id,
+        HdbBlock.street_id,
+        HdbBlock.blk_no,
+        Street.street_name,
+        Street.bldg_contract_town,
+        ResaleTown.town,
+    )
+    .select_from(HdbBlock)
+    .join(Street)
+    .outerjoin(
+        ResaleTown,
+        Street.bldg_contract_town == ResaleTown.bldg_contract_town,
+    ),
+)
+
+# One row per resale sale with its address, the block's property facts where
+# they exist, and derived measures: the record that searches, comparisons,
+# trends and the map read. Filters are applied to it at query time.
+_sale, _property = ResaleTransaction, PropertyInformation
+sale_details = view(
+    "sale_details",
+    select(
+        *_sale.__table__.columns,
+        block_address.c.town,
+        block_address.c.blk_no,
+        block_address.c.street_name,
+        _property.block_id.label("property_block_id"),
+        _property.max_floor_lvl,
+        _property.year_completed,
+        _property.residential,
+        _property.commercial,
+        _property.market_hawker,
+        _property.miscellaneous,
+        _property.multistorey_carpark,
+        _property.precinct_pavilion,
+        select(func.sum(DwellingStock.unit_count))
+        .where(DwellingStock.block_id == _sale.block_id)
+        .correlate(_sale)
+        .scalar_subquery()
+        .label("total_dwelling_units"),
+        (_sale.resale_price / _sale.floor_area_sqm).label("price_per_sqm"),
+    )
+    .select_from(_sale)
+    .join(block_address, block_address.c.block_id == _sale.block_id)
+    .outerjoin(_property, _property.block_id == _sale.block_id),
+)
+
+# A school with its location and, where one is stored, its map coordinate.
+# Contacts, leaders and languages have several rows per school, so they stay
+# in their own relations.
+school_profile = view(
+    "school_profile",
+    select(
+        School.school_id,
+        School.school_name,
+        School.location_id,
+        SchoolLocation.postal_code,
+        SchoolLocation.address,
+        SchoolLocation.dgp_code,
+        SchoolLocation.zone_code,
+        School.url_address,
+        School.mrt_desc,
+        School.bus_desc,
+        School.type_code,
+        School.nature_code,
+        School.session_code,
+        School.mainlevel_code,
+        School.sap_ind,
+        School.autonomous_ind,
+        School.gifted_ind,
+        School.ip_ind,
+        SchoolCoordinate.latitude,
+        SchoolCoordinate.longitude,
+        SchoolCoordinate.status.label("coordinate_status"),
+    )
+    .select_from(School)
+    .join(SchoolLocation)
+    .outerjoin(
+        SchoolCoordinate,
+        SchoolLocation.location_id == SchoolCoordinate.location_id,
+    ),
+)
