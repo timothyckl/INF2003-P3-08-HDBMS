@@ -1,0 +1,3 @@
+MRT stations: places=190 blocks=13351 pairs_within_5km=345284 max_abs_diff_m=5.6 max_rel_diff_pct=0.113
+hawker centres: places=129 blocks=13351 pairs_within_5km=226179 max_abs_diff_m=5.6 max_rel_diff_pct=0.113
+schools: places=337 blocks=13351 pairs_within_5km=684376 max_abs_diff_m=5.6 max_rel_diff_pct=0.113
