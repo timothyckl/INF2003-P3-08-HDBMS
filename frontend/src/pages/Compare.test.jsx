@@ -26,6 +26,13 @@ function comparisonItem(id) {
       location: id === 3 ? null : { latitude: 1.3, longitude: 103.8 },
       school_coordinate_coverage: id === 3 ? null : { mapped: 2, total: 3, unmapped: 1 },
       notices: id === 3 ? ["Block coordinates are unavailable."] : [],
+      accessibility: {
+        thresholds_m: [500, 1000, 2000],
+        mrt_stations: id === 3
+          ? { status: "unavailable", cumulative: null, bands: null }
+          : { status: "complete", cumulative: [id, id + 1, id + 2], bands: [id, 1, 1] },
+        hawker_centres: { status: "unavailable", cumulative: null, bands: null },
+      },
       summary: {
         schools: { status: id === 3 ? "unavailable" : "partial", count: id === 3 ? null : 0, nearest_distance_metres: null },
         mrt_exits: { status: id === 3 ? "unavailable" : "complete", count: id === 3 ? null : 2, nearest_distance_metres: id === 3 ? null : 125 },
@@ -107,6 +114,15 @@ test("one sale stays readable and invites another selection", async () => {
   expect(screen.getByText("Add another sale to compare prices and amenities.")).toBeTruthy();
   expect(screen.getByText("Add another sale")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Explore past sales" })).toBeTruthy();
+});
+
+test("comparison shows fixed cumulative station counts for each property", async () => {
+  mockCompare();
+  openApp([1, 2, 3]);
+  const cards = await screen.findAllByRole("region", { name: /^Sale \d/ });
+  expect(within(cards[0]).getByRole("row", { name: "1 km 2 Unavailable" })).toBeTruthy();
+  expect(within(cards[1]).getByRole("row", { name: "1 km 3 Unavailable" })).toBeTruthy();
+  expect(within(cards[2]).getByRole("row", { name: "1 km Unavailable Unavailable" })).toBeTruthy();
 });
 
 test("four sales follow selection order and show distinct availability states", async () => {

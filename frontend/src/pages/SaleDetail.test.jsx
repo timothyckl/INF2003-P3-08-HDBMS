@@ -29,6 +29,11 @@ const saleDetail = {
 const nearby = {
   radius_m: 1000, distance_type: "geographical", location: { latitude: 1.3, longitude: 103.8 },
   notices: ["Some schools lack coordinates."], amenities: [], stations: [],
+  accessibility: {
+    thresholds_m: [500, 1000, 2000],
+    mrt_stations: { status: "complete", cumulative: [1, 2, 3], bands: [1, 1, 1] },
+    hawker_centres: { status: "complete", cumulative: [0, 1, 2], bands: [0, 1, 1] },
+  },
   summary: {
     schools: { status: "partial", count: 0, nearest_distance_metres: null },
     mrt_exits: { status: "unavailable", count: null, nearest_distance_metres: null },
@@ -36,6 +41,16 @@ const nearby = {
     hawker_centres: { status: "complete", count: 0, nearest_distance_metres: null },
   },
 };
+
+test("fixed accessibility counts are separate from the nearby radius", async () => {
+  mockApi();
+  openApp("/sales/7");
+  const accessibility = within(await screen.findByRole("region", { name: "Amenity accessibility" }));
+  expect(accessibility.getByRole("row", { name: "Within MRT stations Hawker centres" })).toBeTruthy();
+  expect(accessibility.getByRole("row", { name: "1 km 2 1" })).toBeTruthy();
+  fireEvent.change(screen.getByRole("combobox", { name: "Nearby radius" }), { target: { value: "5000" } });
+  expect(accessibility.getByRole("row", { name: "1 km 2 1" })).toBeTruthy();
+});
 const options = { town: ["ANG MO KIO"], flat_type: ["4 ROOM"], flat_model: [], street_name: [] };
 
 function json(body, status = 200) {

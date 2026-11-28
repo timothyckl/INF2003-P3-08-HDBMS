@@ -12,6 +12,7 @@ import { getJson } from "../api";
 import { address, displayName, formatRadius, leaseLeft, money, recorded, saleMonth } from "../format";
 import { MARKERS } from "../mapMarkers";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import AccessibilityTable from "@/components/AccessibilityTable";
 
 // The map library is large, so the mini map loads after the rest of the page.
 const MiniMap = lazy(() => import("./MapCanvas").then((module) => ({ default: module.MiniMap })));
@@ -211,6 +212,7 @@ function Nearby({ data, radius, blockId }) {
       <div className="grid gap-3">
         {AMENITY_TYPES.map((type) => <AmenityCard key={type[0]} type={type} data={data} />)}
       </div>
+      <AccessibilityTable data={data.accessibility} />
       <p className="flex gap-1.5 border-t pt-3 text-xs text-muted-foreground">
         <Info className="size-3.5 shrink-0" aria-hidden="true" />
         Distances are geographical, not walking distances or travel times.</p>

@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Loading, Nothing, Problem } from "@/components/states";
 import { Collapse } from "@/components/collapse";
+import AccessibilityTable from "@/components/AccessibilityTable";
 import { cn } from "@/lib/utils";
 import { getJson } from "../api";
 import { address, formatRadius, money, recorded, saleMonth } from "../format";
@@ -218,6 +219,9 @@ function SaleCard({ item, position, remove, radius }) {
     <Separator className="my-3" />
     <Facts title={`Nearby amenities · ${formatRadius(radius)}`}
       rows={AMENITIES.map(([label, key]) => [label, amenityText(item.proximity.summary[key], radius)])} />
+    {item.proximity.accessibility && <div className="mt-3">
+      <AccessibilityTable data={item.proximity.accessibility} />
+    </div>}
   </Card>;
 }
 
