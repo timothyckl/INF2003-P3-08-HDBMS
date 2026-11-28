@@ -50,6 +50,7 @@ def compare_sales():
                         "school_coordinate_coverage"
                     ],
                     summary=nearby["summary"],
+                    accessibility=nearby.get("accessibility"),
                     notices=nearby["notices"],
                 ),
             )

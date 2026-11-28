@@ -192,6 +192,7 @@ def test_one_mongo_outage_retains_other_proximity_data(
     db.mongo = {
         "mrt_exits": Collection(unavailable=True),
         "hawker_centres": Collection(),
+        "station_summary": Collection(),
     }
     analysis = AnalysisService(
         Queries(db), AmenityService(LocationRepository(db))

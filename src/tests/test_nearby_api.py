@@ -144,6 +144,19 @@ def test_nearby_counts_shared_schools_exits_and_stations(nearby_data):
         "SECOND STATION",
     ]
     assert data["stations"][0]["distance_metres"] == 100
+    assert data["accessibility"] == {
+        "thresholds_m": [500, 1000, 2000],
+        "mrt_stations": {
+            "status": "complete",
+            "cumulative": [2, 2, 2],
+            "bands": [2, 0, 0],
+        },
+        "hawker_centres": {
+            "status": "complete",
+            "cumulative": [1, 1, 1],
+            "bands": [1, 0, 0],
+        },
+    }
     assert [item["distance_metres"] for item in data["amenities"]] == [
         0,
         0,
@@ -189,6 +202,12 @@ def test_complete_empty_results_are_zero(nearby_data):
     assert response.json["school_coordinate_coverage"]["mapped"] == 3
     assert response.json["amenities"] == []
     assert response.json["stations"] == []
+    assert response.json["accessibility"]["mrt_stations"]["bands"] == [0, 0, 0]
+    assert response.json["accessibility"]["hawker_centres"]["bands"] == [
+        0,
+        0,
+        0,
+    ]
     for summary in response.json["summary"].values():
         assert summary == {
             "status": "complete",
@@ -244,6 +263,11 @@ def test_valid_block_without_coordinates_is_unavailable(db):
     assert response.json["school_coordinate_coverage"] is None
     assert response.json["amenities"] == []
     assert response.json["stations"] == []
+    assert (
+        response.json["accessibility"]["mrt_stations"]["status"]
+        == "unavailable"
+    )
+    assert response.json["accessibility"]["mrt_stations"]["bands"] is None
     assert response.json["notices"]
     for summary in response.json["summary"].values():
         assert summary == {

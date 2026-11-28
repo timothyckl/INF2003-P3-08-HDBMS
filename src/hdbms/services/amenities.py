@@ -2,7 +2,11 @@
 
 from typing import Any
 
-from hdbms.models.records import AMENITIES
+from hdbms.models.records import (
+    ACCESSIBILITY_THRESHOLDS,
+    AMENITIES,
+    STATION_SUMMARY,
+)
 
 
 COLLECTIONS = (
@@ -40,6 +44,7 @@ class AmenityService:
             collection_available={name: False for name in AMENITIES},
             school_coordinates_available=False,
             school_coordinate_coverage=None,
+            accessibility=self._empty_accessibility(),
         )
         coordinate = self.repository.block_coordinate(block_id)
         if coordinate is None:
@@ -83,9 +88,40 @@ class AmenityService:
                 result["notices"].append(
                     f"{kind} data is temporarily unavailable."
                 )
+        for name, collection in (
+            ("mrt_stations", STATION_SUMMARY),
+            ("hawker_centres", "hawker_centres"),
+        ):
+            try:
+                cumulative = self.repository.accessibility_counts(
+                    collection, lon, lat
+                )
+                result["accessibility"][name] = dict(
+                    status="complete",
+                    cumulative=cumulative,
+                    bands=[
+                        cumulative[0],
+                        cumulative[1] - cumulative[0],
+                        cumulative[2] - cumulative[1],
+                    ],
+                )
+            except RuntimeError:
+                pass
         result["amenities"].sort(key=lambda item: item["distance_metres"])
         result["summary"] = self._summary(result)
         return result
+
+    @staticmethod
+    def _empty_accessibility():
+        return dict(
+            thresholds_m=list(ACCESSIBILITY_THRESHOLDS),
+            mrt_stations=dict(
+                status="unavailable", cumulative=None, bands=None
+            ),
+            hawker_centres=dict(
+                status="unavailable", cumulative=None, bands=None
+            ),
+        )
 
     @staticmethod
     def _summary(result):

@@ -133,13 +133,25 @@ class AmenityCollection:
         if self.unavailable:
             raise ConnectionFailure("mongo-secret")
         radius = pipeline[0]["$geoNear"]["maxDistance"]
-        return iter(
-            sorted(
-                (
-                    item
-                    for item in self.items
-                    if item["distance_metres"] <= radius
-                ),
-                key=lambda item: item["distance_metres"],
-            )
+        nearby = sorted(
+            (item for item in self.items if item["distance_metres"] <= radius),
+            key=lambda item: item["distance_metres"],
         )
+        if len(pipeline) > 1 and "$group" in pipeline[1]:
+            if not nearby:
+                return iter([])
+            group = pipeline[1]["$group"]
+            return iter(
+                [
+                    {
+                        key: sum(
+                            item["distance_metres"]
+                            <= expression["$sum"]["$cond"][0]["$lte"][1]
+                            for item in nearby
+                        )
+                        for key, expression in group.items()
+                        if key != "_id"
+                    }
+                ]
+            )
+        return iter(nearby)

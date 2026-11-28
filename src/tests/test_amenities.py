@@ -82,6 +82,28 @@ def test_mongo_outage_keeps_location_available(db):
         "mrt_exits": False,
     }
     assert len(result["notices"]) == 2
+    assert result["accessibility"]["mrt_stations"]["status"] == "unavailable"
+    assert result["accessibility"]["hawker_centres"]["status"] == "unavailable"
+
+
+def test_accessibility_exact_boundaries_and_station_count(db):
+    station = Collection(
+        [
+            {"distance_metres": distance}
+            for distance in (0, 500, 1000, 2000, 2001)
+        ]
+    )
+    db.mongo = {"station_summary": station}
+    counts = LocationRepository(db).accessibility_counts(
+        "station_summary", 103.8, 1.3
+    )
+    assert counts == [2, 3, 4]
+    pipeline = station.pipelines[0]
+    assert pipeline[0]["$geoNear"]["maxDistance"] == 2000
+    assert pipeline[0]["$geoNear"]["key"] == "geometry"
+    assert pipeline[1]["$group"]["within_500m"]["$sum"]["$cond"][0] == {
+        "$lte": ["$distance_metres", 500]
+    }
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from hdbms.database.connections import translate_errors
 from hdbms.database.queries import searchable, word_match
-from hdbms.models.records import STATION_SUMMARY
+from hdbms.models.records import ACCESSIBILITY_THRESHOLDS, STATION_SUMMARY
 from hdbms.models.schema import (
     BlockCoordinate,
     HdbBlock,
@@ -241,6 +241,37 @@ class LocationRepository:
             {"$project": {"_id": 0, "name": 1, "distance_metres": 1}},
         ]
         return list(self.db.mongo[STATION_SUMMARY].aggregate(pipeline))
+
+    def accessibility_counts(self, collection, lon, lat):
+        """Count distinct places within fixed radii in MongoDB."""
+        if collection not in (STATION_SUMMARY, "hawker_centres"):
+            raise ValueError("Unknown accessibility collection.")
+        pipeline = self._accessibility_pipeline(lon, lat)
+        result: dict[str, int] = next(
+            iter(self.db.mongo[collection].aggregate(pipeline)), {}
+        )
+        return [
+            result.get(f"within_{radius}m", 0)
+            for radius in ACCESSIBILITY_THRESHOLDS
+        ]
+
+    @classmethod
+    def _accessibility_pipeline(cls, lon, lat):
+        counts = {
+            f"within_{radius}m": {
+                "$sum": {
+                    "$cond": [
+                        {"$lte": ["$distance_metres", radius]},
+                        1,
+                        0,
+                    ]
+                }
+            }
+            for radius in ACCESSIBILITY_THRESHOLDS
+        }
+        return cls._nearby_pipeline(lon, lat, ACCESSIBILITY_THRESHOLDS[-1]) + [
+            {"$group": {"_id": None, **counts}}
+        ]
 
     def explain_nearby(self, collection, lon, lat, radius):
         """Return safe summary values from the MongoDB execution plan."""

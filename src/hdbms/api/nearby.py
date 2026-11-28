@@ -41,6 +41,7 @@ def block_nearby(block_id):
         "location": result["location"],
         "school_coordinate_coverage": result["school_coordinate_coverage"],
         "summary": result["summary"],
+        "accessibility": result["accessibility"],
         "amenities": result["amenities"],
         "stations": result["stations"],
         "notices": result["notices"],
