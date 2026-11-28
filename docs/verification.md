@@ -5,6 +5,46 @@ correction and the verified HDB coordinate correction. The
 [requirements](requirements.md) define the required functions. The
 [user manual](user_manual.md) explains how to run and use them.
 
+## Final submission-readiness check (28 November 2026)
+
+This check used `feat/final_refinement` at `2f474ac`, including the README
+revision and the page transition. It made no application, schema, or dataset
+changes. Earlier database and benchmark results below remain dated evidence;
+they were not rerun for this check.
+
+| Check | Latest result |
+|---|---|
+| Frontend tests | 145 passed in 11 files with Vitest 5.1.1 (`npm test`). |
+| Production build | Passed with Vite 8.3.8 (`npm run build`). |
+| Python format | Black 25.12.0 passed; 72 files unchanged (`python -m black --check --line-length 79 src`). |
+| Python lint | Flake8 7.4.1 passed (`python -m flake8 src`). |
+| Python types | mypy 1.20.2 passed; 43 source files (`python -m mypy src/hdbms`). |
+
+Explore offers 20, 50, 80, 120, and 150 sales per page. Its selected size
+goes in the URL and API request; changing the size resets the page. The
+`explore requests the chosen page size and falls back to 20` test checked 80
+and an unsupported value. Comparison uses the first sale as its reference.
+The tests checked a green 50% price decrease, a red 100% increase, and no
+direction indicator for equal values. With no sales, Compare shows an empty
+state. With one sale, it asks for another. The selection bar disables
+`Compare selected` until two sales are selected; the one-sale page remains
+readable when opened directly. The empty and one-sale states passed in the
+full frontend suite. The disabled-button condition was inspected in
+`selection.jsx`.
+
+A source distribution archive was prepared from tracked files. It contains
+178 files, and its ZIP CRC check passed. The manifest was checked for the
+README, user manual,
+`.env.example`, `compose.yaml`, `start.cmd`, Python package and dependency
+files, frontend package files and
+launcher, all five source datasets, and `prepared_coordinates.json`. The
+archive excludes `.env`, `.venv`, `node_modules`, `frontend/dist`,
+`AGENTS.md`, `.agents`, `.claude`, and `docs/briefs`. Those exclusions do not
+remove any input named by the documented Quick Start. This archive is the
+source package; the final report, slides, and video are separate submission
+items. An independent first-time user has not yet followed the archive's
+Quick Start on a separate machine.
+
 ## Safe checks
 
 ### Fresh installation without OneMap
