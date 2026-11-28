@@ -159,6 +159,7 @@ function LogoBar() {
 
 function AppContent() {
   const [bare, setBare] = useState(false);
+  const { pathname } = useLocation();
   return (
     <BarePageProvider onChange={setBare}>
     <AdminSessionProvider>
@@ -169,15 +170,17 @@ function AppContent() {
       <SidebarInset className={bare ? "min-w-0 bg-transparent" : "min-w-0"}>
         {bare ? <LogoBar /> : <TopBar />}
         <main id="main-content" className="flex-1">
-          <Routes>
-            <Route path="/" element={<Explore />} />
-            <Route path="/sales/:saleId" element={<SaleDetail />} />
-            <Route path="/compare" element={<Compare />} />
-            <Route path="/trends" element={lazyPage(Trends, "Opening trends…")} />
-            <Route path="/insights" element={lazyPage(Insights, "Opening insights…")} />
-            <Route path="/admin" element={lazyPage(Admin, "Opening administration…")} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+          <div key={pathname} className="page-enter">
+            <Routes>
+              <Route path="/" element={<Explore />} />
+              <Route path="/sales/:saleId" element={<SaleDetail />} />
+              <Route path="/compare" element={<Compare />} />
+              <Route path="/trends" element={lazyPage(Trends, "Opening trends…")} />
+              <Route path="/insights" element={lazyPage(Insights, "Opening insights…")} />
+              <Route path="/admin" element={lazyPage(Admin, "Opening administration…")} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </div>
         </main>
         {!bare && <footer className="border-t px-4 py-3 text-sm text-muted-foreground md:px-6">
           Data from HDB resale, property and buildings, MOE schools, LTA MRT exits, NEA hawker centres, and <a className="underline" href="https://www.onemap.gov.sg/" target="_blank" rel="noreferrer">OneMap / Singapore Land Authority</a> locations.

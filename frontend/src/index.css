@@ -248,6 +248,18 @@
   }
 }
 
+/* Ease in a new page without replaying the effect for filters or map controls. */
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter {
+    animation: page-enter 220ms ease-out both;
+  }
+}
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* Native range inputs styled like the shadcn slider, so keyboard and form
    behaviour stay native. The price slider stacks two inputs on one track. */
 @layer components {
